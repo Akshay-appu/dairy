@@ -13,6 +13,9 @@
     },
     "android": {
       "package": "com.bhoomishakti.diary",
+      "permissions": [
+        "RECORD_AUDIO"
+      ],
       "adaptiveIcon": {
         "backgroundColor": "#1B5E20",
         "foregroundImage": "./assets/adaptive-icon.png",
@@ -29,8 +32,13 @@
       [
         "expo-speech-recognition",
         {
-          "microphonePermission": "Allow BhoomiShakti Diary to use the microphone for voice typing.",
-          "speechRecognitionPermission": "Allow BhoomiShakti Diary to recognize speech."
+          "microphonePermission": "Allow BhoomiShakti Diary to use the microphone for voice typing in Kannada, Hindi, and English.",
+          "speechRecognitionPermission": "Allow BhoomiShakti Diary to recognize your speech for hands-free diary entry.",
+          "androidSpeechServicePackages": [
+            "com.google.android.googlequicksearchbox",
+            "com.google.android.tts",
+            "com.google.android.as"
+          ]
         }
       ],
       [

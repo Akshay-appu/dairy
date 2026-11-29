@@ -74,8 +74,8 @@ export function HarvestFormModal({
         }}
       />
       <FormField label={t.sellingPrice} value={state.sellingPrice} onChangeText={sellingPrice => onChange({ ...state, sellingPrice })} placeholder={t.amountPlaceholder} keyboardType="decimal-pad" />
-      <FormField label={t.buyer} value={state.buyer} onChangeText={buyer => onChange({ ...state, buyer })} />
-      <FormField label={t.notes} value={state.notes} onChangeText={notes => onChange({ ...state, notes })} placeholder={t.notesPlaceholder} multiline maxLength={500} />
+      <FormField label={t.buyer} value={state.buyer} onChangeText={buyer => onChange({ ...state, buyer })} language={language} />
+      <FormField label={t.notes} value={state.notes} onChangeText={notes => onChange({ ...state, notes })} placeholder={t.notesPlaceholder} language={language} multiline maxLength={500} />
       <PrimaryButton label={t.save} onPress={onSave} />
     </FormModal>
   );

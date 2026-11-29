@@ -3,6 +3,7 @@ import { uuidv4 } from '../utils/uuid';
 export * from './cropSchedulesRepo';
 export * from './vaultRepo';
 export * from './marketRecordsRepo';
+export * from './customerBillsRepo';
 
 // Sync bookkeeping columns shared by every syncable table:
 //   uuid         - stable cross-device identity; also the Firestore doc id
@@ -37,6 +38,10 @@ export type FarmProfile = {
   state: string;
   totalArea: number | null;
   areaUnit: string;
+  upiId?: string | null;
+  paymentScanner1Uri?: string | null;
+  paymentScanner2Uri?: string | null;
+  paymentScanner3Uri?: string | null;
   updatedAt: string;
   userId: string | null;
   lastSyncedAt: string | null;
@@ -91,7 +96,7 @@ export type Harvest = {
   updatedAt: string;
 } & SyncColumns;
 
-const SCHEMA_VERSION = 8;
+const SCHEMA_VERSION = 9;
 
 // Every syncable table except farm_profile (singleton, no uuid/tombstone needed).
 const SYNCABLE_TABLES = ['plots', 'crops', 'diary_entries', 'finance_entries', 'harvests'] as const;
@@ -264,6 +269,10 @@ async function createFreshV8Schema(database: SQLite.SQLiteDatabase): Promise<voi
       state TEXT NOT NULL DEFAULT '',
       totalArea REAL,
       areaUnit TEXT NOT NULL DEFAULT 'acres',
+      upiId TEXT,
+      paymentScanner1Uri TEXT,
+      paymentScanner2Uri TEXT,
+      paymentScanner3Uri TEXT,
       updatedAt TEXT NOT NULL,
       userId TEXT,
       lastSyncedAt TEXT,
@@ -433,6 +442,19 @@ async function createFreshV8Schema(database: SQLite.SQLiteDatabase): Promise<voi
     );
     CREATE INDEX IF NOT EXISTS idx_market_expenses_record
       ON market_expenses(recordId);
+
+    CREATE TABLE IF NOT EXISTS customer_bills (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      workspaceId TEXT NOT NULL DEFAULT 'default',
+      billCode TEXT NOT NULL,
+      customerName TEXT,
+      itemsJson TEXT NOT NULL DEFAULT '[]',
+      totalAmount REAL NOT NULL DEFAULT 0,
+      status TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'paid', 'cancelled')),
+      createdAt TEXT NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS idx_customer_bills_workspace_created
+      ON customer_bills(workspaceId, createdAt DESC);
   `);
 
   const now = new Date().toISOString();
@@ -598,6 +620,19 @@ async function migrateToV6(database: SQLite.SQLiteDatabase): Promise<void> {
     );
     CREATE INDEX IF NOT EXISTS idx_market_expenses_record
       ON market_expenses(recordId);
+
+    CREATE TABLE IF NOT EXISTS customer_bills (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      workspaceId TEXT NOT NULL DEFAULT 'default',
+      billCode TEXT NOT NULL,
+      customerName TEXT,
+      itemsJson TEXT NOT NULL DEFAULT '[]',
+      totalAmount REAL NOT NULL DEFAULT 0,
+      status TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'paid', 'cancelled')),
+      createdAt TEXT NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS idx_customer_bills_workspace_created
+      ON customer_bills(workspaceId, createdAt DESC);
   `);
 }
 
@@ -612,6 +647,28 @@ async function migrateToV8(database: SQLite.SQLiteDatabase): Promise<void> {
   await addColumnIfMissing(database, 'market_records', 'buyerIncome', 'buyerIncome REAL DEFAULT 0');
   await addColumnIfMissing(database, 'market_records', 'buyerExpense', 'buyerExpense REAL DEFAULT 0');
   await addColumnIfMissing(database, 'market_records', 'settledAmount', 'settledAmount REAL DEFAULT 0');
+}
+
+async function migrateToV9(database: SQLite.SQLiteDatabase): Promise<void> {
+  await addColumnIfMissing(database, 'farm_profile', 'upiId', 'upiId TEXT');
+  await addColumnIfMissing(database, 'farm_profile', 'paymentScanner1Uri', 'paymentScanner1Uri TEXT');
+  await addColumnIfMissing(database, 'farm_profile', 'paymentScanner2Uri', 'paymentScanner2Uri TEXT');
+  await addColumnIfMissing(database, 'farm_profile', 'paymentScanner3Uri', 'paymentScanner3Uri TEXT');
+
+  await database.execAsync(`
+    CREATE TABLE IF NOT EXISTS customer_bills (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      workspaceId TEXT NOT NULL DEFAULT 'default',
+      billCode TEXT NOT NULL,
+      customerName TEXT,
+      itemsJson TEXT NOT NULL DEFAULT '[]',
+      totalAmount REAL NOT NULL DEFAULT 0,
+      status TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'paid', 'cancelled')),
+      createdAt TEXT NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS idx_customer_bills_workspace_created
+      ON customer_bills(workspaceId, createdAt DESC);
+  `);
 }
 
 async function initDatabase(): Promise<SQLite.SQLiteDatabase> {
@@ -677,6 +734,10 @@ async function initDatabase(): Promise<SQLite.SQLiteDatabase> {
   }
   if (version < 8) {
     await migrateToV8(database);
+    version = 8;
+  }
+  if (version < 9) {
+    await migrateToV9(database);
   }
 
   await database.execAsync(`PRAGMA user_version = ${SCHEMA_VERSION}`);

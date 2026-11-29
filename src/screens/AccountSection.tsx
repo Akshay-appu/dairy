@@ -1,6 +1,9 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import {
   ActivityIndicator,
+  Alert,
+  Image,
+  Platform,
   StyleSheet,
   Switch,
   Text,
@@ -10,6 +13,8 @@ import {
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import * as SQLite from 'expo-sqlite';
+import * as ImagePicker from 'expo-image-picker';
+import * as FileSystem from 'expo-file-system/legacy';
 import { authErrorKey, useAuth } from '../hooks/useAuth';
 import { useSync } from '../hooks/useSync';
 import { useFarmProfile } from '../hooks/useFarmProfile';
@@ -38,6 +43,41 @@ const MANDI_ALARM_PRESETS = [
   { hour: 4, minute: 0, hhmm: '04:00' },
   { hour: 5, minute: 0, hhmm: '05:00' },
 ];
+
+async function persistPaymentScannerUri(
+  slot: 1 | 2 | 3,
+  asset: ImagePicker.ImagePickerAsset
+): Promise<string> {
+  if (Platform.OS === 'web') {
+    if (asset.base64) {
+      const mime = asset.mimeType || 'image/jpeg';
+      return `data:${mime};base64,${asset.base64}`;
+    }
+    return asset.uri;
+  }
+  try {
+    const docDir = FileSystem?.documentDirectory;
+    if (
+      docDir &&
+      typeof FileSystem.getInfoAsync === 'function' &&
+      typeof FileSystem.makeDirectoryAsync === 'function' &&
+      typeof FileSystem.copyAsync === 'function'
+    ) {
+      const dir = `${docDir}payment_scanners/`;
+      const info = await FileSystem.getInfoAsync(dir);
+      if (!info.exists) {
+        await FileSystem.makeDirectoryAsync(dir, { intermediates: true });
+      }
+      const ext = asset.uri.split('.').pop()?.split('?')[0] || 'jpg';
+      const destUri = `${dir}scanner_${slot}_${Date.now()}.${ext}`;
+      await FileSystem.copyAsync({ from: asset.uri, to: destUri });
+      return destUri;
+    }
+  } catch (copyErr) {
+    console.warn('Could not copy payment scanner image locally:', copyErr);
+  }
+  return asset.uri;
+}
 
 export function AccountSection({
   t,
@@ -82,6 +122,101 @@ export function AccountSection({
   const [previewingTone, setPreviewingTone] = useState(false);
   const [verificationNotice, setVerificationNotice] = useState('');
   const [resendingVerification, setResendingVerification] = useState(false);
+
+  // Owner Payment & 3 Scanner Setup state
+  const [upiIdDraft, setUpiIdDraft] = useState('');
+  const [scanner1Uri, setScanner1Uri] = useState<string | null>(null);
+  const [scanner2Uri, setScanner2Uri] = useState<string | null>(null);
+  const [scanner3Uri, setScanner3Uri] = useState<string | null>(null);
+  const [savingPayment, setSavingPayment] = useState(false);
+  const [paymentSavedMsg, setPaymentSavedMsg] = useState('');
+  const [syncedPaymentProfile, setSyncedPaymentProfile] = useState<typeof profile extends undefined ? null : (NonNullable<typeof profile>['profile'] | undefined)>(undefined);
+
+  const loadedProfile = profile?.profile ?? null;
+  if (loadedProfile !== syncedPaymentProfile) {
+    setSyncedPaymentProfile(loadedProfile);
+    setUpiIdDraft(loadedProfile?.upiId ?? '');
+    setScanner1Uri(loadedProfile?.paymentScanner1Uri ?? null);
+    setScanner2Uri(loadedProfile?.paymentScanner2Uri ?? null);
+    setScanner3Uri(loadedProfile?.paymentScanner3Uri ?? null);
+  }
+
+  const commitPaymentSettings = async (next: {
+    upiId: string | null;
+    paymentScanner1Uri: string | null;
+    paymentScanner2Uri: string | null;
+    paymentScanner3Uri: string | null;
+  }) => {
+    if (!profile) return;
+    setSavingPayment(true);
+    setPaymentSavedMsg('');
+    try {
+      await profile.savePaymentSettings(next);
+      setPaymentSavedMsg(t.paymentSetupSavedMsg);
+    } catch (saveErr) {
+      Alert.alert(t.vaultSaveErrorTitle, saveErr instanceof Error ? saveErr.message : t.vaultSaveErrorMsg);
+    } finally {
+      setSavingPayment(false);
+    }
+  };
+
+  const handlePickScanner = async (slot: 1 | 2 | 3) => {
+    try {
+      const { granted } = await ImagePicker.requestMediaLibraryPermissionsAsync();
+      if (!granted) {
+        Alert.alert(t.vaultPermRequiredTitle, t.vaultGalleryPermMsg);
+        return;
+      }
+      const result = await ImagePicker.launchImageLibraryAsync({
+        mediaTypes: ['images'],
+        quality: 0.75,
+        base64: Platform.OS === 'web',
+      });
+      if (result.canceled || !result.assets?.[0]?.uri) return;
+      const savedUri = await persistPaymentScannerUri(slot, result.assets[0]);
+      const next1 = slot === 1 ? savedUri : scanner1Uri;
+      const next2 = slot === 2 ? savedUri : scanner2Uri;
+      const next3 = slot === 3 ? savedUri : scanner3Uri;
+      setScanner1Uri(next1);
+      setScanner2Uri(next2);
+      setScanner3Uri(next3);
+      await commitPaymentSettings({
+        upiId: upiIdDraft.trim() || null,
+        paymentScanner1Uri: next1,
+        paymentScanner2Uri: next2,
+        paymentScanner3Uri: next3,
+      });
+    } catch (pickErr) {
+      Alert.alert(
+        t.vaultGalleryErrorTitle,
+        pickErr instanceof Error ? pickErr.message : t.vaultGalleryErrorMsg
+      );
+    }
+  };
+
+  const handleRemoveScanner = async (slot: 1 | 2 | 3) => {
+    const next1 = slot === 1 ? null : scanner1Uri;
+    const next2 = slot === 2 ? null : scanner2Uri;
+    const next3 = slot === 3 ? null : scanner3Uri;
+    setScanner1Uri(next1);
+    setScanner2Uri(next2);
+    setScanner3Uri(next3);
+    await commitPaymentSettings({
+      upiId: upiIdDraft.trim() || null,
+      paymentScanner1Uri: next1,
+      paymentScanner2Uri: next2,
+      paymentScanner3Uri: next3,
+    });
+  };
+
+  const handleSavePaymentSetup = async () => {
+    await commitPaymentSettings({
+      upiId: upiIdDraft.trim() || null,
+      paymentScanner1Uri: scanner1Uri,
+      paymentScanner2Uri: scanner2Uri,
+      paymentScanner3Uri: scanner3Uri,
+    });
+  };
 
   useEffect(() => {
     let alive = true;
@@ -760,6 +895,128 @@ export function AccountSection({
           </View>
         ) : null}
       </View>
+
+      {/* Owner Payment & 3 Scanner Setup Card */}
+      {profile && (
+        <View style={[styles.card, { marginTop: 14 }]}>
+          <View style={styles.cardHeader}>
+            <View style={styles.headerIconContainer}>
+              <Ionicons name="qr-code-outline" size={22} color={GREEN} />
+            </View>
+            <View style={styles.headerTextWrap}>
+              <Text style={styles.cardTitle}>{t.paymentSetupTitle}</Text>
+              <Text style={styles.cardSubtitle}>{t.paymentSetupSubtitle}</Text>
+            </View>
+          </View>
+
+          <Text style={styles.inputLabel}>{t.paymentScannersHeading}</Text>
+          <View style={styles.scannerGrid}>
+            {(
+              [
+                { slot: 1 as const, uri: scanner1Uri },
+                { slot: 2 as const, uri: scanner2Uri },
+                { slot: 3 as const, uri: scanner3Uri },
+              ]
+            ).map(item => {
+              const slotLabel = t.paymentScannerSlotLabel.replace('{num}', String(item.slot));
+              return (
+                <View key={item.slot} style={styles.scannerSlotCard}>
+                  <Text style={styles.scannerSlotTitle} numberOfLines={1}>
+                    {slotLabel}
+                  </Text>
+                  {item.uri ? (
+                    <>
+                      <TouchableOpacity
+                        onPress={() => void handlePickScanner(item.slot)}
+                        activeOpacity={0.8}
+                        style={styles.scannerThumbWrap}
+                      >
+                        <Image
+                          source={{ uri: item.uri }}
+                          style={styles.scannerThumb}
+                          resizeMode="cover"
+                        />
+                      </TouchableOpacity>
+                      <View style={styles.scannerSlotActions}>
+                        <TouchableOpacity
+                          onPress={() => void handlePickScanner(item.slot)}
+                          style={styles.scannerMiniBtn}
+                          disabled={savingPayment}
+                        >
+                          <Ionicons name="image-outline" size={13} color={GREEN} />
+                          <Text style={styles.scannerMiniBtnText} numberOfLines={1}>
+                            {t.paymentScannerReplaceBtn}
+                          </Text>
+                        </TouchableOpacity>
+                        <TouchableOpacity
+                          onPress={() => void handleRemoveScanner(item.slot)}
+                          style={styles.scannerRemoveIconBtn}
+                          disabled={savingPayment}
+                          accessibilityLabel={t.paymentScannerRemoveBtn}
+                        >
+                          <Ionicons name="trash-outline" size={14} color={DANGER} />
+                        </TouchableOpacity>
+                      </View>
+                    </>
+                  ) : (
+                    <TouchableOpacity
+                      onPress={() => void handlePickScanner(item.slot)}
+                      style={styles.scannerUploadPlaceholder}
+                      disabled={savingPayment}
+                    >
+                      <Ionicons name="cloud-upload-outline" size={22} color={GREEN} />
+                      <Text style={styles.scannerUploadText} numberOfLines={1}>
+                        {t.paymentScannerUploadBtn}
+                      </Text>
+                    </TouchableOpacity>
+                  )}
+                </View>
+              );
+            })}
+          </View>
+
+          <View style={[styles.inputGroup, { marginTop: 12 }]}>
+            <Text style={styles.inputLabel}>{t.ownerUpiIdLabel}</Text>
+            <View style={styles.inputWrapper}>
+              <Ionicons name="at-outline" size={17} color={MUTED} style={styles.inputIcon} />
+              <TextInput
+                style={styles.textInput}
+                placeholder={t.ownerUpiIdPlaceholder}
+                placeholderTextColor="#94A3B8"
+                value={upiIdDraft}
+                onChangeText={v => {
+                  setUpiIdDraft(v);
+                  if (paymentSavedMsg) setPaymentSavedMsg('');
+                }}
+                autoCapitalize="none"
+                autoCorrect={false}
+              />
+            </View>
+          </View>
+
+          <TouchableOpacity
+            style={[styles.primaryActionBtn, { marginTop: 6 }, savingPayment && styles.btnDisabled]}
+            onPress={() => void handleSavePaymentSetup()}
+            disabled={savingPayment}
+          >
+            {savingPayment ? (
+              <ActivityIndicator size="small" color="#FFFFFF" />
+            ) : (
+              <>
+                <Ionicons name="save-outline" size={16} color="#FFFFFF" style={{ marginRight: 6 }} />
+                <Text style={styles.primaryActionBtnText}>{t.savePaymentSetupBtn}</Text>
+              </>
+            )}
+          </TouchableOpacity>
+
+          {!!paymentSavedMsg && (
+            <View style={[styles.infoBox, { marginTop: 10 }]}>
+              <Ionicons name="checkmark-circle-outline" size={15} color={GREEN} style={{ marginRight: 6 }} />
+              <Text style={styles.infoBoxText}>{paymentSavedMsg}</Text>
+            </View>
+          )}
+        </View>
+      )}
     </View>
   );
 }
@@ -1312,5 +1569,88 @@ const styles = StyleSheet.create({
     color: '#FFFFFF',
     fontSize: 12,
     fontWeight: '700',
+  },
+  scannerGrid: {
+    flexDirection: 'row',
+    gap: 8,
+    marginTop: 4,
+  },
+  scannerSlotCard: {
+    flex: 1,
+    backgroundColor: '#F8FAF8',
+    borderWidth: 1,
+    borderColor: '#DCE8DE',
+    borderRadius: 12,
+    padding: 8,
+    alignItems: 'center',
+  },
+  scannerSlotTitle: {
+    fontSize: 11,
+    fontWeight: '700',
+    color: INK,
+    marginBottom: 6,
+  },
+  scannerThumbWrap: {
+    width: '100%',
+    aspectRatio: 1,
+    borderRadius: 8,
+    overflow: 'hidden',
+    backgroundColor: '#FFFFFF',
+    borderWidth: 1,
+    borderColor: '#DCE8DE',
+  },
+  scannerThumb: {
+    width: '100%',
+    height: '100%',
+  },
+  scannerSlotActions: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    width: '100%',
+    marginTop: 6,
+    gap: 4,
+  },
+  scannerMiniBtn: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 3,
+    backgroundColor: LIGHT_GREEN,
+    paddingVertical: 5,
+    paddingHorizontal: 4,
+    borderRadius: 6,
+  },
+  scannerMiniBtnText: {
+    fontSize: 10,
+    fontWeight: '700',
+    color: GREEN,
+  },
+  scannerRemoveIconBtn: {
+    width: 26,
+    height: 26,
+    borderRadius: 6,
+    backgroundColor: '#FEE2E2',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  scannerUploadPlaceholder: {
+    width: '100%',
+    aspectRatio: 1,
+    borderRadius: 8,
+    borderWidth: 1.5,
+    borderStyle: 'dashed',
+    borderColor: '#A5D6A7',
+    backgroundColor: '#FFFFFF',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 4,
+    padding: 6,
+  },
+  scannerUploadText: {
+    fontSize: 11,
+    fontWeight: '700',
+    color: GREEN,
   },
 });

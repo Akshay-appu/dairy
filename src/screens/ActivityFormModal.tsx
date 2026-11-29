@@ -5,19 +5,20 @@ import { PrimaryButton } from '../components/Buttons';
 import { FormField } from '../components/FormField';
 import { FormModal } from '../components/FormModal';
 import { Crop, Plot } from '../db/schema';
-import { Copy } from '../i18n/copy';
+import { Copy, Language } from '../i18n/copy';
 import { shared } from '../styles/shared';
 
 const CATEGORIES = ['General', 'Sowing', 'Irrigation', 'Labour', 'Inputs', 'Harvest'];
 
 export function ActivityFormModal({
-  visible, isMobile, isEdit, t, title, category, note, plotId, cropId, plots, crops,
+  visible, isMobile, isEdit, t, language, title, category, note, plotId, cropId, plots, crops,
   onTitleChange, onCategoryChange, onNoteChange, onPlotChange, onCropChange, onSave, onClose,
 }: {
   visible: boolean;
   isMobile: boolean;
   isEdit: boolean;
   t: Copy;
+  language?: Language;
   title: string;
   category: string;
   note: string;
@@ -40,7 +41,7 @@ export function ActivityFormModal({
 
   return (
     <FormModal visible={visible} title={isEdit ? t.editActivity : t.addActivity} isMobile={isMobile} onClose={onClose}>
-      <FormField label={t.activityTitle} value={title} onChangeText={onTitleChange} placeholder={t.activityPlaceholder} required maxLength={120} />
+      <FormField label={t.activityTitle} value={title} onChangeText={onTitleChange} placeholder={t.activityPlaceholder} language={language} required maxLength={120} />
       <Text style={shared.fieldLabel}>{t.category}</Text>
       <ChipRow options={CATEGORIES} value={category} onChange={onCategoryChange} />
       {plots.length > 0 && (
@@ -69,7 +70,7 @@ export function ActivityFormModal({
           />
         </>
       )}
-      <FormField label={t.notes} value={note} onChangeText={onNoteChange} placeholder={t.notesPlaceholder} multiline maxLength={1000} />
+      <FormField label={t.notes} value={note} onChangeText={onNoteChange} placeholder={t.notesPlaceholder} language={language} multiline maxLength={1000} />
       <PrimaryButton label={t.saveActivity} onPress={onSave} />
       <Text style={shared.localNote}>{t.localNote}</Text>
     </FormModal>

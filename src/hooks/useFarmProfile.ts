@@ -1,7 +1,7 @@
 import * as SQLite from 'expo-sqlite';
 import { useCallback, useEffect, useState } from 'react';
 import * as profileRepo from '../db/profileRepo';
-import { ProfileInput } from '../db/profileRepo';
+import { PaymentSettingsInput, ProfileInput } from '../db/profileRepo';
 import { FarmProfile } from '../db/schema';
 
 export function useFarmProfile(db: SQLite.SQLiteDatabase | null, ready: boolean, ownerId: string | null, workspaceId: string = 'default') {
@@ -36,10 +36,16 @@ export function useFarmProfile(db: SQLite.SQLiteDatabase | null, ready: boolean,
     setProfile(await profileRepo.getProfile(db, ownerId, workspaceId));
   }, [db, ownerId, workspaceId]);
 
+  const savePaymentSettings = useCallback(async (input: PaymentSettingsInput) => {
+    if (!db) return;
+    await profileRepo.savePaymentSettings(db, input, ownerId, workspaceId);
+    setProfile(await profileRepo.getProfile(db, ownerId, workspaceId));
+  }, [db, ownerId, workspaceId]);
+
   const refresh = useCallback(async () => {
     if (!db) return;
     setProfile(await profileRepo.getProfile(db, ownerId, workspaceId));
   }, [db, ownerId, workspaceId]);
 
-  return { profile, loading: false, hydrated, save, refresh };
+  return { profile, loading: false, hydrated, save, savePaymentSettings, refresh };
 }

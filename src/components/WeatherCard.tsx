@@ -9,6 +9,7 @@ import {
 import { Ionicons } from '@expo/vector-icons';
 import { FarmProfile } from '../db/schema';
 import { Copy, Language } from '../i18n/copy';
+import { VoiceMicButton } from './FormField';
 import {
   CachedWeatherData,
   fetchLiveAreaWeather,
@@ -49,6 +50,11 @@ export function WeatherCard({
   const [gpsFallbackNotice, setGpsFallbackNotice] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
   const [searchQuery, setSearchQuery] = useState('');
+  const [voiceStatus, setVoiceStatus] = useState<{
+    isListening: boolean;
+    listeningLabel: string;
+    errorMessage: string | null;
+  }>({ isListening: false, listeningLabel: '', errorMessage: null });
 
   const profileVillage = farmProfile?.village ?? '';
   const profileDistrict = farmProfile?.district ?? '';
@@ -157,6 +163,13 @@ export function WeatherCard({
               }
             }}
           />
+          <VoiceMicButton
+            value={searchQuery}
+            onChangeText={setSearchQuery}
+            language={language}
+            compact
+            onStatusChange={setVoiceStatus}
+          />
         </View>
         <TouchableOpacity
           style={styles.searchBtn}
@@ -188,6 +201,23 @@ export function WeatherCard({
           <Ionicons name="refresh-outline" size={16} color={GREEN} />
         </TouchableOpacity>
       </View>
+
+      {voiceStatus.isListening && (
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: -4, marginBottom: 8, paddingHorizontal: 8, paddingVertical: 5, borderRadius: 8, backgroundColor: '#FEF2F2', borderWidth: 1, borderColor: '#FECACA' }}>
+          <View style={{ width: 7, height: 7, borderRadius: 4, backgroundColor: '#DC2626' }} />
+          <Text style={{ fontSize: 11, fontWeight: '600', color: '#B91C1C', flex: 1 }}>
+            {voiceStatus.listeningLabel}
+          </Text>
+        </View>
+      )}
+      {!voiceStatus.isListening && !!voiceStatus.errorMessage && (
+        <View style={{ flexDirection: 'row', alignItems: 'flex-start', gap: 5, marginTop: -4, marginBottom: 8, paddingHorizontal: 8, paddingVertical: 5, borderRadius: 8, backgroundColor: '#FFFBEB', borderWidth: 1, borderColor: '#FDE68A' }}>
+          <Ionicons name="information-circle-outline" size={14} color="#B45309" style={{ marginTop: 1 }} />
+          <Text style={{ fontSize: 11, color: '#92400E', flex: 1 }}>
+            {voiceStatus.errorMessage}
+          </Text>
+        </View>
+      )}
 
       {weather && condition && advisory ? (
         <>

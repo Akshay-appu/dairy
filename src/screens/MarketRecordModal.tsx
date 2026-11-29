@@ -20,7 +20,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import * as ImagePicker from 'expo-image-picker';
 import * as FileSystem from 'expo-file-system/legacy';
-import { FormField } from '../components/FormField';
+import { FormField, VoiceMicButton } from '../components/FormField';
 import {
   formatMarketSlipCode,
   type MarketLocationDefaults,
@@ -153,6 +153,11 @@ export function MarketRecordModal({
 
   // Validation errors
   const [errors, setErrors] = useState<{ date?: string; time?: string; vegetables?: string }>({});
+  const [expenseVoiceStatus, setExpenseVoiceStatus] = useState<{
+    isListening: boolean;
+    listeningLabel: string;
+    errorMessage: string | null;
+  }>({ isListening: false, listeningLabel: '', errorMessage: null });
 
   const locationEditedRef = useRef(false);
 
@@ -740,6 +745,7 @@ export function MarketRecordModal({
                     value={marketName}
                     onChangeText={v => { locationEditedRef.current = true; setMarketName(v); }}
                     placeholder={t.marketNamePlaceholder}
+                    language={language}
                     dark={isDarkSlip}
                   />
                   <View style={styles.rowGap}>
@@ -749,6 +755,7 @@ export function MarketRecordModal({
                         value={village}
                         onChangeText={v => { locationEditedRef.current = true; setVillage(v); }}
                         placeholder={t.villagePlaceholder}
+                        language={language}
                         dark={isDarkSlip}
                       />
                     </View>
@@ -758,6 +765,7 @@ export function MarketRecordModal({
                         value={taluk}
                         onChangeText={v => { locationEditedRef.current = true; setTaluk(v); }}
                         placeholder={t.talukPlaceholder}
+                        language={language}
                         dark={isDarkSlip}
                       />
                     </View>
@@ -769,6 +777,7 @@ export function MarketRecordModal({
                         value={district}
                         onChangeText={v => { locationEditedRef.current = true; setDistrict(v); }}
                         placeholder={t.districtPlaceholder}
+                        language={language}
                         dark={isDarkSlip}
                       />
                     </View>
@@ -778,6 +787,7 @@ export function MarketRecordModal({
                         value={stateVal}
                         onChangeText={v => { locationEditedRef.current = true; setStateVal(v); }}
                         placeholder={t.statePlaceholder}
+                        language={language}
                         dark={isDarkSlip}
                       />
                     </View>
@@ -855,6 +865,7 @@ export function MarketRecordModal({
                         if (errors.vegetables) setErrors(prev => ({ ...prev, vegetables: undefined }));
                       }}
                       placeholder={t.vegetableNamePlaceholder}
+                      language={language}
                       required
                       dark={isDarkSlip}
                     />
@@ -864,6 +875,7 @@ export function MarketRecordModal({
                       value={box.grade}
                       onChangeText={v => updateVegBox(box.key, { grade: v })}
                       placeholder={t.gradePlaceholder}
+                      language={language}
                       dark={isDarkSlip}
                     />
 
@@ -964,6 +976,7 @@ export function MarketRecordModal({
                   value={customItemsNote}
                   onChangeText={setCustomItemsNote}
                   placeholder={t.customItemsNotePlaceholder}
+                  language={language}
                   multiline
                   dark={isDarkSlip}
                 />
@@ -1047,6 +1060,14 @@ export function MarketRecordModal({
                             { flex: 1, backgroundColor: theme.cardBg, borderColor: theme.inputBorder, color: theme.text },
                           ]}
                         />
+                        <VoiceMicButton
+                          value={exp.label}
+                          onChangeText={v => updateExpense(exp.key, { label: v })}
+                          language={language}
+                          dark={isDarkSlip}
+                          compact
+                          onStatusChange={setExpenseVoiceStatus}
+                        />
                         <TouchableOpacity onPress={() => removeExpense(exp.key)} hitSlop={8}>
                           <Ionicons name="close-circle-outline" size={20} color={DANGER} />
                         </TouchableOpacity>
@@ -1080,6 +1101,74 @@ export function MarketRecordModal({
                       </View>
                     </View>
                   ))}
+
+                  {expenseVoiceStatus.isListening && (
+                    <View
+                      style={{
+                        flexDirection: 'row',
+                        alignItems: 'center',
+                        gap: 6,
+                        marginBottom: 8,
+                        paddingHorizontal: 10,
+                        paddingVertical: 6,
+                        borderRadius: 8,
+                        backgroundColor: isDarkSlip ? '#3B1818' : '#FEF2F2',
+                        borderWidth: 1,
+                        borderColor: isDarkSlip ? '#7F1D1D' : '#FECACA',
+                      }}
+                    >
+                      <View
+                        style={{
+                          width: 7,
+                          height: 7,
+                          borderRadius: 4,
+                          backgroundColor: isDarkSlip ? '#FCA5A5' : '#DC2626',
+                        }}
+                      />
+                      <Text
+                        style={{
+                          fontSize: 12,
+                          fontWeight: '600',
+                          color: isDarkSlip ? '#FECACA' : '#B91C1C',
+                          flex: 1,
+                        }}
+                      >
+                        {expenseVoiceStatus.listeningLabel}
+                      </Text>
+                    </View>
+                  )}
+                  {!expenseVoiceStatus.isListening && !!expenseVoiceStatus.errorMessage && (
+                    <View
+                      style={{
+                        flexDirection: 'row',
+                        alignItems: 'flex-start',
+                        gap: 6,
+                        marginBottom: 8,
+                        paddingHorizontal: 10,
+                        paddingVertical: 6,
+                        borderRadius: 8,
+                        backgroundColor: isDarkSlip ? '#3A2812' : '#FFFBEB',
+                        borderWidth: 1,
+                        borderColor: isDarkSlip ? '#78350F' : '#FDE68A',
+                      }}
+                    >
+                      <Ionicons
+                        name="information-circle-outline"
+                        size={14}
+                        color={isDarkSlip ? '#FCD34D' : '#B45309'}
+                        style={{ marginTop: 1 }}
+                      />
+                      <Text
+                        style={{
+                          fontSize: 12,
+                          color: isDarkSlip ? '#FDE68A' : '#92400E',
+                          flex: 1,
+                        }}
+                      >
+                        {expenseVoiceStatus.errorMessage}
+                      </Text>
+                    </View>
+                  )}
 
                   <TouchableOpacity
                     onPress={() => addExpenseRow('', false, '')}
@@ -1285,6 +1374,7 @@ export function MarketRecordModal({
                 value={agentName}
                 onChangeText={setAgentName}
                 placeholder={t.agentNamePlaceholder}
+                language={language}
                 dark={isDarkSlip}
               />
 
@@ -1370,6 +1460,7 @@ export function MarketRecordModal({
                 value={notes}
                 onChangeText={setNotes}
                 placeholder={t.notesPlaceholder}
+                language={language}
                 multiline
                 dark={isDarkSlip}
               />

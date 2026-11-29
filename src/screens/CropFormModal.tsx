@@ -38,7 +38,7 @@ export function CropFormModal({
 
   return (
     <FormModal visible={visible} title={isEdit ? t.editCrop : t.addCrop} isMobile={isMobile} onClose={onClose}>
-      <FormField label={t.cropName} value={state.cropName} onChangeText={cropName => onChange({ ...state, cropName })} placeholder={t.cropNamePlaceholder} required error={errors.cropName} maxLength={80} />
+      <FormField label={t.cropName} value={state.cropName} onChangeText={cropName => onChange({ ...state, cropName })} placeholder={t.cropNamePlaceholder} language={language} required error={errors.cropName} maxLength={80} />
       <Text style={shared.fieldLabel}>{t.seasonField}</Text>
       <ChipRow
         options={seasons.map(s => seasonLabels[language][s])}

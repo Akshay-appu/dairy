@@ -26,7 +26,7 @@ export function PlotFormModal({
 }) {
   return (
     <FormModal visible={visible} title={isEdit ? t.editPlot : t.addPlot} isMobile={isMobile} onClose={onClose}>
-      <FormField label={t.plotName} value={state.name} onChangeText={name => onChange({ ...state, name })} placeholder={t.plotNamePlaceholder} required error={nameError} maxLength={80} />
+      <FormField label={t.plotName} value={state.name} onChangeText={name => onChange({ ...state, name })} placeholder={t.plotNamePlaceholder} language={language} required error={nameError} maxLength={80} />
       <FormField label={t.plotArea} value={state.area} onChangeText={area => onChange({ ...state, area })} placeholder="e.g. 2.5" keyboardType="decimal-pad" />
       <Text style={shared.fieldLabel}>{t.unit}</Text>
       <ChipRow
@@ -37,7 +37,7 @@ export function PlotFormModal({
           onChange({ ...state, areaUnit: unit });
         }}
       />
-      <FormField label={t.notes} value={state.notes} onChangeText={notes => onChange({ ...state, notes })} placeholder={t.notesPlaceholder} multiline maxLength={500} />
+      <FormField label={t.notes} value={state.notes} onChangeText={notes => onChange({ ...state, notes })} placeholder={t.notesPlaceholder} language={language} multiline maxLength={500} />
       <PrimaryButton label={t.save} onPress={onSave} />
     </FormModal>
   );

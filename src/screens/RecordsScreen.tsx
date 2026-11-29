@@ -38,7 +38,7 @@ export function RecordsScreen({
   t, language, lg, isMobile, gridColumns, cardWidth,
   section, onSectionChange, workspaceName, farmProfile,
   activitiesCount, marketRecords, finance, harvests, crops, plots, drive,
-  onDeleteMarketConfirm, onDeleteFinanceConfirm, onDeleteHarvestConfirm, onError, onOpenExport,
+  onDeleteMarketConfirm, onDeleteFinanceConfirm, onDeleteHarvestConfirm, onError, onOpenExport, onOpenQuickBill,
 }: {
   t: Copy;
   language: Language;
@@ -76,6 +76,7 @@ export function RecordsScreen({
   onDeleteHarvestConfirm: (harvest: Harvest) => void;
   onError: (message: string) => void;
   onOpenExport: () => void;
+  onOpenQuickBill: () => void;
 }) {
   const locale = language === 'kn' ? 'kn-IN' : language === 'hi' ? 'hi-IN' : 'en-IN';
 
@@ -204,6 +205,7 @@ export function RecordsScreen({
           marketRecords={marketRecords}
           drive={drive}
           onDeleteMarketConfirm={onDeleteMarketConfirm}
+          onOpenQuickBill={onOpenQuickBill}
           onError={onError}
         />
       )}

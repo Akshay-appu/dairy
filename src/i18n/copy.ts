@@ -130,6 +130,14 @@ export type Copy = {
   stageHarvest: string;
   voiceInputStart: string;
   voiceInputStop: string;
+  voiceListening: string;
+  voicePermissionDenied: string;
+  voiceExpoGoUnsupported: string;
+  voiceUnsupportedBrowser: string;
+  voiceUnavailableDevice: string;
+  voiceNoSpeech: string;
+  voiceNetworkError: string;
+  voiceErrorGeneric: string;
 
   // Farmer Account, Cloud Sync & Notifications
   farmerAccount: string;
@@ -453,6 +461,61 @@ export type Copy = {
   settledAmountLabel: string;
   settledAmountShort: string;
   fillPendingBalanceBtn: string;
+
+  // Quick Customer Billing POS, Owner Payment Setup & Bill QR (Sprint 9)
+  quickBillBtn: string;
+  quickBillTitle: string;
+  quickBillSubtitle: string;
+  customerNameOptionalLabel: string;
+  customerNamePlaceholder: string;
+  billItemsHeading: string;
+  addBillItemBtn: string;
+  billItemNamePlaceholder: string;
+  billItemPricePlaceholder: string;
+  billTotalPriceLabel: string;
+  showPaymentAndBillQrBtn: string;
+  billAtLeastOneItemError: string;
+  billInvalidPriceError: string;
+  billQrModalTitle: string;
+  billQrTabPayUpi: string;
+  billQrTabPdfBill: string;
+  billQrDynamicUpiOption: string;
+  billQrScannerOption: string;
+  billQrScanToPayHint: string;
+  billQrUpiNotConfigured: string;
+  billQrPdfHint: string;
+  billQrKeepOpenHint: string;
+  billPaymentDoneCloseBtn: string;
+  billCancelBtn: string;
+  billPaidSuccessToast: string;
+  billNumberLabel: string;
+  recentBillsHeading: string;
+  billStatusPaid: string;
+  billStatusPending: string;
+  billStatusCancelled: string;
+  paymentSetupTitle: string;
+  paymentSetupSubtitle: string;
+  paymentScannersHeading: string;
+  paymentScannerSlotLabel: string;
+  paymentScannerUploadBtn: string;
+  paymentScannerReplaceBtn: string;
+  paymentScannerRemoveBtn: string;
+  ownerUpiIdLabel: string;
+  ownerUpiIdPlaceholder: string;
+  savePaymentSetupBtn: string;
+  paymentSetupSavedMsg: string;
+  webReceiptTitle: string;
+  webReceiptShopLabel: string;
+  webReceiptCustomerLabel: string;
+  webReceiptDateLabel: string;
+  webReceiptItemCol: string;
+  webReceiptQtyCol: string;
+  webReceiptPriceCol: string;
+  webReceiptGrandTotal: string;
+  webReceiptDownloadPdfBtn: string;
+  webReceiptOpenAppBtn: string;
+  webReceiptPoweredBy: string;
+  webReceiptInvalidMsg: string;
 };
 
 export const copy: Record<Language, Copy> = {
@@ -618,6 +681,14 @@ export const copy: Record<Language, Copy> = {
     stageHarvest: 'Harvest',
     voiceInputStart: 'Start voice input',
     voiceInputStop: 'Stop voice input',
+    voiceListening: 'Listening… tap mic to stop',
+    voicePermissionDenied: 'Microphone permission denied. Please allow microphone access in settings to use voice typing.',
+    voiceExpoGoUnsupported: 'Voice typing on mobile requires an installed or development build (not supported in Expo Go).',
+    voiceUnsupportedBrowser: 'Voice typing is not supported in this browser. Please use Chrome or Edge, or type manually.',
+    voiceUnavailableDevice: 'Speech recognition service is not available on this device. Please enable Google Speech Services.',
+    voiceNoSpeech: 'No speech detected. Tap the mic and speak clearly.',
+    voiceNetworkError: 'Voice typing requires an internet connection or an offline language pack.',
+    voiceErrorGeneric: 'Voice input stopped unexpectedly. Please try again.',
     farmerAccount: 'Farmer Account & Cloud Sync',
     createFarmerAccount: 'Create Farmer Account',
     villageOrFarm: 'Village / Farm Name',
@@ -931,6 +1002,60 @@ export const copy: Record<Language, Copy> = {
     settledAmountLabel: 'Amount Settled / Paid (₹)',
     settledAmountShort: 'Settled',
     fillPendingBalanceBtn: 'Fill balance',
+
+    quickBillBtn: 'Quick Bill POS',
+    quickBillTitle: 'Quick Customer Bill',
+    quickBillSubtitle: 'Add items by typing or voice, then show Payment & PDF Bill QR.',
+    customerNameOptionalLabel: 'Customer Name (Optional)',
+    customerNamePlaceholder: 'e.g. Suresh / Walk-in Customer',
+    billItemsHeading: 'Items',
+    addBillItemBtn: 'Add Item',
+    billItemNamePlaceholder: 'Item name (e.g. Tomato)',
+    billItemPricePlaceholder: 'Price ₹',
+    billTotalPriceLabel: 'Total Price',
+    showPaymentAndBillQrBtn: 'Show Payment & Bill QR',
+    billAtLeastOneItemError: 'Please add at least one item with a name or price.',
+    billInvalidPriceError: 'Enter a valid price greater than 0 to generate payment QR.',
+    billQrModalTitle: 'Customer Checkout QR',
+    billQrTabPayUpi: 'Pay {amount} (UPI QR)',
+    billQrTabPdfBill: 'Customer PDF Bill QR',
+    billQrDynamicUpiOption: 'Dynamic UPI',
+    billQrScannerOption: 'Scanner {num}',
+    billQrScanToPayHint: 'Customer can scan with PhonePe, GPay, Paytm or any UPI app to pay exact total.',
+    billQrUpiNotConfigured: 'Add your UPI ID or upload payment scanner images under More → Owner Payment Setup.',
+    billQrPdfHint: 'Customer can scan with Google Lens or Phone Camera to view & download their PDF bill instantly.',
+    billQrKeepOpenHint: 'Screen stays locked until you tap Payment Done or Cancel Bill.',
+    billPaymentDoneCloseBtn: 'Payment Done / Close',
+    billCancelBtn: 'Cancel Bill',
+    billPaidSuccessToast: 'Bill marked paid. Ready for next customer.',
+    billNumberLabel: 'Bill No.',
+    recentBillsHeading: 'Recent Customer Bills',
+    billStatusPaid: 'Paid',
+    billStatusPending: 'Pending',
+    billStatusCancelled: 'Cancelled',
+    paymentSetupTitle: 'Owner Payment & Scanner Setup',
+    paymentSetupSubtitle: 'Upload up to 3 payment QR scanner images and set your UPI ID for Quick Customer Billing.',
+    paymentScannersHeading: 'Payment QR Scanners (Up to 3)',
+    paymentScannerSlotLabel: 'Scanner {num}',
+    paymentScannerUploadBtn: 'Upload',
+    paymentScannerReplaceBtn: 'Replace',
+    paymentScannerRemoveBtn: 'Remove',
+    ownerUpiIdLabel: 'Owner UPI ID',
+    ownerUpiIdPlaceholder: 'e.g. farmname@upi',
+    savePaymentSetupBtn: 'Save Payment Setup',
+    paymentSetupSavedMsg: 'Payment settings saved on this device.',
+    webReceiptTitle: 'BS Diary Customer Bill',
+    webReceiptShopLabel: 'Shop / Farm',
+    webReceiptCustomerLabel: 'Customer',
+    webReceiptDateLabel: 'Date',
+    webReceiptItemCol: 'Item',
+    webReceiptQtyCol: 'Qty',
+    webReceiptPriceCol: 'Price',
+    webReceiptGrandTotal: 'Grand Total',
+    webReceiptDownloadPdfBtn: 'Download PDF Bill',
+    webReceiptOpenAppBtn: 'Open BS Diary App',
+    webReceiptPoweredBy: 'Generated with BS Diary · BhoomiShakti',
+    webReceiptInvalidMsg: 'This bill link is incomplete or expired.',
   },
   kn: {
     tagline: 'ಪ್ರತಿ ಹೊಲದ ಕಥೆ, ಒಂದೇ ಡೈರಿಯಲ್ಲಿ',
@@ -1094,6 +1219,14 @@ export const copy: Record<Language, Copy> = {
     stageHarvest: 'ಕೊಯ್ಲು',
     voiceInputStart: 'ಧ್ವನಿ ಇನ್‌ಪುಟ್ ಪ್ರಾರಂಭಿಸಿ',
     voiceInputStop: 'ಧ್ವನಿ ಇನ್‌ಪುಟ್ ನಿಲ್ಲಿಸಿ',
+    voiceListening: 'ಆಲಿಸಲಾಗುತ್ತಿದೆ… ನಿಲ್ಲಿಸಲು ಮೈಕ್ ಒತ್ತಿ',
+    voicePermissionDenied: 'ಮೈಕ್ರೊಫೋನ್ ಅನುಮತಿ ನಿರಾಕರಿಸಲಾಗಿದೆ. ಧ್ವನಿ ಟೈಪಿಂಗ್ ಬಳಸಲು ಸೆಟ್ಟಿಂಗ್ಸ್‌ನಲ್ಲಿ ಮೈಕ್ರೊಫೋನ್ ಅನುಮತಿ ನೀಡಿ.',
+    voiceExpoGoUnsupported: 'ಮೊಬೈಲ್‌ನಲ್ಲಿ ಧ್ವನಿ ಟೈಪಿಂಗ್‌ಗೆ ಇನ್‌ಸ್ಟಾಲ್ ಮಾಡಿದ ಆ್ಯಪ್ ಅಥವಾ ಡೆವಲಪ್‌ಮೆಂಟ್ ಬಿಲ್ಡ್ ಅಗತ್ಯವಿದೆ (Expo Go ನಲ್ಲಿ ಲಭ್ಯವಿಲ್ಲ).',
+    voiceUnsupportedBrowser: 'ಈ ಬ್ರೌಸರ್‌ನಲ್ಲಿ ಧ್ವನಿ ಟೈಪಿಂಗ್ ಲಭ್ಯವಿಲ್ಲ. ದಯವಿಟ್ಟು Chrome ಅಥವಾ Edge ಬಳಸಿ ಅಥವಾ ಕೈಯಾರೆ ಟೈಪ್ ಮಾಡಿ.',
+    voiceUnavailableDevice: 'ಈ ಸಾಧನದಲ್ಲಿ ಧ್ವನಿ ಗುರುತಿಸುವಿಕೆ ಸೇವೆ ಲಭ್ಯವಿಲ್ಲ. ದಯವಿಟ್ಟು Google Speech Services ಸಕ್ರಿಯಗೊಳಿಸಿ.',
+    voiceNoSpeech: 'ಯಾವುದೇ ಧ್ವನಿ ಕೇಳಿಸಲಿಲ್ಲ. ಮೈಕ್ ಒತ್ತಿ ಸ್ಪಷ್ಟವಾಗಿ ಮಾತನಾಡಿ.',
+    voiceNetworkError: 'ಧ್ವನಿ ಟೈಪಿಂಗ್‌ಗೆ ಇಂಟರ್ನೆಟ್ ಸಂಪರ್ಕ ಅಥವಾ ಆಫ್‌ಲೈನ್ ಭಾಷಾ ಪ್ಯಾಕ್ ಅಗತ್ಯವಿದೆ.',
+    voiceErrorGeneric: 'ಧ್ವನಿ ಇನ್‌ಪುಟ್ ಅನಿರೀಕ್ಷಿತವಾಗಿ ನಿಂತಿತು. ದಯವಿಟ್ಟು ಮತ್ತೆ ಪ್ರಯತ್ನಿಸಿ.',
     farmerAccount: 'ರೈತರ ಖಾತೆ ಮತ್ತು ಕ್ಲೌಡ್ ಸಿಂಕ್',
     createFarmerAccount: 'ರೈತರ ಖಾತೆ ರಚಿಸಿ',
     villageOrFarm: 'ಗ್ರಾಮ / ಹೊಲದ ಹೆಸರು',
@@ -1407,6 +1540,60 @@ export const copy: Record<Language, Copy> = {
     settledAmountLabel: 'ಪಾವತಿಸಿದ ಮೊತ್ತ (₹)',
     settledAmountShort: 'ಪಾವತಿಸಲಾಗಿದೆ',
     fillPendingBalanceBtn: 'ಬಾಕಿ ತುಂಬಿಸಿ',
+
+    quickBillBtn: 'ತ್ವರಿತ ಬಿಲ್ POS',
+    quickBillTitle: 'ತ್ವರಿತ ಗ್ರಾಹಕ ಬಿಲ್',
+    quickBillSubtitle: 'ಟೈಪ್ ಅಥವಾ ಧ್ವನಿ ಮೂಲಕ ವಸ್ತುಗಳನ್ನು ಸೇರಿಸಿ, ನಂತರ ಪಾವತಿ ಮತ್ತು PDF ಬಿಲ್ QR ತೋರಿಸಿ.',
+    customerNameOptionalLabel: 'ಗ್ರಾಹಕರ ಹೆಸರು (ಐಚ್ಛಿಕ)',
+    customerNamePlaceholder: 'ಉದಾ. ಸುರೇಶ್ / ನೇರ ಗ್ರಾಹಕ',
+    billItemsHeading: 'ವಸ್ತುಗಳು',
+    addBillItemBtn: 'ವಸ್ತು ಸೇರಿಸಿ',
+    billItemNamePlaceholder: 'ವಸ್ತುವಿನ ಹೆಸರು (ಉದಾ. ಟೊಮ್ಯಾಟೊ)',
+    billItemPricePlaceholder: 'ಬೆಲೆ ₹',
+    billTotalPriceLabel: 'ಒಟ್ಟು ಮೊತ್ತ',
+    showPaymentAndBillQrBtn: 'ಪಾವತಿ ಮತ್ತು ಬಿಲ್ QR ತೋರಿಸಿ',
+    billAtLeastOneItemError: 'ದಯವಿಟ್ಟು ಹೆಸರು ಅಥವಾ ಬೆಲೆ ಇರುವ ಕನಿಷ್ಠ ಒಂದು ವಸ್ತುವನ್ನು ಸೇರಿಸಿ.',
+    billInvalidPriceError: 'ಪಾವತಿ QR ರಚಿಸಲು 0 ಕ್ಕಿಂತ ಹೆಚ್ಚಿನ ಸರಿಯಾದ ಬೆಲೆಯನ್ನು ನಮೂದಿಸಿ.',
+    billQrModalTitle: 'ಗ್ರಾಹಕ ಪಾವತಿ ಮತ್ತು ಬಿಲ್ QR',
+    billQrTabPayUpi: 'ಪಾವತಿಸಿ {amount} (UPI QR)',
+    billQrTabPdfBill: 'ಗ್ರಾಹಕ PDF ಬಿಲ್ QR',
+    billQrDynamicUpiOption: 'ಡೈನಾಮಿಕ್ UPI',
+    billQrScannerOption: 'ಸ್ಕ್ಯಾನರ್ {num}',
+    billQrScanToPayHint: 'ನಿಖರ ಮೊತ್ತ ಪಾವತಿಸಲು ಗ್ರಾಹಕರು PhonePe, GPay, Paytm ಅಥವಾ ಯಾವುದೇ UPI ಆ್ಯಪ್‌ನಿಂದ ಸ್ಕ್ಯಾನ್ ಮಾಡಬಹುದು.',
+    billQrUpiNotConfigured: 'ಇನ್ನಷ್ಟು → ಮಾಲೀಕರ ಪಾವತಿ ಸೆಟಪ್‌ನಲ್ಲಿ ನಿಮ್ಮ UPI ID ಅಥವಾ ಪಾವತಿ ಸ್ಕ್ಯಾನರ್ ಚಿತ್ರಗಳನ್ನು ಸೇರಿಸಿ.',
+    billQrPdfHint: 'ಗ್ರಾಹಕರು Google Lens ಅಥವಾ ಫೋನ್ ಕ್ಯಾಮೆರಾದಿಂದ ಸ್ಕ್ಯಾನ್ ಮಾಡಿ ತಕ್ಷಣ PDF ಬಿಲ್ ನೋಡಬಹುದು ಮತ್ತು ಡೌನ್‌ಲೋಡ್ ಮಾಡಬಹುದು.',
+    billQrKeepOpenHint: 'ನೀವು ಪಾವತಿ ಪೂರ್ಣ / ಮುಚ್ಚಿ ಅಥವಾ ಬಿಲ್ ರದ್ದು ಒತ್ತುವವರೆಗೆ ಈ ಪರದೆ ತೆರೆದಿರುತ್ತದೆ.',
+    billPaymentDoneCloseBtn: 'ಪಾವತಿ ಪೂರ್ಣ / ಮುಚ್ಚಿ',
+    billCancelBtn: 'ಬಿಲ್ ರದ್ದುಮಾಡಿ',
+    billPaidSuccessToast: 'ಬಿಲ್ ಪಾವತಿಸಲಾಗಿದೆ ಎಂದು ಗುರುತಿಸಲಾಗಿದೆ. ಮುಂದಿನ ಗ್ರಾಹಕರಿಗೆ ಸಿದ್ಧ.',
+    billNumberLabel: 'ಬಿಲ್ ಸಂ.',
+    recentBillsHeading: 'ಇತ್ತೀಚಿನ ಗ್ರಾಹಕ ಬಿಲ್‌ಗಳು',
+    billStatusPaid: 'ಪಾವತಿಸಲಾಗಿದೆ',
+    billStatusPending: 'ಬಾಕಿ',
+    billStatusCancelled: 'ರದ್ದಾಗಿದೆ',
+    paymentSetupTitle: 'ಮಾಲೀಕರ ಪಾವತಿ ಮತ್ತು ಸ್ಕ್ಯಾನರ್ ಸೆಟಪ್',
+    paymentSetupSubtitle: 'ತ್ವರಿತ ಗ್ರಾಹಕ ಬಿಲ್ಲಿಂಗ್‌ಗಾಗಿ ಗರಿಷ್ಠ 3 ಪಾವತಿ QR ಸ್ಕ್ಯಾನರ್ ಚಿತ್ರಗಳನ್ನು ಅಪ್‌ಲೋಡ್ ಮಾಡಿ ಮತ್ತು UPI ID ನಮೂದಿಸಿ.',
+    paymentScannersHeading: 'ಪಾವತಿ QR ಸ್ಕ್ಯಾನರ್‌ಗಳು (ಗರಿಷ್ಠ 3)',
+    paymentScannerSlotLabel: 'ಸ್ಕ್ಯಾನರ್ {num}',
+    paymentScannerUploadBtn: 'ಅಪ್‌ಲೋಡ್',
+    paymentScannerReplaceBtn: 'ಬದಲಿಸಿ',
+    paymentScannerRemoveBtn: 'ತೆಗೆಯಿರಿ',
+    ownerUpiIdLabel: 'ಮಾಲೀಕರ UPI ID',
+    ownerUpiIdPlaceholder: 'ಉದಾ. farmname@upi',
+    savePaymentSetupBtn: 'ಪಾವತಿ ಸೆಟಪ್ ಉಳಿಸಿ',
+    paymentSetupSavedMsg: 'ಪಾವತಿ ಸೆಟ್ಟಿಂಗ್‌ಗಳನ್ನು ಈ ಸಾಧನದಲ್ಲಿ ಉಳಿಸಲಾಗಿದೆ.',
+    webReceiptTitle: 'ಬಿಎಸ್ ಡೈರಿ ಗ್ರಾಹಕ ಬಿಲ್',
+    webReceiptShopLabel: 'ಅಂಗಡಿ / ಹೊಲ',
+    webReceiptCustomerLabel: 'ಗ್ರಾಹಕ',
+    webReceiptDateLabel: 'ದಿನಾಂಕ',
+    webReceiptItemCol: 'ವಸ್ತು',
+    webReceiptQtyCol: 'ಪ್ರಮಾಣ',
+    webReceiptPriceCol: 'ಬೆಲೆ',
+    webReceiptGrandTotal: 'ಒಟ್ಟು ಮೊತ್ತ',
+    webReceiptDownloadPdfBtn: 'PDF ಬಿಲ್ ಡೌನ್‌ಲೋಡ್ ಮಾಡಿ',
+    webReceiptOpenAppBtn: 'ಬಿಎಸ್ ಡೈರಿ ಆ್ಯಪ್ ತೆರೆಯಿರಿ',
+    webReceiptPoweredBy: 'BS Diary · ಭೂಮಿಶಕ್ತಿ ಮೂಲಕ ರಚಿಸಲಾಗಿದೆ',
+    webReceiptInvalidMsg: 'ಈ ಬಿಲ್ ಲಿಂಕ್ ಅಪೂರ್ಣವಾಗಿದೆ ಅಥವಾ ಅವಧಿ ಮುಗಿದಿದೆ.',
   },
   hi: {
     tagline: 'हर खेत की कहानी, एक ही डायरी में',
@@ -1570,6 +1757,14 @@ export const copy: Record<Language, Copy> = {
     stageHarvest: 'कटाई',
     voiceInputStart: 'आवाज से इनपुट शुरू करें',
     voiceInputStop: 'आवाज इनपुट रोकें',
+    voiceListening: 'सुन रहे हैं… रोकने के लिए माइक दबाएं',
+    voicePermissionDenied: 'माइक्रोफ़ोन की अनुमति अस्वीकृत है। वॉइस टाइपिंग के लिए सेटिंग्स में माइक्रोफ़ोन की अनुमति दें।',
+    voiceExpoGoUnsupported: 'मोबाइल पर वॉइस टाइपिंग के लिए इंस्टॉल किया गया ऐप या डेवलपमेंट बिल्ड आवश्यक है (Expo Go में समर्थित नहीं है)।',
+    voiceUnsupportedBrowser: 'इस ब्राउज़र में वॉइस टाइपिंग समर्थित नहीं है। कृपया Chrome या Edge का उपयोग करें या मैन्युअल रूप से टाइप करें।',
+    voiceUnavailableDevice: 'इस डिवाइस पर स्पीच रिकग्निशन सेवा उपलब्ध नहीं है। कृपया Google Speech Services सक्षम करें।',
+    voiceNoSpeech: 'कोई आवाज़ नहीं सुनाई दी। माइक दबाएं और स्पष्ट रूप से बोलें।',
+    voiceNetworkError: 'वॉइस टाइपिंग के लिए इंटरनेट कनेक्शन या ऑफ़लाइन भाषा पैक आवश्यक है।',
+    voiceErrorGeneric: 'वॉइस इनपुट अप्रत्याशित रूप से रुक गया। कृपया पुनः प्रयास करें।',
     farmerAccount: 'किसान खाता और क्लाउड सिंक',
     createFarmerAccount: 'किसान खाता बनाएं',
     villageOrFarm: 'गाँव / खेत का नाम',
@@ -1883,5 +2078,59 @@ export const copy: Record<Language, Copy> = {
     settledAmountLabel: 'चुकाई गई राशि (₹)',
     settledAmountShort: 'चुकाया गया',
     fillPendingBalanceBtn: 'बकाया भरें',
+
+    quickBillBtn: 'क्विक बिल POS',
+    quickBillTitle: 'त्वरित ग्राहक बिल',
+    quickBillSubtitle: 'टाइप या आवाज़ से वस्तुएँ जोड़ें, फिर भुगतान और PDF बिल QR दिखाएँ।',
+    customerNameOptionalLabel: 'ग्राहक का नाम (वैकल्पिक)',
+    customerNamePlaceholder: 'जैसे सुरेश / सीधे ग्राहक',
+    billItemsHeading: 'वस्तुएँ',
+    addBillItemBtn: 'वस्तु जोड़ें',
+    billItemNamePlaceholder: 'वस्तु का नाम (जैसे टमाटर)',
+    billItemPricePlaceholder: 'कीमत ₹',
+    billTotalPriceLabel: 'कुल राशि',
+    showPaymentAndBillQrBtn: 'भुगतान और बिल QR दिखाएँ',
+    billAtLeastOneItemError: 'कृपया नाम या कीमत के साथ कम से कम एक वस्तु जोड़ें।',
+    billInvalidPriceError: 'भुगतान QR बनाने के लिए 0 से अधिक सही कीमत दर्ज करें।',
+    billQrModalTitle: 'ग्राहक भुगतान एवं बिल QR',
+    billQrTabPayUpi: 'भुगतान {amount} (UPI QR)',
+    billQrTabPdfBill: 'ग्राहक PDF बिल QR',
+    billQrDynamicUpiOption: 'डायनामिक UPI',
+    billQrScannerOption: 'स्कैनर {num}',
+    billQrScanToPayHint: 'ग्राहक सटीक राशि के भुगतान के लिए PhonePe, GPay, Paytm या किसी भी UPI ऐप से स्कैन कर सकते हैं।',
+    billQrUpiNotConfigured: 'और → मालिक भुगतान सेटअप में अपनी UPI ID जोड़ें या भुगतान स्कैनर अपलोड करें।',
+    billQrPdfHint: 'ग्राहक Google Lens या फ़ोन कैमरे से स्कैन करके तुरंत PDF बिल देख और डाउनलोड कर सकते हैं।',
+    billQrKeepOpenHint: 'जब तक आप भुगतान पूर्ण / बंद करें या बिल रद्द करें नहीं दबाते, यह स्क्रीन खुली रहेगी।',
+    billPaymentDoneCloseBtn: 'भुगतान पूर्ण / बंद करें',
+    billCancelBtn: 'बिल रद्द करें',
+    billPaidSuccessToast: 'बिल भुगतान के रूप में दर्ज हुआ। अगले ग्राहक के लिए तैयार।',
+    billNumberLabel: 'बिल सं.',
+    recentBillsHeading: 'हाल के ग्राहक बिल',
+    billStatusPaid: 'भुगतान पूर्ण',
+    billStatusPending: 'बकाया',
+    billStatusCancelled: 'रद्द',
+    paymentSetupTitle: 'मालिक भुगतान और स्कैनर सेटअप',
+    paymentSetupSubtitle: 'क्विक ग्राहक बिलिंग के लिए अधिकतम 3 भुगतान QR स्कैनर अपलोड करें और अपनी UPI ID दर्ज करें।',
+    paymentScannersHeading: 'भुगतान QR स्कैनर (अधिकतम 3)',
+    paymentScannerSlotLabel: 'स्कैनर {num}',
+    paymentScannerUploadBtn: 'अपलोड',
+    paymentScannerReplaceBtn: 'बदलें',
+    paymentScannerRemoveBtn: 'हटाएँ',
+    ownerUpiIdLabel: 'मालिक की UPI ID',
+    ownerUpiIdPlaceholder: 'जैसे farmname@upi',
+    savePaymentSetupBtn: 'भुगतान सेटअप सेव करें',
+    paymentSetupSavedMsg: 'भुगतान सेटिंग्स इस डिवाइस पर सेव हो गईं।',
+    webReceiptTitle: 'BS डायरी ग्राहक बिल',
+    webReceiptShopLabel: 'दुकान / खेत',
+    webReceiptCustomerLabel: 'ग्राहक',
+    webReceiptDateLabel: 'तारीख़',
+    webReceiptItemCol: 'वस्तु',
+    webReceiptQtyCol: 'मात्रा',
+    webReceiptPriceCol: 'कीमत',
+    webReceiptGrandTotal: 'कुल योग',
+    webReceiptDownloadPdfBtn: 'PDF बिल डाउनलोड करें',
+    webReceiptOpenAppBtn: 'BS डायरी ऐप खोलें',
+    webReceiptPoweredBy: 'BS Diary · भूमि शक्ति द्वारा निर्मित',
+    webReceiptInvalidMsg: 'यह बिल लिंक अधूरा या अमान्य है।',
   },
 };

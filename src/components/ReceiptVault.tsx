@@ -622,12 +622,12 @@ export function ReceiptVault({
                 </View>
               )}
 
-              <Text style={styles.fieldLabel}>{t.vaultDocTitleLabel}</Text>
-              <TextInput
+              <FormField
+                label={t.vaultDocTitleLabel}
                 value={draftTitle}
                 onChangeText={setDraftTitle}
                 placeholder={t.vaultDocTitlePlaceholder}
-                style={styles.titleInput}
+                language={language}
                 autoFocus
                 onFocus={scrollDraftToEnd}
               />
@@ -673,6 +673,7 @@ export function ReceiptVault({
                     value={draftWarrantyItemName}
                     onChangeText={setDraftWarrantyItemName}
                     placeholder={t.warrantyItemNamePlaceholder}
+                    language={language}
                     onFocus={scrollDraftToEnd}
                   />
 

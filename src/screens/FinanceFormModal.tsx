@@ -64,7 +64,7 @@ export function FinanceFormModal({
         }}
       />
       <DateField label={t.financeDate} value={state.date} onChangeText={date => onChange({ ...state, date })} required error={errors.date} todayLabel={t.today} />
-      <FormField label={t.notes} value={state.notes} onChangeText={notes => onChange({ ...state, notes })} placeholder={t.notesPlaceholder} multiline maxLength={500} />
+      <FormField label={t.notes} value={state.notes} onChangeText={notes => onChange({ ...state, notes })} placeholder={t.notesPlaceholder} language={language} multiline maxLength={500} />
       <PrimaryButton label={t.save} onPress={onSave} />
     </FormModal>
   );

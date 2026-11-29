@@ -175,12 +175,12 @@ export function FarmScreen({
       {section === 'profile' && (
         <>
           <Text style={shared.pageSubtitle}>{t.profileIntro}</Text>
-          <FormField label={t.farmName} value={profileDraft.farmName} onChangeText={v => setProfileDraft({ ...profileDraft, farmName: v })} placeholder={t.farmNamePlaceholder} />
-          <FormField label={t.farmerName} value={profileDraft.farmerName} onChangeText={v => setProfileDraft({ ...profileDraft, farmerName: v })} placeholder={t.farmerNamePlaceholder} />
-          <FormField label={t.village} value={profileDraft.village} onChangeText={v => setProfileDraft({ ...profileDraft, village: v })} placeholder={t.villagePlaceholder} />
-          <FormField label={t.taluk} value={profileDraft.taluk} onChangeText={v => setProfileDraft({ ...profileDraft, taluk: v })} placeholder={t.talukPlaceholder} />
-          <FormField label={t.district} value={profileDraft.district} onChangeText={v => setProfileDraft({ ...profileDraft, district: v })} placeholder={t.districtPlaceholder} />
-          <FormField label={t.stateField} value={profileDraft.state} onChangeText={v => setProfileDraft({ ...profileDraft, state: v })} placeholder={t.statePlaceholder} />
+          <FormField label={t.farmName} value={profileDraft.farmName} onChangeText={v => setProfileDraft({ ...profileDraft, farmName: v })} placeholder={t.farmNamePlaceholder} language={language} />
+          <FormField label={t.farmerName} value={profileDraft.farmerName} onChangeText={v => setProfileDraft({ ...profileDraft, farmerName: v })} placeholder={t.farmerNamePlaceholder} language={language} />
+          <FormField label={t.village} value={profileDraft.village} onChangeText={v => setProfileDraft({ ...profileDraft, village: v })} placeholder={t.villagePlaceholder} language={language} />
+          <FormField label={t.taluk} value={profileDraft.taluk} onChangeText={v => setProfileDraft({ ...profileDraft, taluk: v })} placeholder={t.talukPlaceholder} language={language} />
+          <FormField label={t.district} value={profileDraft.district} onChangeText={v => setProfileDraft({ ...profileDraft, district: v })} placeholder={t.districtPlaceholder} language={language} />
+          <FormField label={t.stateField} value={profileDraft.state} onChangeText={v => setProfileDraft({ ...profileDraft, state: v })} placeholder={t.statePlaceholder} language={language} />
           <FormField label={t.totalArea} value={profileDraft.totalArea} onChangeText={v => setProfileDraft({ ...profileDraft, totalArea: v })} placeholder="e.g. 5" keyboardType="decimal-pad" />
           <Text style={shared.fieldLabel}>{t.unit}</Text>
           <ChipRow

@@ -37,6 +37,7 @@ export function HomeScreen({
   onViewAll,
   onOpenExport,
   onOpenMarket,
+  onOpenQuickBill,
 }: {
   t: Copy;
   language: Language;
@@ -58,6 +59,7 @@ export function HomeScreen({
   onViewAll: () => void;
   onOpenExport: () => void;
   onOpenMarket: () => void;
+  onOpenQuickBill: () => void;
 }) {
   const locale = language === 'kn' ? 'kn-IN' : language === 'hi' ? 'hi-IN' : 'en-IN';
 
@@ -86,10 +88,22 @@ export function HomeScreen({
             </View>
           </TouchableOpacity>
           <TouchableOpacity
+            style={[shared.primaryButton, lg && shared.primaryButtonLg, { flex: 1, minWidth: 150, backgroundColor: '#14532D' }]}
+            onPress={onOpenQuickBill}
+          >
+            <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 7 }}>
+              <Ionicons name="qr-code-outline" size={17} color="#FFFFFF" />
+              <Text style={[shared.primaryButtonText, lg && shared.primaryButtonTextLg]}>{t.quickBillBtn}</Text>
+            </View>
+          </TouchableOpacity>
+          <TouchableOpacity
             style={[shared.secondaryButton, { flex: 1, minWidth: 140 }]}
             onPress={onAddPress}
           >
-            <Text style={shared.secondaryButtonText}>＋ {t.addActivity}</Text>
+            <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6 }}>
+              <Ionicons name="add-circle-outline" size={16} color={GREEN} />
+              <Text style={shared.secondaryButtonText}>{t.addActivity}</Text>
+            </View>
           </TouchableOpacity>
           <TouchableOpacity
             style={[shared.secondaryButton, { flex: 1, minWidth: 140 }]}

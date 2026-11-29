@@ -1,53 +1,144 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { KeyboardTypeOptions, Text, TextInput, TouchableOpacity, View } from 'react-native';
+import {
+  Animated,
+  KeyboardTypeOptions,
+  Platform,
+  StyleSheet,
+  Text,
+  TextInput,
+  TouchableOpacity,
+  View,
+} from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { ExpoSpeechRecognitionModule } from 'expo-speech-recognition';
 import { useActiveLanguage } from '../i18n/LanguageContext';
-import { getSpeechLocale } from '../i18n/languageUtils';
+import { useVoiceInput } from '../hooks/useVoiceInput';
 import { shared } from '../styles/shared';
 import { useFormModalScroll } from './FormModal';
 
-interface SpeechRecognitionEvent {
-  results?: { transcript?: string }[];
-  [key: string]: unknown;
+function usePulseAnimation(active: boolean): Animated.Value {
+  const [pulse] = useState(() => new Animated.Value(1));
+
+  useEffect(() => {
+    if (!active) {
+      pulse.stopAnimation();
+      pulse.setValue(1);
+      return;
+    }
+
+    const anim = Animated.loop(
+      Animated.sequence([
+        Animated.timing(pulse, {
+          toValue: 0.45,
+          duration: 550,
+          useNativeDriver: Platform.OS !== 'web',
+        }),
+        Animated.timing(pulse, {
+          toValue: 1,
+          duration: 550,
+          useNativeDriver: Platform.OS !== 'web',
+        }),
+      ])
+    );
+    anim.start();
+
+    return () => {
+      anim.stop();
+      pulse.setValue(1);
+    };
+  }, [active, pulse]);
+
+  return pulse;
 }
 
-function useSafeSpeechRecognitionEvent(
-  eventName: string,
-  listener: (event: SpeechRecognitionEvent) => void
-) {
+export function VoiceMicButton({
+  value,
+  onChangeText,
+  language,
+  locale,
+  maxLength,
+  dark = false,
+  compact = false,
+  onStatusChange,
+}: {
+  value: string;
+  onChangeText: (next: string) => void;
+  language?: string;
+  locale?: string;
+  maxLength?: number;
+  dark?: boolean;
+  compact?: boolean;
+  onStatusChange?: (status: {
+    isListening: boolean;
+    listeningLabel: string;
+    errorMessage: string | null;
+  }) => void;
+}) {
+  const { t } = useActiveLanguage();
+  const voice = useVoiceInput({
+    language,
+    locale,
+    value,
+    onChangeText,
+    maxLength,
+    t,
+  });
+  const pulse = usePulseAnimation(voice.isListening);
+
+  const didMountRef = useRef(false);
   useEffect(() => {
-    try {
-      const moduleWithEvents = ExpoSpeechRecognitionModule as unknown as {
-        addListener?: (event: string, callback: (event: SpeechRecognitionEvent) => void) => { remove?: () => void };
-      };
-      if (
-        !ExpoSpeechRecognitionModule ||
-        typeof moduleWithEvents.addListener !== 'function'
-      ) {
-        return;
-      }
-      const subscription = moduleWithEvents.addListener(
-        eventName,
-        (event: SpeechRecognitionEvent) => {
-          try {
-            listener(event);
-          } catch (err) {
-            console.warn(`[SpeechRecognition] Error in "${eventName}" listener:`, err);
-          }
-        }
-      );
-      return () => {
-        try {
-          subscription?.remove?.();
-        } catch (err) {
-          console.warn(`[SpeechRecognition] Error removing "${eventName}" listener:`, err);
-        }
-      };
-    } catch (err) {
-      console.warn(`[SpeechRecognition] Failed to attach listener for "${eventName}":`, err);
+    if (!didMountRef.current) {
+      didMountRef.current = true;
+      return;
     }
-  }, [eventName, listener]);
+    onStatusChange?.({
+      isListening: voice.isListening,
+      listeningLabel: voice.listeningLabel,
+      errorMessage: voice.errorMessage,
+    });
+  }, [onStatusChange, voice.errorMessage, voice.isListening, voice.listeningLabel]);
+
+  return (
+    <TouchableOpacity
+      onPress={() => void voice.toggleListening()}
+      style={[
+        compact ? styles.compactMicBtn : styles.inlineMicBtn,
+        voice.isListening && {
+          backgroundColor: dark ? '#4A1D1D' : '#FEE2E2',
+          borderColor: dark ? '#F87171' : '#DC2626',
+          borderWidth: 1,
+        },
+      ]}
+      accessibilityRole="button"
+      accessibilityLabel={
+        voice.isListening
+          ? t?.voiceInputStop || 'Stop voice input'
+          : t?.voiceInputStart || 'Start voice input'
+      }
+      hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+    >
+      <Animated.View
+        style={{
+          opacity: voice.isListening ? pulse : 1,
+          alignItems: 'center',
+          justifyContent: 'center',
+        }}
+      >
+        <Ionicons
+          name={voice.isListening ? 'stop-circle' : 'mic-outline'}
+          size={compact ? 18 : 20}
+          color={
+            voice.isListening
+              ? dark
+                ? '#FCA5A5'
+                : '#DC2626'
+              : dark
+                ? '#86EFAC'
+                : '#2E7D32'
+          }
+        />
+      </Animated.View>
+    </TouchableOpacity>
+  );
 }
 
 export function FormField({
@@ -61,11 +152,16 @@ export function FormField({
   error,
   required,
   secureTextEntry,
-  enableVoice = keyboardType !== 'numeric' && keyboardType !== 'decimal-pad',
+  enableVoice = !secureTextEntry &&
+    keyboardType !== 'numeric' &&
+    keyboardType !== 'decimal-pad' &&
+    keyboardType !== 'number-pad' &&
+    keyboardType !== 'email-address',
   language: propLanguage,
   locale: propLocale,
   onFocus,
   dark = false,
+  autoFocus = false,
 }: {
   label: string;
   value: string;
@@ -82,162 +178,54 @@ export function FormField({
   locale?: string;
   onFocus?: () => void;
   dark?: boolean;
+  autoFocus?: boolean;
 }) {
   const containerRef = useRef<View>(null);
   const modalScroll = useFormModalScroll();
   const [isRevealed, setIsRevealed] = useState(false);
-  const [isListening, setIsListening] = useState(false);
-  const [isSpeechAvailable] = useState(() => {
-    try {
-      if (ExpoSpeechRecognitionModule && typeof ExpoSpeechRecognitionModule.isRecognitionAvailable === 'function') {
-        return Boolean(ExpoSpeechRecognitionModule.isRecognitionAvailable());
-      }
-    } catch (err) {
-      console.warn('Speech recognition availability check failed:', err);
-    }
-    return false;
-  });
-  const baseValueRef = useRef('');
-  const isActiveListenerRef = useRef(false);
   const shouldMask = Boolean(secureTextEntry && !isRevealed);
 
-  const { language: activeLanguage, locale: activeContextLocale, t } = useActiveLanguage();
-  const effectiveLanguage = propLanguage || activeLanguage || 'en';
-  const effectiveLocale = propLocale || activeContextLocale || getSpeechLocale(effectiveLanguage);
-
-  // Safe cleanup on unmount
-  useEffect(() => {
-    return () => {
-      const wasActive = isActiveListenerRef.current;
-      isActiveListenerRef.current = false;
-      if (wasActive) {
-        try {
-          if (ExpoSpeechRecognitionModule?.abort) {
-            ExpoSpeechRecognitionModule.abort();
-          }
-        } catch (err) {
-          console.warn('Failed to abort speech recognition on unmount:', err);
-        }
-      }
-    };
-  }, []);
-
-  useSafeSpeechRecognitionEvent('result', (event) => {
-    if (!isActiveListenerRef.current) return;
-    try {
-      const transcript = event?.results?.[0]?.transcript;
-      if (transcript !== undefined) {
-        const base = baseValueRef.current;
-        if (base) {
-          const separator = base.endsWith(' ') ? '' : ' ';
-          onChangeText(`${base}${separator}${transcript}`);
-        } else {
-          onChangeText(transcript);
-        }
-      }
-    } catch (err) {
-      console.warn('Error processing speech recognition result:', err);
-    }
+  const { t } = useActiveLanguage();
+  const voice = useVoiceInput({
+    language: propLanguage,
+    locale: propLocale,
+    value,
+    onChangeText,
+    maxLength,
+    t,
   });
+  const pulse = usePulseAnimation(voice.isListening);
 
-  useSafeSpeechRecognitionEvent('end', () => {
-    if (!isActiveListenerRef.current) return;
-    isActiveListenerRef.current = false;
-    try {
-      setIsListening(false);
-    } catch (err) {
-      console.warn('Error handling speech recognition end:', err);
-    }
-  });
-
-  useSafeSpeechRecognitionEvent('error', (event) => {
-    if (!isActiveListenerRef.current) return;
-    isActiveListenerRef.current = false;
-    try {
-      console.warn('Speech recognition error event:', event);
-      setIsListening(false);
-    } catch (err) {
-      console.warn('Error handling speech recognition error event:', err);
-      setIsListening(false);
-    }
-  });
-
-  const handleToggleVoice = async () => {
-    try {
-      if (!ExpoSpeechRecognitionModule) {
-        isActiveListenerRef.current = false;
-        setIsListening(false);
-        return;
-      }
-
-      if (isListening) {
-        isActiveListenerRef.current = false;
-        try {
-          await ExpoSpeechRecognitionModule.stop?.();
-        } catch (stopErr) {
-          console.warn('ExpoSpeechRecognitionModule.stop error:', stopErr);
-        } finally {
-          isActiveListenerRef.current = false;
-          setIsListening(false);
-        }
-      } else {
-        try {
-          const isAvail = typeof ExpoSpeechRecognitionModule.isRecognitionAvailable === 'function'
-            ? ExpoSpeechRecognitionModule.isRecognitionAvailable()
-            : true;
-          if (!isAvail) {
-            console.warn('Speech recognition is not available on this device');
-            isActiveListenerRef.current = false;
-            setIsListening(false);
-            return;
-          }
-        } catch (checkErr) {
-          console.warn('Speech recognition availability check threw error:', checkErr);
-          isActiveListenerRef.current = false;
-          setIsListening(false);
-          return;
-        }
-
-        const permResponse = await ExpoSpeechRecognitionModule.requestPermissionsAsync?.();
-        if (permResponse?.granted) {
-          baseValueRef.current = value;
-          isActiveListenerRef.current = true;
-          setIsListening(true);
-          try {
-            await ExpoSpeechRecognitionModule.start?.({ lang: effectiveLocale, interimResults: true });
-          } catch (startErr) {
-            console.warn('ExpoSpeechRecognitionModule.start error:', startErr);
-            isActiveListenerRef.current = false;
-            setIsListening(false);
-          }
-        } else {
-          isActiveListenerRef.current = false;
-          setIsListening(false);
-        }
-      }
-    } catch (err) {
-      console.warn('Speech recognition toggle error:', err);
-      isActiveListenerRef.current = false;
-      setIsListening(false);
-    }
-  };
-
-  const showVoice = Boolean(enableVoice && isSpeechAvailable);
+  const showVoice = Boolean(enableVoice);
   const rightPadding = (secureTextEntry ? 46 : 0) + (showVoice ? 46 : 0);
 
   return (
     <View ref={containerRef} collapsable={false}>
-      <Text style={[shared.fieldLabel, dark && { color: '#C8E6C9' }]}>{label}{required ? ' *' : ''}</Text>
+      <Text style={[shared.fieldLabel, dark && { color: '#C8E6C9' }]}>
+        {label}
+        {required ? ' *' : ''}
+      </Text>
       <View style={{ position: 'relative', justifyContent: 'center' }}>
         <TextInput
           value={value}
-          onChangeText={onChangeText}
+          onChangeText={next => {
+            if (voice.errorMessage) voice.clearError();
+            onChangeText(next);
+          }}
           placeholder={placeholder}
           placeholderTextColor={dark ? '#7E9C87' : undefined}
           style={[
             shared.input,
-            dark && { backgroundColor: '#16281E', borderColor: '#2E4C3A', color: '#EEF7F0' },
+            dark && {
+              backgroundColor: '#16281E',
+              borderColor: '#2E4C3A',
+              color: '#EEF7F0',
+            },
             multiline && shared.notesInput,
+            voice.isListening && {
+              borderColor: dark ? '#F87171' : '#DC2626',
+              borderWidth: 1.5,
+            },
             !!error && shared.inputError,
             rightPadding > 0 && { paddingRight: rightPadding },
           ]}
@@ -246,6 +234,7 @@ export function FormField({
           keyboardType={keyboardType}
           maxLength={maxLength}
           secureTextEntry={shouldMask}
+          autoFocus={autoFocus}
           autoCapitalize={secureTextEntry ? 'none' : undefined}
           autoCorrect={secureTextEntry ? false : undefined}
           onFocus={() => {
@@ -255,48 +244,72 @@ export function FormField({
         />
         {showVoice && (
           <TouchableOpacity
-            onPress={handleToggleVoice}
-            style={{
-              position: 'absolute',
-              right: secureTextEntry ? 46 : 12,
-              top: 0,
-              bottom: 0,
-              justifyContent: 'center',
-              alignItems: 'center',
-              width: 32,
-              backgroundColor: isListening ? (dark ? '#4A1D1D' : '#FDE8E8') : 'transparent',
-              borderRadius: 8,
-            }}
+            onPress={() => void voice.toggleListening()}
+            style={[
+              styles.fieldMicBtn,
+              {
+                right: secureTextEntry ? 46 : 8,
+                backgroundColor: voice.isListening
+                  ? dark
+                    ? '#4A1D1D'
+                    : '#FEE2E2'
+                  : 'transparent',
+                borderColor: voice.isListening
+                  ? dark
+                    ? '#F87171'
+                    : '#DC2626'
+                  : 'transparent',
+              },
+            ]}
             accessibilityRole="button"
-            accessibilityLabel={isListening ? (t?.voiceInputStop || 'Stop voice input') : (t?.voiceInputStart || 'Start voice input')}
+            accessibilityLabel={
+              voice.isListening
+                ? t?.voiceInputStop || 'Stop voice input'
+                : t?.voiceInputStart || 'Start voice input'
+            }
             hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
           >
-            <View style={{ width: 24, height: 24, alignItems: 'center', justifyContent: 'center' }}>
-              {isListening ? (
-                <Ionicons name="stop-circle" size={22} color={dark ? '#F87171' : '#B3261E'} />
+            <Animated.View
+              style={{
+                width: 24,
+                height: 24,
+                alignItems: 'center',
+                justifyContent: 'center',
+                opacity: voice.isListening ? pulse : 1,
+              }}
+            >
+              {voice.isListening ? (
+                <Ionicons
+                  name="stop-circle"
+                  size={22}
+                  color={dark ? '#FCA5A5' : '#DC2626'}
+                />
               ) : (
-                <Ionicons name="mic-outline" size={20} color={dark ? '#86EFAC' : '#2E7D32'} />
+                <Ionicons
+                  name="mic-outline"
+                  size={20}
+                  color={dark ? '#86EFAC' : '#2E7D32'}
+                />
               )}
-            </View>
+            </Animated.View>
           </TouchableOpacity>
         )}
         {secureTextEntry && (
           <TouchableOpacity
             onPress={() => setIsRevealed(v => !v)}
-            style={{
-              position: 'absolute',
-              right: 12,
-              top: 0,
-              bottom: 0,
-              justifyContent: 'center',
-              alignItems: 'center',
-              width: 32,
-            }}
+            style={styles.passwordToggleBtn}
             accessibilityRole="button"
             accessibilityLabel={isRevealed ? 'Hide password' : 'Show password'}
             hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
           >
-            <View style={{ width: 24, height: 24, alignItems: 'center', justifyContent: 'center' }}>
+            <View
+              style={{
+                width: 24,
+                height: 24,
+                alignItems: 'center',
+                justifyContent: 'center',
+              }}
+            >
               <Ionicons
                 name={isRevealed ? 'eye-off-outline' : 'eye-outline'}
                 size={20}
@@ -306,7 +319,147 @@ export function FormField({
           </TouchableOpacity>
         )}
       </View>
+
+      {voice.isListening && (
+        <TouchableOpacity
+          onPress={voice.stopListening}
+          activeOpacity={0.75}
+          style={[
+            styles.listeningBanner,
+            dark && {
+              backgroundColor: '#3B1818',
+              borderColor: '#7F1D1D',
+            },
+          ]}
+          accessibilityRole="button"
+          accessibilityLabel={t?.voiceInputStop || 'Stop voice input'}
+        >
+          <Animated.View
+            style={[
+              styles.listeningDot,
+              {
+                opacity: pulse,
+                backgroundColor: dark ? '#FCA5A5' : '#DC2626',
+              },
+            ]}
+          />
+          <Text
+            style={[
+              styles.listeningText,
+              dark && { color: '#FECACA' },
+            ]}
+            numberOfLines={2}
+          >
+            {voice.listeningLabel}
+          </Text>
+        </TouchableOpacity>
+      )}
+
+      {!voice.isListening && !!voice.errorMessage && (
+        <View
+          style={[
+            styles.voiceErrorBanner,
+            dark && {
+              backgroundColor: '#3A2812',
+              borderColor: '#78350F',
+            },
+          ]}
+        >
+          <Ionicons
+            name="information-circle-outline"
+            size={15}
+            color={dark ? '#FCD34D' : '#B45309'}
+            style={{ marginTop: 1 }}
+          />
+          <Text
+            style={[
+              styles.voiceErrorText,
+              dark && { color: '#FDE68A' },
+            ]}
+          >
+            {voice.errorMessage}
+          </Text>
+        </View>
+      )}
+
       {!!error && <Text style={shared.fieldError}>{error}</Text>}
     </View>
   );
 }
+
+const styles = StyleSheet.create({
+  fieldMicBtn: {
+    position: 'absolute',
+    top: 6,
+    bottom: 6,
+    justifyContent: 'center',
+    alignItems: 'center',
+    width: 34,
+    borderRadius: 9,
+    borderWidth: 1,
+  },
+  inlineMicBtn: {
+    width: 34,
+    height: 34,
+    borderRadius: 9,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  compactMicBtn: {
+    width: 30,
+    height: 30,
+    borderRadius: 8,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  passwordToggleBtn: {
+    position: 'absolute',
+    right: 12,
+    top: 0,
+    bottom: 0,
+    justifyContent: 'center',
+    alignItems: 'center',
+    width: 32,
+  },
+  listeningBanner: {
+    marginTop: 6,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderRadius: 8,
+    backgroundColor: '#FEF2F2',
+    borderWidth: 1,
+    borderColor: '#FECACA',
+  },
+  listeningDot: {
+    width: 8,
+    height: 8,
+    borderRadius: 4,
+  },
+  listeningText: {
+    flex: 1,
+    fontSize: 12,
+    fontWeight: '600',
+    color: '#B91C1C',
+  },
+  voiceErrorBanner: {
+    marginTop: 6,
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: 6,
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderRadius: 8,
+    backgroundColor: '#FFFBEB',
+    borderWidth: 1,
+    borderColor: '#FDE68A',
+  },
+  voiceErrorText: {
+    flex: 1,
+    fontSize: 12,
+    lineHeight: 16,
+    color: '#92400E',
+  },
+});

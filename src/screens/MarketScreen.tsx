@@ -52,6 +52,7 @@ export function MarketScreen({
   marketRecords,
   drive,
   onDeleteMarketConfirm,
+  onOpenQuickBill,
   onError,
 }: {
   t: Copy;
@@ -71,6 +72,7 @@ export function MarketScreen({
   };
   drive?: GoogleDriveController;
   onDeleteMarketConfirm: (record: MarketRecord) => void;
+  onOpenQuickBill?: () => void;
   onError: (message: string) => void;
 }) {
   const locale = language === 'kn' ? 'kn-IN' : language === 'hi' ? 'hi-IN' : 'en-IN';
@@ -258,8 +260,21 @@ export function MarketScreen({
       {/* Primary Action Buttons */}
       <View style={styles.topButtonsRow}>
         <View style={{ flex: 1, minWidth: 165 }}>
-          <PrimaryButton label={`＋ ${t.newMarketRecord}`} onPress={openNewRecord} />
+          <PrimaryButton
+            icon={<Ionicons name="add-circle-outline" size={17} color="#FFFFFF" />}
+            label={t.newMarketRecord}
+            onPress={openNewRecord}
+          />
         </View>
+        {onOpenQuickBill && (
+          <View style={{ flex: 1, minWidth: 165 }}>
+            <SecondaryButton
+              icon={<Ionicons name="qr-code-outline" size={16} color={GREEN} />}
+              label={t.quickBillBtn}
+              onPress={onOpenQuickBill}
+            />
+          </View>
+        )}
         <View style={{ flex: 1, minWidth: 165 }}>
           <SecondaryButton
             icon={<Ionicons name="download-outline" size={16} color={GREEN} />}

@@ -29,6 +29,8 @@ import { useWorkspaces } from './src/hooks/useWorkspaces';
 import { AuthScreen } from './src/screens/AuthScreen';
 import { DeleteAccountModal } from './src/screens/DeleteAccountModal';
 import { ExportReportModal } from './src/components/ExportReportModal';
+import { WebBillReceiptView } from './src/components/WebBillReceiptView';
+import { QuickBillModal } from './src/screens/QuickBillModal';
 import { openDatabase, Crop, Entry, FinanceEntry, Harvest, MarketRecord, Plot } from './src/db/schema';
 import { BackupData } from './src/db/backupRepo';
 import { copy, Language, languages } from './src/i18n/copy';
@@ -73,6 +75,7 @@ function MainApp() {
   const [showAuth, setShowAuth] = useState(false);
   const [showDeleteAccount, setShowDeleteAccount] = useState(false);
   const [showExportModal, setShowExportModal] = useState(false);
+  const [showQuickBill, setShowQuickBill] = useState(false);
 
   const { isMobile, lg, horizontalPadding, gridColumns, cardWidth, contentMaxWidth } = useResponsive();
   const { webAlert, setWebAlert, showAlert } = useCrossPlatformAlert();
@@ -378,6 +381,7 @@ function MainApp() {
             onViewAll={() => setTab('Diary')}
             onOpenExport={() => setShowExportModal(true)}
             onOpenMarket={openMarketLedger}
+            onOpenQuickBill={() => setShowQuickBill(true)}
           />
         )}
         {tab === 'Diary' && (
@@ -433,6 +437,7 @@ function MainApp() {
             onDeleteHarvestConfirm={deleteHarvestConfirm}
             onError={message => showAlert('Save failed', message)}
             onOpenExport={() => setShowExportModal(true)}
+            onOpenQuickBill={() => setShowQuickBill(true)}
           />
         )}
         {tab === 'More' && (
@@ -502,6 +507,7 @@ function MainApp() {
         isMobile={isMobile}
         isEdit={editingEntryId !== null}
         t={t}
+        language={language}
         title={title}
         category={category}
         note={note}
@@ -549,13 +555,65 @@ function MainApp() {
         onClose={() => setShowExportModal(false)}
       />
 
+      <QuickBillModal
+        visible={showQuickBill}
+        isMobile={isMobile}
+        db={db}
+        workspaceId={activeWsId}
+        workspaceName={workspaceName}
+        farmProfile={profile.profile}
+        t={t}
+        language={language}
+        onClose={() => setShowQuickBill(false)}
+        onError={message => showAlert('Save failed', message)}
+      />
+
       <AlertModal alert={webAlert} onClose={() => setWebAlert(null)} />
     </SafeAreaView>
   </LanguageProvider>
   );
 }
 
+function readInitialWebBillParam(): string | null {
+  if (Platform.OS !== 'web' || typeof window === 'undefined') return null;
+  try {
+    const params = new URLSearchParams(window.location.search);
+    const val = params.get('bill');
+    return val && val.trim().length > 0 ? val : null;
+  } catch {
+    return null;
+  }
+}
+
 export default function App() {
+  const [webBillParam, setWebBillParam] = useState<string | null>(() => readInitialWebBillParam());
+
+  const handleOpenAppFromReceipt = useCallback(() => {
+    if (Platform.OS === 'web' && typeof window !== 'undefined') {
+      try {
+        const url = new URL(window.location.href);
+        url.searchParams.delete('bill');
+        window.history.replaceState({}, '', url.pathname + url.search + url.hash);
+      } catch {
+        // Ignore history API errors
+      }
+    }
+    setWebBillParam(null);
+  }, []);
+
+  if (Platform.OS === 'web' && webBillParam) {
+    return (
+      <SafeAreaProvider>
+        <ErrorBoundary>
+          <WebBillReceiptView
+            encodedBill={webBillParam}
+            onOpenApp={handleOpenAppFromReceipt}
+          />
+        </ErrorBoundary>
+      </SafeAreaProvider>
+    );
+  }
+
   return (
     <SafeAreaProvider>
       <ErrorBoundary>

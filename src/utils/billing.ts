@@ -1,0 +1,304 @@
+import type { CustomerBillItem } from '../db/customerBillsRepo';
+
+export const CUSTOMER_BILL_BASE_URL = 'https://app.bhoomishakti.in/';
+
+export type SharedCustomerBillPayload = {
+  billCode: string;
+  shopName: string;
+  customerName?: string;
+  date: string;
+  totalAmount: number;
+  upiId?: string;
+  items: CustomerBillItem[];
+};
+
+type CompactBillPayload = {
+  v: 1;
+  c: string;
+  s: string;
+  n?: string;
+  d: string;
+  t: number;
+  u?: string;
+  i: [string, number, number][];
+};
+
+const BASE64_CHARS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/';
+
+function bytesToBase64Url(bytes: Uint8Array): string {
+  let out = '';
+  for (let i = 0; i < bytes.length; i += 3) {
+    const b0 = bytes[i];
+    const hasB1 = i + 1 < bytes.length;
+    const hasB2 = i + 2 < bytes.length;
+    const b1 = hasB1 ? bytes[i + 1] : 0;
+    const b2 = hasB2 ? bytes[i + 2] : 0;
+
+    const c0 = b0 >> 2;
+    const c1 = ((b0 & 0x03) << 4) | (b1 >> 4);
+    const c2 = ((b1 & 0x0f) << 2) | (b2 >> 6);
+    const c3 = b2 & 0x3f;
+
+    out += BASE64_CHARS[c0] + BASE64_CHARS[c1];
+    if (hasB1) out += BASE64_CHARS[c2];
+    if (hasB2) out += BASE64_CHARS[c3];
+  }
+  return out.replace(/\+/g, '-').replace(/\//g, '_');
+}
+
+function base64UrlToBytes(input: string): Uint8Array {
+  const clean = input.replace(/-/g, '+').replace(/_/g, '/').replace(/[^A-Za-z0-9+/]/g, '');
+  const len = clean.length;
+  const byteLen = Math.floor((len * 3) / 4);
+  const bytes = new Uint8Array(byteLen);
+  let p = 0;
+
+  for (let i = 0; i < len; i += 4) {
+    const e0 = BASE64_CHARS.indexOf(clean[i] ?? 'A');
+    const e1 = BASE64_CHARS.indexOf(clean[i + 1] ?? 'A');
+    const e2 = i + 2 < len ? BASE64_CHARS.indexOf(clean[i + 2]) : -1;
+    const e3 = i + 3 < len ? BASE64_CHARS.indexOf(clean[i + 3]) : -1;
+
+    if (e0 < 0 || e1 < 0) break;
+    if (p < byteLen) bytes[p++] = (e0 << 2) | (e1 >> 4);
+    if (e2 >= 0 && p < byteLen) bytes[p++] = ((e1 & 0x0f) << 4) | (e2 >> 2);
+    if (e3 >= 0 && p < byteLen) bytes[p++] = ((e2 & 0x03) << 6) | e3;
+  }
+
+  return bytes;
+}
+
+function encodeUtf8Bytes(str: string): Uint8Array {
+  if (typeof TextEncoder !== 'undefined') {
+    return new TextEncoder().encode(str);
+  }
+  const encoded = unescape(encodeURIComponent(str));
+  const bytes = new Uint8Array(encoded.length);
+  for (let i = 0; i < encoded.length; i += 1) {
+    bytes[i] = encoded.charCodeAt(i);
+  }
+  return bytes;
+}
+
+function decodeUtf8Bytes(bytes: Uint8Array): string {
+  if (typeof TextDecoder !== 'undefined') {
+    return new TextDecoder('utf-8').decode(bytes);
+  }
+  let binary = '';
+  for (let i = 0; i < bytes.length; i += 1) {
+    binary += String.fromCharCode(bytes[i]);
+  }
+  return decodeURIComponent(escape(binary));
+}
+
+export function encodeBillReceiptPayload(payload: SharedCustomerBillPayload): string {
+  const compact: CompactBillPayload = {
+    v: 1,
+    c: payload.billCode.trim(),
+    s: payload.shopName.trim() || 'BS Diary',
+    ...(payload.customerName?.trim() ? { n: payload.customerName.trim() } : {}),
+    d: payload.date,
+    t: Math.round(payload.totalAmount * 100) / 100,
+    ...(payload.upiId?.trim() ? { u: payload.upiId.trim() } : {}),
+    i: payload.items.map(item => [
+      item.name.trim(),
+      item.qty > 0 ? item.qty : 1,
+      Math.round(item.price * 100) / 100,
+    ]),
+  };
+  return bytesToBase64Url(encodeUtf8Bytes(JSON.stringify(compact)));
+}
+
+export function decodeBillReceiptPayload(encoded: string): SharedCustomerBillPayload | null {
+  try {
+    const trimmed = encoded.trim();
+    if (!trimmed) return null;
+    const rawJson = decodeUtf8Bytes(base64UrlToBytes(trimmed));
+    const parsed = JSON.parse(rawJson) as Partial<CompactBillPayload>;
+    if (!parsed || typeof parsed !== 'object' || typeof parsed.c !== 'string' || !Array.isArray(parsed.i)) {
+      return null;
+    }
+
+    const items: CustomerBillItem[] = [];
+    for (const tuple of parsed.i) {
+      if (Array.isArray(tuple) && tuple.length >= 3) {
+        const name = String(tuple[0] ?? '').trim();
+        const qty = Number(tuple[1]) || 1;
+        const price = Number(tuple[2]) || 0;
+        if (name || price > 0) {
+          items.push({ name: name || 'Item', qty, price });
+        }
+      }
+    }
+
+    const computedTotal = items.reduce((sum, it) => sum + it.price, 0);
+    const totalAmount =
+      typeof parsed.t === 'number' && Number.isFinite(parsed.t)
+        ? parsed.t
+        : Math.round(computedTotal * 100) / 100;
+
+    return {
+      billCode: parsed.c,
+      shopName: typeof parsed.s === 'string' && parsed.s.trim() ? parsed.s.trim() : 'BS Diary',
+      customerName: typeof parsed.n === 'string' && parsed.n.trim() ? parsed.n.trim() : undefined,
+      date: typeof parsed.d === 'string' && parsed.d ? parsed.d : new Date().toISOString(),
+      totalAmount,
+      upiId: typeof parsed.u === 'string' && parsed.u.trim() ? parsed.u.trim() : undefined,
+      items,
+    };
+  } catch {
+    return null;
+  }
+}
+
+export function buildCustomerBillQrUrl(payload: SharedCustomerBillPayload): string {
+  const encoded = encodeBillReceiptPayload(payload);
+  return `${CUSTOMER_BILL_BASE_URL}?bill=${encodeURIComponent(encoded)}`;
+}
+
+export function buildUpiPaymentUri(params: {
+  upiId: string;
+  payeeName: string;
+  amount: number;
+  note: string;
+}): string {
+  const cleanUpi = params.upiId.trim();
+  const cleanName = (params.payeeName.trim() || 'BS Diary').slice(0, 60);
+  const cleanAmount = Math.max(0, Math.round(params.amount * 100) / 100).toFixed(2);
+  const cleanNote = params.note.trim().slice(0, 50);
+
+  return (
+    `upi://pay?pa=${encodeURIComponent(cleanUpi)}` +
+    `&pn=${encodeURIComponent(cleanName)}` +
+    `&am=${encodeURIComponent(cleanAmount)}` +
+    `&cu=INR` +
+    `&tn=${encodeURIComponent(cleanNote)}`
+  );
+}
+
+// Convert Kannada (೦-೯) and Devanagari (०-९) numerals to ASCII digits
+function normalizeIndicDigits(raw: string): string {
+  return raw.replace(/[\u0CE6-\u0CEF\u0966-\u096F]/g, ch => {
+    const code = ch.charCodeAt(0);
+    if (code >= 0x0ce6 && code <= 0x0cef) {
+      return String(code - 0x0ce6);
+    }
+    if (code >= 0x0966 && code <= 0x096f) {
+      return String(code - 0x0966);
+    }
+    return ch;
+  });
+}
+
+const SPOKEN_NUMBER_WORDS: Record<string, number> = {
+  // English
+  zero: 0, one: 1, two: 2, three: 3, four: 4, five: 5,
+  six: 6, seven: 7, eight: 8, nine: 9, ten: 10,
+  eleven: 11, twelve: 12, thirteen: 13, fourteen: 14, fifteen: 15,
+  sixteen: 16, seventeen: 17, eighteen: 18, nineteen: 19,
+  twenty: 20, thirty: 30, forty: 40, fifty: 50, sixty: 60,
+  seventy: 70, eighty: 80, ninety: 90,
+  // Kannada common words
+  'ಸೊನ್ನೆ': 0, 'ಒಂದು': 1, 'ಎರಡು': 2, 'ಮೂರು': 3, 'ನಾಲ್ಕು': 4, 'ಐದು': 5,
+  'ಆರು': 6, 'ಏಳು': 7, 'ಎಂಟು': 8, 'ಒಂಬತ್ತು': 9, 'ಹತ್ತು': 10,
+  'ಹದಿನೈದು': 15, 'ಇಪ್ಪತ್ತು': 20, 'ಇಪ್ಪತ್ತೈದು': 25, 'ಮೂವತ್ತು': 30,
+  'ನಲವತ್ತು': 40, 'ಐವತ್ತು': 50, 'ಅರವತ್ತು': 60, 'ಎಪ್ಪತ್ತು': 70,
+  'ಎಂಬತ್ತು': 80, 'ತೊಂಬತ್ತು': 90, 'ನೂರು': 100, 'ಇನ್ನೂರು': 200,
+  'ಮುನ್ನೂರು': 300, 'ನಾಲ್ಕುನೂರು': 400, 'ಐನೂರು': 500, 'ಆರುನೂರು': 600,
+  'ಏಳುನೂರು': 700, 'ಎಂಟುನೂರು': 800, 'ಒಂಬೈನೂರು': 900, 'ಸಾವಿರ': 1000,
+  // Hindi common words
+  'शून्य': 0, 'एक': 1, 'दो': 2, 'तीन': 3, 'चार': 4, 'पांच': 5, 'पाँच': 5,
+  'छह': 6, 'सात': 7, 'आठ': 8, 'नौ': 9, 'दस': 10, 'पंद्रह': 15,
+  'बीस': 20, 'पच्चीस': 25, 'तीस': 30, 'चालीस': 40, 'पचास': 50,
+  'साठ': 60, 'सत्तर': 70, 'अस्सी': 80, 'नब्बे': 90, 'सौ': 100,
+  'डेढ़': 150, 'ढाई': 250, 'हजार': 1000, 'हज़ार': 1000,
+};
+
+const MULTIPLIER_WORDS: Record<string, number> = {
+  hundred: 100,
+  thousand: 1000,
+  'ನೂರು': 100,
+  'ಸಾವಿರ': 1000,
+  'सौ': 100,
+  'हजार': 1000,
+  'हज़ार': 1000,
+};
+
+/**
+ * Extracts a clean numeric price string from typed or voice-transcribed EN/KN/HI text.
+ * Examples:
+ *  - "₹ 250 rupees" -> "250"
+ *  - "120.50" -> "120.50"
+ *  - "two hundred fifty" -> "250"
+ *  - "ಎರಡು ನೂರು ಐವತ್ತು" -> "250"
+ *  - "दो सौ पचास रुपये" -> "250"
+ */
+export function extractSpokenPrice(raw: string): string {
+  const normalized = normalizeIndicDigits(raw).replace(/,/g, '').trim();
+  if (!normalized) return '';
+
+  // 1. Direct numeric sequence (handles Google Speech Services outputs like "250", "₹150.50", "150 ರೂಪಾಯಿ")
+  const digitMatches = normalized.match(/\d+(?:\.\d+)?/g);
+  if (digitMatches && digitMatches.length > 0) {
+    // Prefer the latest spoken number if user appended via voice (e.g., "100 250" or "250")
+    const numericCandidate = digitMatches[digitMatches.length - 1];
+    const num = Number(numericCandidate);
+    if (Number.isFinite(num) && num >= 0) {
+      return numericCandidate;
+    }
+  }
+
+  // 2. Spoken word-number parser for EN / KN / HI
+  const tokens = normalized
+    .toLowerCase()
+    .replace(/[₹.,!?;:/\\-]/g, ' ')
+    .split(/\s+/)
+    .filter(Boolean);
+
+  let total = 0;
+  let current = 0;
+  let matchedAny = false;
+
+  for (const token of tokens) {
+    if (token in MULTIPLIER_WORDS) {
+      const mult = MULTIPLIER_WORDS[token];
+      matchedAny = true;
+      if (mult === 1000) {
+        total += (current || 1) * 1000;
+        current = 0;
+      } else {
+        current = (current || 1) * mult;
+      }
+      continue;
+    }
+
+    if (token in SPOKEN_NUMBER_WORDS) {
+      const val = SPOKEN_NUMBER_WORDS[token];
+      matchedAny = true;
+      if (val >= 100 && current > 0 && current < 10) {
+        current = current * val;
+      } else {
+        current += val;
+      }
+    }
+  }
+
+  if (matchedAny) {
+    const result = total + current;
+    if (Number.isFinite(result) && result >= 0) {
+      return String(result);
+    }
+  }
+
+  return '';
+}
+
+export function sanitizeTypedPrice(raw: string): string {
+  const normalized = normalizeIndicDigits(raw);
+  let cleaned = normalized.replace(/[^0-9.]/g, '');
+  const dotIdx = cleaned.indexOf('.');
+  if (dotIdx !== -1) {
+    cleaned = cleaned.slice(0, dotIdx + 1) + cleaned.slice(dotIdx + 1).replace(/\./g, '');
+  }
+  return cleaned;
+}

@@ -2,6 +2,7 @@ import * as SQLite from 'expo-sqlite';
 import {
   Crop,
   CropSchedule,
+  CustomerBill,
   Entry,
   FarmProfile,
   FinanceEntry,
@@ -11,13 +12,14 @@ import {
   VaultDocument,
 } from './schema';
 import { listCropSchedules } from './cropSchedulesRepo';
+import { listCustomerBills } from './customerBillsRepo';
 import { listMarketRecords } from './marketRecordsRepo';
 import { getProfile } from './profileRepo';
 import { listVaultDocuments } from './vaultRepo';
 import { uuidv4 } from '../utils/uuid';
 
 export const BACKUP_FORMAT = 'bhoomishakti-backup';
-export const BACKUP_VERSION = 2;
+export const BACKUP_VERSION = 3;
 
 export type BackupData = {
   format: typeof BACKUP_FORMAT;
@@ -32,6 +34,7 @@ export type BackupData = {
   marketRecords: MarketRecord[];
   cropSchedules: CropSchedule[];
   vaultDocuments: VaultDocument[];
+  customerBills: CustomerBill[];
 };
 
 export type BackupCounts = {
@@ -44,6 +47,7 @@ export type BackupCounts = {
   marketRecords: number;
   cropSchedules: number;
   vaultDocuments: number;
+  customerBills: number;
 };
 
 export function countBackup(data: BackupData): BackupCounts {
@@ -57,6 +61,7 @@ export function countBackup(data: BackupData): BackupCounts {
     marketRecords: (data.marketRecords ?? []).length,
     cropSchedules: (data.cropSchedules ?? []).length,
     vaultDocuments: (data.vaultDocuments ?? []).length,
+    customerBills: (data.customerBills ?? []).length,
   };
 }
 
@@ -73,6 +78,7 @@ export async function buildBackup(db: SQLite.SQLiteDatabase, ownerId: string | n
     marketRecords,
     cropSchedules,
     vaultDocuments,
+    customerBills,
   ] = await Promise.all([
     getProfile(db, ownerId, workspaceId),
     db.getAllAsync<Plot>('SELECT * FROM plots WHERE deletedAt IS NULL AND (userId IS ?) AND workspaceId = ?', ownerId, workspaceId),
@@ -83,6 +89,7 @@ export async function buildBackup(db: SQLite.SQLiteDatabase, ownerId: string | n
     listMarketRecords(db, ownerId, workspaceId),
     listCropSchedules(db, workspaceId),
     listVaultDocuments(db, workspaceId),
+    listCustomerBills(db, workspaceId),
   ]);
   return {
     format: BACKUP_FORMAT,
@@ -97,12 +104,12 @@ export async function buildBackup(db: SQLite.SQLiteDatabase, ownerId: string | n
     marketRecords,
     cropSchedules,
     vaultDocuments,
+    customerBills,
   };
 }
 
 // Validates shape only (not exhaustively) before anything touches the DB.
-// Backward-compatible with v1 backups where marketRecords, cropSchedules, and
-// vaultDocuments were not present (defaults them to empty arrays).
+// Backward-compatible with v1/v2 backups where newer collections were absent.
 export function parseBackup(text: string): BackupData {
   let json: unknown;
   try {
@@ -121,7 +128,8 @@ export function parseBackup(text: string): BackupData {
     !Array.isArray(obj.harvests) ||
     (obj.marketRecords !== undefined && !Array.isArray(obj.marketRecords)) ||
     (obj.cropSchedules !== undefined && !Array.isArray(obj.cropSchedules)) ||
-    (obj.vaultDocuments !== undefined && !Array.isArray(obj.vaultDocuments))
+    (obj.vaultDocuments !== undefined && !Array.isArray(obj.vaultDocuments)) ||
+    (obj.customerBills !== undefined && !Array.isArray(obj.customerBills))
   ) {
     throw new Error('invalid-shape');
   }
@@ -130,6 +138,7 @@ export function parseBackup(text: string): BackupData {
     marketRecords: Array.isArray(obj.marketRecords) ? (obj.marketRecords as MarketRecord[]) : [],
     cropSchedules: Array.isArray(obj.cropSchedules) ? (obj.cropSchedules as CropSchedule[]) : [],
     vaultDocuments: Array.isArray(obj.vaultDocuments) ? (obj.vaultDocuments as VaultDocument[]) : [],
+    customerBills: Array.isArray(obj.customerBills) ? (obj.customerBills as CustomerBill[]) : [],
   };
 }
 
@@ -146,6 +155,7 @@ export async function restoreBackup(db: SQLite.SQLiteDatabase, data: BackupData,
       ownerId, workspaceId
     );
     await db.runAsync('DELETE FROM market_records WHERE (userId IS ?) AND workspaceId = ?', ownerId, workspaceId);
+    await db.runAsync('DELETE FROM customer_bills WHERE workspaceId = ?', workspaceId);
     await db.runAsync('DELETE FROM crop_schedules WHERE workspaceId = ?', workspaceId);
     await db.runAsync('DELETE FROM vault_documents WHERE workspaceId = ?', workspaceId);
     await db.runAsync('DELETE FROM harvests WHERE (userId IS ?) AND workspaceId = ?', ownerId, workspaceId);
@@ -161,8 +171,11 @@ export async function restoreBackup(db: SQLite.SQLiteDatabase, data: BackupData,
     if (data.farmProfile) {
       const p = data.farmProfile;
       await db.runAsync(
-        `INSERT INTO farm_profile (farmName, farmerName, village, taluk, district, state, totalArea, areaUnit, updatedAt, userId, workspaceId)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        `INSERT INTO farm_profile (
+           farmName, farmerName, village, taluk, district, state,
+           totalArea, areaUnit, upiId, paymentScanner1Uri, paymentScanner2Uri, paymentScanner3Uri,
+           updatedAt, userId, workspaceId
+         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
         p.farmName ?? '',
         p.farmerName ?? '',
         p.village ?? '',
@@ -171,6 +184,10 @@ export async function restoreBackup(db: SQLite.SQLiteDatabase, data: BackupData,
         p.state ?? '',
         p.totalArea ?? null,
         p.areaUnit ?? 'acres',
+        p.upiId ?? null,
+        p.paymentScanner1Uri ?? null,
+        p.paymentScanner2Uri ?? null,
+        p.paymentScanner3Uri ?? null,
         p.updatedAt ?? new Date().toISOString(),
         ownerId,
         workspaceId
@@ -327,6 +344,27 @@ export async function restoreBackup(db: SQLite.SQLiteDatabase, data: BackupData,
         doc.warrantyExpiryDate ?? null,
         doc.warrantyItemName ?? null,
         doc.warrantyAlertDaysBefore ?? null
+      );
+    }
+
+    for (const bill of data.customerBills ?? []) {
+      const itemsJson =
+        typeof bill.itemsJson === 'string'
+          ? bill.itemsJson
+          : JSON.stringify(Array.isArray(bill.items) ? bill.items : []);
+      const safeStatus =
+        bill.status === 'paid' || bill.status === 'cancelled' ? bill.status : 'pending';
+      await db.runAsync(
+        `INSERT INTO customer_bills (
+           workspaceId, billCode, customerName, itemsJson, totalAmount, status, createdAt
+         ) VALUES (?, ?, ?, ?, ?, ?, ?)`,
+        workspaceId,
+        bill.billCode || `BILL-${Date.now()}`,
+        bill.customerName ?? null,
+        itemsJson,
+        Number(bill.totalAmount) || 0,
+        safeStatus,
+        bill.createdAt ?? now
       );
     }
   });
