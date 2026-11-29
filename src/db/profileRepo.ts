@@ -17,6 +17,9 @@ export type PaymentSettingsInput = {
   paymentScanner1Uri: string | null;
   paymentScanner2Uri: string | null;
   paymentScanner3Uri: string | null;
+  shopName?: string | null;
+  ownerName?: string | null;
+  shopPhone?: string | null;
 };
 
 // farm_profile holds one row per (workspaceId, COALESCE(userId, '')) pair.
@@ -69,13 +72,18 @@ export async function savePaymentSettings(
   const s1 = input.paymentScanner1Uri?.trim() || null;
   const s2 = input.paymentScanner2Uri?.trim() || null;
   const s3 = input.paymentScanner3Uri?.trim() || null;
+  const cleanShopName = input.shopName?.trim() || null;
+  const cleanOwnerName = input.ownerName?.trim() || null;
+  const cleanShopPhone = input.shopPhone?.trim() || null;
 
   const result = await db.runAsync(
     `UPDATE farm_profile
      SET upiId = ?, paymentScanner1Uri = ?, paymentScanner2Uri = ?, paymentScanner3Uri = ?,
+         shopName = ?, ownerName = ?, shopPhone = ?,
          updatedAt = ?, userId = ?
      WHERE workspaceId = ? AND COALESCE(userId, '') = COALESCE(?, '')`,
-    cleanUpi, s1, s2, s3, now, ownerId, workspaceId, ownerId
+    cleanUpi, s1, s2, s3, cleanShopName, cleanOwnerName, cleanShopPhone,
+    now, ownerId, workspaceId, ownerId
   );
 
   if (result.changes === 0) {
@@ -83,9 +91,11 @@ export async function savePaymentSettings(
       `INSERT INTO farm_profile (
          farmName, farmerName, village, taluk, district, state,
          totalArea, areaUnit, upiId, paymentScanner1Uri, paymentScanner2Uri, paymentScanner3Uri,
+         shopName, ownerName, shopPhone,
          updatedAt, userId, workspaceId
-       ) VALUES ('', '', '', '', '', '', NULL, 'acres', ?, ?, ?, ?, ?, ?, ?)`,
-      cleanUpi, s1, s2, s3, now, ownerId, workspaceId
+       ) VALUES ('', '', '', '', '', '', NULL, 'acres', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      cleanUpi, s1, s2, s3, cleanShopName, cleanOwnerName, cleanShopPhone,
+      now, ownerId, workspaceId
     );
   }
 }

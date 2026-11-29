@@ -15,7 +15,12 @@ import type { CustomerBill } from '../db/customerBillsRepo';
 import type { FarmProfile } from '../db/schema';
 import type { Copy, Language } from '../i18n/copy';
 import { DANGER, GREEN, INK, LIGHT_GREEN, MUTED } from '../theme';
-import { buildCustomerBillQrUrl, buildUpiPaymentUri } from '../utils/billing';
+import {
+  buildCustomerBillQrUrl,
+  buildUpiPaymentUri,
+  formatReturnDeadlineDisplay,
+  resolveShopIdentity,
+} from '../utils/billing';
 import { formatINR, formatShortDate } from '../utils/format';
 
 type QrTab = 'pay' | 'pdf';
@@ -44,11 +49,7 @@ export function BillQrModal({
 }) {
   const locale = language === 'kn' ? 'kn-IN' : language === 'hi' ? 'hi-IN' : 'en-IN';
   const upiId = farmProfile?.upiId?.trim() || '';
-  const shopName =
-    farmProfile?.farmName?.trim() ||
-    farmProfile?.farmerName?.trim() ||
-    workspaceName?.trim() ||
-    'BS Diary';
+  const { shopName, ownerName, shopPhone } = resolveShopIdentity(farmProfile, workspaceName);
 
   const scanner1Uri = farmProfile?.paymentScanner1Uri ?? null;
   const scanner2Uri = farmProfile?.paymentScanner2Uri ?? null;
@@ -83,34 +84,73 @@ export function BillQrModal({
     setPaySource(defaultPaySource);
   }
 
+  // Exact amount to collect via dynamic UPI QR right now:
+  // - Partial Pay -> exact paidAmount collected now
+  // - Full Udhaar -> balanceDue (in case customer scans to pay now or during collection)
+  // - Full Paid   -> totalAmount (produce net + refundable deposit)
+  const upiCollectAmount = useMemo(() => {
+    if (!bill) return 0;
+    if (bill.paymentMode === 'partial' && bill.paidAmount > 0) {
+      return bill.paidAmount;
+    }
+    if (bill.paymentMode === 'udhaar' && bill.balanceDue > 0) {
+      return bill.balanceDue;
+    }
+    return bill.totalAmount;
+  }, [bill]);
+
   const upiUri = useMemo(() => {
-    if (!bill || !upiId) return '';
+    if (!bill || !upiId || upiCollectAmount <= 0) return '';
     return buildUpiPaymentUri({
       upiId,
       payeeName: shopName,
-      amount: bill.totalAmount,
+      amount: upiCollectAmount,
       note: bill.billCode,
     });
-  }, [bill, shopName, upiId]);
+  }, [bill, shopName, upiCollectAmount, upiId]);
 
   const billQrUrl = useMemo(() => {
     if (!bill) return '';
     return buildCustomerBillQrUrl({
       billCode: bill.billCode,
       shopName,
+      ownerName: ownerName || undefined,
+      shopPhone: shopPhone || undefined,
       customerName: bill.customerName ?? undefined,
       date: bill.createdAt,
       totalAmount: bill.totalAmount,
       upiId: upiId || undefined,
       items: bill.items,
+      subtotalAmount: bill.subtotalAmount,
+      discountAmount: bill.discountAmount,
+      paymentMode: bill.paymentMode,
+      paidAmount: bill.paidAmount,
+      balanceDue: bill.balanceDue,
+      containerType: bill.containerType,
+      containerQty: bill.containerQty,
+      containerDepositPerUnit: bill.containerDepositPerUnit,
+      containerDepositTotal: bill.containerDepositTotal,
+      containerReturnBy: bill.containerReturnBy ?? undefined,
     });
-  }, [bill, shopName, upiId]);
+  }, [bill, ownerName, shopName, shopPhone, upiId]);
 
   if (!bill) return null;
 
   const activeScanner = scannerSlots.find(s => s.key === paySource);
   const formattedTotal = formatINR(bill.totalAmount);
-  const payTabLabel = t.billQrTabPayUpi.replace('{amount}', formattedTotal);
+  const formattedCollect = formatINR(upiCollectAmount);
+  const payTabLabel = t.billQrTabPayUpi.replace('{amount}', formattedCollect);
+  const hasDiscount = bill.discountAmount > 0;
+  const hasDeposit = bill.containerQty > 0 && bill.containerDepositTotal > 0;
+  const hasPartialOrUdhaar = bill.paymentMode !== 'paid' || bill.balanceDue > 0;
+  const containerLabel =
+    bill.containerType === 'crate'
+      ? bill.containerQty === 1
+        ? t.billContainerCrate
+        : t.billContainerCrates
+      : bill.containerQty === 1
+        ? t.billContainerGunnyBag
+        : t.billContainerGunnyBags;
 
   return (
     <Modal
@@ -124,29 +164,72 @@ export function BillQrModal({
     >
       <View style={styles.backdrop}>
         <View style={styles.card}>
-          {/* Header */}
+          {/* Header: Shop Name & Owner Name clearly above Customer Name */}
           <View style={styles.header}>
             <View style={{ flex: 1, minWidth: 0 }}>
               <View style={styles.billCodeRow}>
-                <Ionicons name="receipt-outline" size={14} color={GREEN} />
-                <Text style={styles.billCodeText}>
-                  {t.billNumberLabel}: {bill.billCode}
+                <Ionicons name="storefront-outline" size={14} color={GREEN} />
+                <Text style={styles.shopHeaderName} numberOfLines={1}>
+                  {shopName}
                 </Text>
               </View>
-              <Text style={styles.headerTitle} numberOfLines={1}>
-                {t.billQrModalTitle}
-              </Text>
-              {!!bill.customerName && (
-                <Text style={styles.customerSub} numberOfLines={1}>
-                  {bill.customerName} · {formatShortDate(bill.createdAt, locale)}
+              {(ownerName || shopPhone) && (
+                <Text style={styles.ownerSubLine} numberOfLines={1}>
+                  {[
+                    ownerName ? `${t.billOwnerLabel}: ${ownerName}` : '',
+                    shopPhone ? shopPhone : '',
+                  ]
+                    .filter(Boolean)
+                    .join(' · ')}
                 </Text>
               )}
+              <View style={[styles.billCodeRow, { marginTop: 3 }]}>
+                <Ionicons name="receipt-outline" size={12} color={MUTED} />
+                <Text style={styles.billCodeText}>
+                  {t.billNumberLabel}: {bill.billCode}
+                  {bill.customerName ? ` · ${bill.customerName}` : ''}
+                </Text>
+              </View>
             </View>
             <View style={styles.totalBadge}>
-              <Text style={styles.totalBadgeLabel}>{t.billTotalPriceLabel}</Text>
-              <Text style={styles.totalBadgeAmount}>{formattedTotal}</Text>
+              <Text style={styles.totalBadgeLabel}>
+                {bill.paymentMode === 'partial'
+                  ? t.billCollectingNowLabel
+                  : t.billTotalPayableNowLabel}
+              </Text>
+              <Text style={styles.totalBadgeAmount}>{formattedCollect}</Text>
             </View>
           </View>
+
+          {/* Compact Payment / Deposit / Discount Strip */}
+          {(hasPartialOrUdhaar || hasDeposit || hasDiscount) && (
+            <View style={styles.metaChipsBar}>
+              {hasDiscount && (
+                <View style={styles.discountChip}>
+                  <Ionicons name="pricetag-outline" size={12} color="#15803D" />
+                  <Text style={styles.discountChipText}>
+                    -{formatINR(bill.discountAmount)}
+                  </Text>
+                </View>
+              )}
+              {hasDeposit && (
+                <View style={styles.depositChip}>
+                  <Ionicons name="cube-outline" size={12} color="#1D4ED8" />
+                  <Text style={styles.depositChipText}>
+                    {bill.containerQty} {containerLabel}: {formatINR(bill.containerDepositTotal)}
+                  </Text>
+                </View>
+              )}
+              {hasPartialOrUdhaar && (
+                <View style={styles.dueChip}>
+                  <Ionicons name="wallet-outline" size={12} color="#92400E" />
+                  <Text style={styles.dueChipText}>
+                    {t.billPaidShort}: {formatINR(bill.paidAmount)} · {t.billDueShort}: {formatINR(bill.balanceDue)}
+                  </Text>
+                </View>
+              )}
+            </View>
+          )}
 
           {/* Two-Tab Switcher: Pay UPI QR vs Customer PDF Bill QR */}
           <View style={styles.tabRow}>
@@ -309,8 +392,32 @@ export function BillQrModal({
 
                 <Text style={styles.hintText}>{t.billQrPdfHint}</Text>
 
-                {/* Compact Itemized Bill Summary */}
+                {/* Compact Itemized Bill Summary (Shop/Owner above Customer Name) */}
                 <View style={styles.itemsPreviewBox}>
+                  <View style={styles.previewShopHeader}>
+                    <Text style={styles.previewShopTitle} numberOfLines={1}>
+                      {shopName}
+                    </Text>
+                    {(ownerName || shopPhone) && (
+                      <Text style={styles.previewOwnerLine} numberOfLines={1}>
+                        {[
+                          ownerName ? `${t.billOwnerLabel}: ${ownerName}` : '',
+                          shopPhone ? `${t.billPhoneLabel}: ${shopPhone}` : '',
+                        ]
+                          .filter(Boolean)
+                          .join(' · ')}
+                      </Text>
+                    )}
+                    <Text style={styles.previewCustomerLine} numberOfLines={1}>
+                      {[
+                        bill.customerName ? `${t.webReceiptCustomerLabel}: ${bill.customerName}` : '',
+                        formatShortDate(bill.createdAt, locale),
+                      ]
+                        .filter(Boolean)
+                        .join(' · ')}
+                    </Text>
+                  </View>
+
                   {bill.items.map((item, idx) => (
                     <View key={`${item.name}-${idx}`} style={styles.previewItemRow}>
                       <Text style={styles.previewItemName} numberOfLines={1}>
@@ -319,10 +426,56 @@ export function BillQrModal({
                       <Text style={styles.previewItemPrice}>{formatINR(item.price)}</Text>
                     </View>
                   ))}
+
+                  {hasDiscount && (
+                    <>
+                      <View style={styles.previewItemRow}>
+                        <Text style={styles.previewSubLabel}>{t.billSubtotalLabel}</Text>
+                        <Text style={styles.strikePrice}>{formatINR(bill.subtotalAmount)}</Text>
+                      </View>
+                      <View style={styles.previewItemRow}>
+                        <Text style={[styles.previewSubLabel, { color: '#15803D' }]}>
+                          {t.billClearanceSavingsLabel}
+                        </Text>
+                        <Text style={[styles.previewItemPrice, { color: '#15803D' }]}>
+                          -{formatINR(bill.discountAmount)}
+                        </Text>
+                      </View>
+                    </>
+                  )}
+
+                  {hasDeposit && (
+                    <View style={styles.previewDepositBox}>
+                      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 5 }}>
+                        <Ionicons name="cube-outline" size={14} color="#1D4ED8" />
+                        <Text style={styles.previewDepositTitle}>{t.billDepositTokenTitle}</Text>
+                      </View>
+                      <Text style={styles.previewDepositLine}>
+                        {bill.containerQty} {containerLabel} × {formatINR(bill.containerDepositPerUnit)} = {formatINR(bill.containerDepositTotal)}
+                      </Text>
+                      {!!bill.containerReturnBy && (
+                        <Text style={styles.previewDepositSub}>
+                          {t.billDepositReturnByShort}: {formatReturnDeadlineDisplay(bill.containerReturnBy, locale)}
+                        </Text>
+                      )}
+                    </View>
+                  )}
+
                   <View style={styles.previewTotalRow}>
-                    <Text style={styles.previewTotalLabel}>{t.billTotalPriceLabel}</Text>
+                    <Text style={styles.previewTotalLabel}>{t.billTotalPayableNowLabel}</Text>
                     <Text style={styles.previewTotalValue}>{formattedTotal}</Text>
                   </View>
+
+                  {hasPartialOrUdhaar && (
+                    <View style={styles.previewPaymentRow}>
+                      <Text style={styles.previewPaidText}>
+                        {t.billPaidShort}: {formatINR(bill.paidAmount)}
+                      </Text>
+                      <Text style={styles.previewDueText}>
+                        {t.billDueShort}: {formatINR(bill.balanceDue)}
+                      </Text>
+                    </View>
+                  )}
                 </View>
               </>
             )}
@@ -397,23 +550,46 @@ const styles = StyleSheet.create({
   billCodeRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 4,
+    gap: 5,
+  },
+  shopHeaderName: {
+    fontSize: 16,
+    fontWeight: '800',
+    color: GREEN,
+    flexShrink: 1,
+  },
+  ownerSubLine: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: INK,
+    marginTop: 2,
   },
   billCodeText: {
     fontSize: 11,
     fontWeight: '700',
+    color: MUTED,
+    flexShrink: 1,
+  },
+  previewShopHeader: {
+    borderBottomWidth: 1,
+    borderBottomColor: '#DCE8DE',
+    paddingBottom: 6,
+    marginBottom: 4,
+    gap: 2,
+  },
+  previewShopTitle: {
+    fontSize: 14,
+    fontWeight: '800',
     color: GREEN,
   },
-  headerTitle: {
-    fontSize: 17,
-    fontWeight: '800',
+  previewOwnerLine: {
+    fontSize: 11,
+    fontWeight: '700',
     color: INK,
-    marginTop: 2,
   },
-  customerSub: {
-    fontSize: 12,
+  previewCustomerLine: {
+    fontSize: 11,
     color: MUTED,
-    marginTop: 2,
   },
   totalBadge: {
     backgroundColor: GREEN,
@@ -434,6 +610,58 @@ const styles = StyleSheet.create({
     fontWeight: '800',
     color: '#FFFFFF',
     marginTop: 1,
+  },
+  metaChipsBar: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 6,
+    paddingHorizontal: 14,
+    paddingVertical: 8,
+    backgroundColor: '#FFFFFF',
+    borderBottomWidth: 1,
+    borderBottomColor: '#E5EFE7',
+  },
+  discountChip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    backgroundColor: '#DCFCE7',
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+    borderRadius: 10,
+  },
+  discountChipText: {
+    fontSize: 11,
+    fontWeight: '700',
+    color: '#15803D',
+  },
+  depositChip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    backgroundColor: '#DBEAFE',
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+    borderRadius: 10,
+  },
+  depositChipText: {
+    fontSize: 11,
+    fontWeight: '700',
+    color: '#1D4ED8',
+  },
+  dueChip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    backgroundColor: '#FEF3C7',
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+    borderRadius: 10,
+  },
+  dueChipText: {
+    fontSize: 11,
+    fontWeight: '700',
+    color: '#92400E',
   },
   tabRow: {
     flexDirection: 'row',
@@ -586,10 +814,44 @@ const styles = StyleSheet.create({
     fontWeight: '600',
     color: INK,
   },
+  previewSubLabel: {
+    flex: 1,
+    fontSize: 12,
+    fontWeight: '600',
+    color: MUTED,
+  },
   previewItemPrice: {
     fontSize: 12,
     fontWeight: '700',
     color: INK,
+  },
+  strikePrice: {
+    fontSize: 12,
+    color: MUTED,
+    textDecorationLine: 'line-through',
+  },
+  previewDepositBox: {
+    backgroundColor: '#EFF6FF',
+    borderWidth: 1,
+    borderColor: '#BFDBFE',
+    borderRadius: 9,
+    padding: 8,
+    marginTop: 4,
+    gap: 2,
+  },
+  previewDepositTitle: {
+    fontSize: 11,
+    fontWeight: '800',
+    color: '#1D4ED8',
+  },
+  previewDepositLine: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: '#1E3A8A',
+  },
+  previewDepositSub: {
+    fontSize: 11,
+    color: '#1D4ED8',
   },
   previewTotalRow: {
     flexDirection: 'row',
@@ -609,6 +871,24 @@ const styles = StyleSheet.create({
     fontSize: 14,
     fontWeight: '800',
     color: GREEN,
+  },
+  previewPaymentRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    backgroundColor: '#FEF3C7',
+    borderRadius: 8,
+    paddingHorizontal: 8,
+    paddingVertical: 5,
+  },
+  previewPaidText: {
+    fontSize: 11,
+    fontWeight: '700',
+    color: '#15803D',
+  },
+  previewDueText: {
+    fontSize: 11,
+    fontWeight: '800',
+    color: '#B45309',
   },
   footer: {
     paddingHorizontal: 16,

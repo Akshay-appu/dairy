@@ -1,26 +1,79 @@
-import type { CustomerBillItem } from '../db/customerBillsRepo';
+import type {
+  BillContainerType,
+  BillPaymentMode,
+  CustomerBillItem,
+} from '../db/customerBillsRepo';
+import type { FarmProfile } from '../db/schema';
 
 export const CUSTOMER_BILL_BASE_URL = 'https://app.bhoomishakti.in/';
+
+export type ResolvedShopIdentity = {
+  shopName: string;
+  ownerName: string;
+  shopPhone: string;
+};
+
+export function resolveShopIdentity(
+  farmProfile?: Pick<FarmProfile, 'shopName' | 'ownerName' | 'shopPhone' | 'farmName' | 'farmerName'> | null,
+  workspaceName?: string
+): ResolvedShopIdentity {
+  const shopName =
+    farmProfile?.shopName?.trim() ||
+    farmProfile?.farmName?.trim() ||
+    workspaceName?.trim() ||
+    'BS Diary';
+  const ownerName =
+    farmProfile?.ownerName?.trim() ||
+    farmProfile?.farmerName?.trim() ||
+    '';
+  const shopPhone = farmProfile?.shopPhone?.trim() || '';
+  return { shopName, ownerName, shopPhone };
+}
 
 export type SharedCustomerBillPayload = {
   billCode: string;
   shopName: string;
+  ownerName?: string;
+  shopPhone?: string;
   customerName?: string;
   date: string;
   totalAmount: number;
   upiId?: string;
   items: CustomerBillItem[];
+  subtotalAmount?: number;
+  discountAmount?: number;
+  paymentMode?: BillPaymentMode;
+  paidAmount?: number;
+  balanceDue?: number;
+  containerType?: BillContainerType;
+  containerQty?: number;
+  containerDepositPerUnit?: number;
+  containerDepositTotal?: number;
+  containerReturnBy?: string;
 };
 
 type CompactBillPayload = {
   v: 1;
   c: string;
-  s: string;
+  sn?: string;
+  on?: string;
+  sp?: string;
+  s?: string;
   n?: string;
   d: string;
   t: number;
   u?: string;
   i: [string, number, number][];
+  sb?: number;
+  da?: number;
+  pm?: BillPaymentMode;
+  pa?: number;
+  bd?: number;
+  ct?: 'g' | 'c';
+  cq?: number;
+  cd?: number;
+  cdt?: number;
+  cr?: string;
 };
 
 const BASE64_CHARS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/';
@@ -92,19 +145,47 @@ function decodeUtf8Bytes(bytes: Uint8Array): string {
 }
 
 export function encodeBillReceiptPayload(payload: SharedCustomerBillPayload): string {
+  const r2 = (n: number) => Math.round(n * 100) / 100;
+  const cleanShop = payload.shopName.trim() || 'BS Diary';
   const compact: CompactBillPayload = {
     v: 1,
     c: payload.billCode.trim(),
-    s: payload.shopName.trim() || 'BS Diary',
+    sn: cleanShop,
+    ...(payload.ownerName?.trim() ? { on: payload.ownerName.trim() } : {}),
+    ...(payload.shopPhone?.trim() ? { sp: payload.shopPhone.trim() } : {}),
     ...(payload.customerName?.trim() ? { n: payload.customerName.trim() } : {}),
     d: payload.date,
-    t: Math.round(payload.totalAmount * 100) / 100,
+    t: r2(payload.totalAmount),
     ...(payload.upiId?.trim() ? { u: payload.upiId.trim() } : {}),
     i: payload.items.map(item => [
       item.name.trim(),
       item.qty > 0 ? item.qty : 1,
-      Math.round(item.price * 100) / 100,
+      r2(item.price),
     ]),
+    ...(payload.subtotalAmount != null && payload.subtotalAmount > 0
+      ? { sb: r2(payload.subtotalAmount) }
+      : {}),
+    ...(payload.discountAmount != null && payload.discountAmount > 0
+      ? { da: r2(payload.discountAmount) }
+      : {}),
+    ...(payload.paymentMode && payload.paymentMode !== 'paid'
+      ? { pm: payload.paymentMode }
+      : {}),
+    ...(payload.paidAmount != null && (payload.paymentMode !== 'paid' || (payload.balanceDue ?? 0) > 0)
+      ? { pa: r2(payload.paidAmount) }
+      : {}),
+    ...(payload.balanceDue != null && payload.balanceDue > 0
+      ? { bd: r2(payload.balanceDue) }
+      : {}),
+    ...(payload.containerQty != null && payload.containerQty > 0 && (payload.containerDepositTotal ?? 0) > 0
+      ? {
+          ct: payload.containerType === 'crate' ? 'c' : 'g',
+          cq: Math.floor(payload.containerQty),
+          cd: r2(payload.containerDepositPerUnit ?? 0),
+          cdt: r2(payload.containerDepositTotal ?? 0),
+          ...(payload.containerReturnBy?.trim() ? { cr: payload.containerReturnBy.trim() } : {}),
+        }
+      : {}),
   };
   return bytesToBase64Url(encodeUtf8Bytes(JSON.stringify(compact)));
 }
@@ -137,18 +218,114 @@ export function decodeBillReceiptPayload(encoded: string): SharedCustomerBillPay
         ? parsed.t
         : Math.round(computedTotal * 100) / 100;
 
+    const paymentMode: BillPaymentMode =
+      parsed.pm === 'partial' || parsed.pm === 'udhaar' ? parsed.pm : 'paid';
+    const balanceDue =
+      typeof parsed.bd === 'number' && Number.isFinite(parsed.bd) ? parsed.bd : 0;
+    const paidAmount =
+      typeof parsed.pa === 'number' && Number.isFinite(parsed.pa)
+        ? parsed.pa
+        : Math.max(0, Math.round((totalAmount - balanceDue) * 100) / 100);
+
+    const decodedShopName =
+      (typeof parsed.sn === 'string' && parsed.sn.trim()) ||
+      (typeof parsed.s === 'string' && parsed.s.trim()) ||
+      'BS Diary';
+    const decodedOwnerName =
+      typeof parsed.on === 'string' && parsed.on.trim() ? parsed.on.trim() : undefined;
+    const decodedShopPhone =
+      typeof parsed.sp === 'string' && parsed.sp.trim() ? parsed.sp.trim() : undefined;
+
     return {
       billCode: parsed.c,
-      shopName: typeof parsed.s === 'string' && parsed.s.trim() ? parsed.s.trim() : 'BS Diary',
+      shopName: decodedShopName,
+      ownerName: decodedOwnerName,
+      shopPhone: decodedShopPhone,
       customerName: typeof parsed.n === 'string' && parsed.n.trim() ? parsed.n.trim() : undefined,
       date: typeof parsed.d === 'string' && parsed.d ? parsed.d : new Date().toISOString(),
       totalAmount,
       upiId: typeof parsed.u === 'string' && parsed.u.trim() ? parsed.u.trim() : undefined,
       items,
+      subtotalAmount:
+        typeof parsed.sb === 'number' && Number.isFinite(parsed.sb) ? parsed.sb : computedTotal,
+      discountAmount:
+        typeof parsed.da === 'number' && Number.isFinite(parsed.da) ? parsed.da : 0,
+      paymentMode,
+      paidAmount,
+      balanceDue,
+      containerType: parsed.ct === 'c' ? 'crate' : 'gunny_bag',
+      containerQty: typeof parsed.cq === 'number' && Number.isFinite(parsed.cq) ? parsed.cq : 0,
+      containerDepositPerUnit:
+        typeof parsed.cd === 'number' && Number.isFinite(parsed.cd) ? parsed.cd : 0,
+      containerDepositTotal:
+        typeof parsed.cdt === 'number' && Number.isFinite(parsed.cdt) ? parsed.cdt : 0,
+      containerReturnBy: typeof parsed.cr === 'string' && parsed.cr.trim() ? parsed.cr.trim() : undefined,
     };
   } catch {
     return null;
   }
+}
+
+export function formatReturnDeadlinePreset(
+  preset: 'today_evening' | 'tomorrow' | 'three_days'
+): string {
+  const d = new Date();
+  if (preset === 'today_evening') {
+    d.setHours(19, 0, 0, 0);
+  } else if (preset === 'tomorrow') {
+    d.setDate(d.getDate() + 1);
+    d.setHours(18, 0, 0, 0);
+  } else {
+    d.setDate(d.getDate() + 3);
+    d.setHours(18, 0, 0, 0);
+  }
+  const y = d.getFullYear();
+  const m = String(d.getMonth() + 1).padStart(2, '0');
+  const day = String(d.getDate()).padStart(2, '0');
+  const hh = String(d.getHours()).padStart(2, '0');
+  const mm = String(d.getMinutes()).padStart(2, '0');
+  return `${y}-${m}-${day} ${hh}:${mm}`;
+}
+
+export function parseReturnDeadlineDate(raw: string | null | undefined): Date | null {
+  if (!raw || !raw.trim()) return null;
+  const clean = raw.trim();
+  const ymdHm = /^(\d{4})-(\d{2})-(\d{2})(?:[ T](\d{2}):(\d{2}))?/.exec(clean);
+  if (ymdHm) {
+    const [, y, m, d, hh, mm] = ymdHm;
+    const dt = new Date(
+      Number(y),
+      Number(m) - 1,
+      Number(d),
+      hh !== undefined ? Number(hh) : 23,
+      mm !== undefined ? Number(mm) : 59,
+      0,
+      0
+    );
+    return Number.isNaN(dt.getTime()) ? null : dt;
+  }
+  const parsed = new Date(clean);
+  return Number.isNaN(parsed.getTime()) ? null : parsed;
+}
+
+export function isReturnDeadlineOverdue(raw: string | null | undefined): boolean {
+  const dt = parseReturnDeadlineDate(raw);
+  if (!dt) return false;
+  return Date.now() > dt.getTime();
+}
+
+export function formatReturnDeadlineDisplay(
+  raw: string | null | undefined,
+  locale: string
+): string {
+  const dt = parseReturnDeadlineDate(raw);
+  if (!dt) return raw?.trim() || '';
+  return dt.toLocaleString(locale, {
+    day: 'numeric',
+    month: 'short',
+    hour: '2-digit',
+    minute: '2-digit',
+  });
 }
 
 export function buildCustomerBillQrUrl(payload: SharedCustomerBillPayload): string {

@@ -516,6 +516,93 @@ export type Copy = {
   webReceiptOpenAppBtn: string;
   webReceiptPoweredBy: string;
   webReceiptInvalidMsg: string;
+
+  // Win-Win Sales Suite: Discounts, Partial/Udhaar, Container Deposits & Fresh Today Share (Sprint 10)
+  billDiscountHeading: string;
+  billDiscountNone: string;
+  billDiscount10Off: string;
+  billDiscount20Off: string;
+  billDiscountFlatOff: string;
+  billDiscountFlatPlaceholder: string;
+  billSubtotalLabel: string;
+  billClearanceSavingsLabel: string;
+  billProduceTotalLabel: string;
+  billDepositToggleHeading: string;
+  billDepositSeparateHint: string;
+  billContainerGunnyBag: string;
+  billContainerGunnyBags: string;
+  billContainerCrate: string;
+  billContainerCrates: string;
+  billContainerQtyLabel: string;
+  billContainerDepositUnitLabel: string;
+  billContainerReturnByLabel: string;
+  billReturnTodayEvening: string;
+  billReturnTomorrow: string;
+  billReturnThreeDays: string;
+  billReturnCustomPlaceholder: string;
+  billDepositHeldLabel: string;
+  billDepositTokenTitle: string;
+  billDepositTokenRefundLine: string;
+  billDepositReturnByShort: string;
+  billOverdueBadge: string;
+  billReturnBagsBtn: string;
+  billReturnQtyPrompt: string;
+  billConfirmReturnBtn: string;
+  billRefundHandBackToast: string;
+  billBagsOutSummary: string;
+  billBagsAllReturned: string;
+  billPaymentModeHeading: string;
+  billModeFullPaid: string;
+  billModePartialPay: string;
+  billModeFullUdhaar: string;
+  billPaidNowLabel: string;
+  billBalanceDueLabel: string;
+  billTotalPayableNowLabel: string;
+  billCollectingNowLabel: string;
+  billPaymentSummaryTitle: string;
+  billPaidShort: string;
+  billDueShort: string;
+  billTabAll: string;
+  billTabUdhaarDue: string;
+  billTabPendingBags: string;
+  billCollectDueBtn: string;
+  billCollectAmountLabel: string;
+  billConfirmCollectBtn: string;
+  billDueCollectedToast: string;
+  billDueClearedToast: string;
+  billUdhaarSavedToast: string;
+  billNoPendingDues: string;
+  billNoPendingBags: string;
+  freshStockBtn: string;
+  freshStockTitle: string;
+  freshStockSubtitle: string;
+  freshStockAddRowBtn: string;
+  freshStockItemPlaceholder: string;
+  freshStockRatePlaceholder: string;
+  freshStockUnitKg: string;
+  freshStockUnitBox: string;
+  freshStockUnitCrate: string;
+  freshStockUnitBundle: string;
+  freshStockNoteLabel: string;
+  freshStockNotePlaceholder: string;
+  freshStockShareBtn: string;
+  freshStockCopyBtn: string;
+  freshStockCopiedToast: string;
+  freshStockEmptyError: string;
+  freshStockMsgHeader: string;
+  freshStockMsgLocation: string;
+  freshStockMsgFooter: string;
+
+  // Shop / Stall Name, Owner Name & Phone Header on Bills & Receipts
+  shopStallNameLabel: string;
+  shopStallNamePlaceholder: string;
+  shopOwnerNameLabel: string;
+  shopOwnerNamePlaceholder: string;
+  shopPhoneOptionalLabel: string;
+  shopPhonePlaceholder: string;
+  billShopHeaderLabel: string;
+  billOwnerLabel: string;
+  billPhoneLabel: string;
 };
 
 export const copy: Record<Language, Copy> = {
@@ -1056,6 +1143,91 @@ export const copy: Record<Language, Copy> = {
     webReceiptOpenAppBtn: 'Open BS Diary App',
     webReceiptPoweredBy: 'Generated with BS Diary · BhoomiShakti',
     webReceiptInvalidMsg: 'This bill link is incomplete or expired.',
+
+    billDiscountHeading: 'Evening Clearance / Quick Discount',
+    billDiscountNone: 'No Discount',
+    billDiscount10Off: '10% Off',
+    billDiscount20Off: '20% Off',
+    billDiscountFlatOff: 'Flat ₹ Off',
+    billDiscountFlatPlaceholder: 'Enter ₹ discount',
+    billSubtotalLabel: 'Items Subtotal',
+    billClearanceSavingsLabel: 'Clearance Discount',
+    billProduceTotalLabel: 'Produce Net Total',
+    billDepositToggleHeading: 'Gunny Bag / Crate Deposit (Optional)',
+    billDepositSeparateHint: 'Tracked separately from produce profit; refunded on container return.',
+    billContainerGunnyBag: 'Gunny Bag',
+    billContainerGunnyBags: 'Gunny Bags',
+    billContainerCrate: 'Crate',
+    billContainerCrates: 'Crates',
+    billContainerQtyLabel: 'Qty',
+    billContainerDepositUnitLabel: 'Deposit / Unit (₹)',
+    billContainerReturnByLabel: 'Return By Deadline',
+    billReturnTodayEvening: 'Today Evening',
+    billReturnTomorrow: 'Tomorrow',
+    billReturnThreeDays: '3 Days',
+    billReturnCustomPlaceholder: 'YYYY-MM-DD HH:mm',
+    billDepositHeldLabel: 'Refundable Deposit',
+    billDepositTokenTitle: 'Refundable Deposit Token',
+    billDepositTokenRefundLine: 'Full {amount} refunded on return',
+    billDepositReturnByShort: 'Return By',
+    billOverdueBadge: 'Overdue',
+    billReturnBagsBtn: 'Return Bags',
+    billReturnQtyPrompt: 'Returning Now (Qty)',
+    billConfirmReturnBtn: 'Confirm Return & Refund',
+    billRefundHandBackToast: 'Returned {qty} · Refund {amount} to customer.',
+    billBagsOutSummary: '{remaining}/{total} out · Deposit held {amount}',
+    billBagsAllReturned: 'All returned & refunded',
+    billPaymentModeHeading: 'Payment Mode',
+    billModeFullPaid: 'Full Paid',
+    billModePartialPay: 'Partial Pay',
+    billModeFullUdhaar: 'Full Udhaar',
+    billPaidNowLabel: 'Paid Now (₹)',
+    billBalanceDueLabel: 'Balance Due (₹)',
+    billTotalPayableNowLabel: 'Total Payable Now',
+    billCollectingNowLabel: 'Collecting Now',
+    billPaymentSummaryTitle: 'Payment Summary',
+    billPaidShort: 'Paid',
+    billDueShort: 'Balance Due',
+    billTabAll: 'All',
+    billTabUdhaarDue: 'Udhaar / Due',
+    billTabPendingBags: 'Pending Bags',
+    billCollectDueBtn: 'Collect Due',
+    billCollectAmountLabel: 'Amount Collected Now (₹)',
+    billConfirmCollectBtn: 'Save Payment',
+    billDueCollectedToast: 'Collected {amount} · Remaining due {due}.',
+    billDueClearedToast: 'Collected {amount} · Bill fully settled.',
+    billUdhaarSavedToast: 'Bill saved with due {due}. Ready for next customer.',
+    billNoPendingDues: 'No pending Udhaar dues right now.',
+    billNoPendingBags: 'No unreturned gunny bags or crates pending.',
+    freshStockBtn: "Share Today's Fresh Stock",
+    freshStockTitle: "Fresh Today Pre-Order Stock",
+    freshStockSubtitle: 'List freshly harvested produce with rates and share on WhatsApp for quick pre-orders.',
+    freshStockAddRowBtn: 'Add Stock Item',
+    freshStockItemPlaceholder: 'Produce (e.g. Fresh Tomato)',
+    freshStockRatePlaceholder: 'Rate ₹',
+    freshStockUnitKg: 'kg',
+    freshStockUnitBox: 'box',
+    freshStockUnitCrate: 'crate',
+    freshStockUnitBundle: 'bundle',
+    freshStockNoteLabel: 'Pickup / Delivery Note (Optional)',
+    freshStockNotePlaceholder: 'e.g. Available from 6:30 AM at farm gate',
+    freshStockShareBtn: 'Share on WhatsApp / Share',
+    freshStockCopyBtn: 'Copy Text',
+    freshStockCopiedToast: 'Fresh stock message copied to clipboard.',
+    freshStockEmptyError: 'Add at least one fresh item before sharing.',
+    freshStockMsgHeader: 'FRESH TODAY - DIRECT FARM HARVEST',
+    freshStockMsgLocation: 'Location',
+    freshStockMsgFooter: 'Reply or call to reserve your order before stock sells out.',
+
+    shopStallNameLabel: 'Shop / Stall Name',
+    shopStallNamePlaceholder: 'e.g. Sri Basaveshwara Fresh Vegetables',
+    shopOwnerNameLabel: 'Owner Name',
+    shopOwnerNamePlaceholder: 'e.g. Ramesh Patil',
+    shopPhoneOptionalLabel: 'Shop Phone (Optional)',
+    shopPhonePlaceholder: 'e.g. 9876543210',
+    billShopHeaderLabel: 'Shop / Stall',
+    billOwnerLabel: 'Owner',
+    billPhoneLabel: 'Phone',
   },
   kn: {
     tagline: 'ಪ್ರತಿ ಹೊಲದ ಕಥೆ, ಒಂದೇ ಡೈರಿಯಲ್ಲಿ',
@@ -1594,6 +1766,91 @@ export const copy: Record<Language, Copy> = {
     webReceiptOpenAppBtn: 'ಬಿಎಸ್ ಡೈರಿ ಆ್ಯಪ್ ತೆರೆಯಿರಿ',
     webReceiptPoweredBy: 'BS Diary · ಭೂಮಿಶಕ್ತಿ ಮೂಲಕ ರಚಿಸಲಾಗಿದೆ',
     webReceiptInvalidMsg: 'ಈ ಬಿಲ್ ಲಿಂಕ್ ಅಪೂರ್ಣವಾಗಿದೆ ಅಥವಾ ಅವಧಿ ಮುಗಿದಿದೆ.',
+
+    billDiscountHeading: 'ಸಂಜೆ ಕ್ಲಿಯರೆನ್ಸ್ / ತ್ವರಿತ ರಿಯಾಯಿತಿ',
+    billDiscountNone: 'ರಿಯಾಯಿತಿ ಇಲ್ಲ',
+    billDiscount10Off: '10% ರಿಯಾಯಿತಿ',
+    billDiscount20Off: '20% ರಿಯಾಯಿತಿ',
+    billDiscountFlatOff: 'ನೇರ ₹ ಕಡಿತ',
+    billDiscountFlatPlaceholder: '₹ ರಿಯಾಯಿತಿ ನಮೂದಿಸಿ',
+    billSubtotalLabel: 'ವಸ್ತುಗಳ ಉಪಮೊತ್ತ',
+    billClearanceSavingsLabel: 'ಕ್ಲಿಯರೆನ್ಸ್ ರಿಯಾಯಿತಿ',
+    billProduceTotalLabel: 'ತರಕಾರಿ ನಿವ್ವಳ ಮೊತ್ತ',
+    billDepositToggleHeading: 'ಗೋಣಿ ಚೀಲ / ಕ್ರೇಟ್ ಠೇವಣಿ (ಐಚ್ಛಿಕ)',
+    billDepositSeparateHint: 'ತರಕಾರಿ ಲಾಭದಿಂದ ಪ್ರತ್ಯೇಕವಾಗಿ ದಾಖಲಾಗುತ್ತದೆ; ವಾಪಸ್ ನೀಡಿದಾಗ ಮರುಪಾವತಿ.',
+    billContainerGunnyBag: 'ಗೋಣಿ ಚೀಲ',
+    billContainerGunnyBags: 'ಗೋಣಿ ಚೀಲಗಳು',
+    billContainerCrate: 'ಕ್ರೇಟ್',
+    billContainerCrates: 'ಕ್ರೇಟ್‌ಗಳು',
+    billContainerQtyLabel: 'ಸಂಖ್ಯೆ',
+    billContainerDepositUnitLabel: 'ಒಂದಕ್ಕೆ ಠೇವಣಿ (₹)',
+    billContainerReturnByLabel: 'ವಾಪಸ್ ನೀಡುವ ಗಡುವು',
+    billReturnTodayEvening: 'ಇಂದು ಸಂಜೆ',
+    billReturnTomorrow: 'ನಾಳೆ',
+    billReturnThreeDays: '3 ದಿನ',
+    billReturnCustomPlaceholder: 'YYYY-MM-DD HH:mm',
+    billDepositHeldLabel: 'ಮರುಪಾವತಿ ಠೇವಣಿ',
+    billDepositTokenTitle: 'ಮರುಪಾವತಿ ಠೇವಣಿ ಟೋಕನ್',
+    billDepositTokenRefundLine: 'ವಾಪಸ್ ನೀಡಿದಾಗ ಪೂರ್ಣ {amount} ಮರುಪಾವತಿ',
+    billDepositReturnByShort: 'ವಾಪಸ್ ಗಡುವು',
+    billOverdueBadge: 'ಗಡುವು ಮೀರಿದೆ',
+    billReturnBagsBtn: 'ಚೀಲ ವಾಪಸ್',
+    billReturnQtyPrompt: 'ಈಗ ವಾಪಸ್ ಬಂದ ಸಂಖ್ಯೆ',
+    billConfirmReturnBtn: 'ವಾಪಸ್ ದೃಢೀಕರಿಸಿ & ಮರುಪಾವತಿ',
+    billRefundHandBackToast: '{qty} ವಾಪಸ್ ಪಡೆಯಲಾಗಿದೆ · ಗ್ರಾಹಕರಿಗೆ {amount} ಮರುಪಾವತಿಸಿ.',
+    billBagsOutSummary: '{remaining}/{total} ಬಾಕಿ · ಠೇವಣಿ {amount}',
+    billBagsAllReturned: 'ಎಲ್ಲಾ ವಾಪಸ್ & ಮರುಪಾವತಿ ಪೂರ್ಣ',
+    billPaymentModeHeading: 'ಪಾವತಿ ವಿಧಾನ',
+    billModeFullPaid: 'ಪೂರ್ಣ ಪಾವತಿ',
+    billModePartialPay: 'ಭಾಗಶಃ ಪಾವತಿ',
+    billModeFullUdhaar: 'ಪೂರ್ಣ ಬಾಕಿ (ಉಧಾರ್)',
+    billPaidNowLabel: 'ಈಗ ಪಾವತಿಸಿದ್ದು (₹)',
+    billBalanceDueLabel: 'ಬಾಕಿ ಮೊತ್ತ (₹)',
+    billTotalPayableNowLabel: 'ಈಗ ಪಾವತಿಸಬೇಕಾದ ಒಟ್ಟು',
+    billCollectingNowLabel: 'ಈಗ ಸಂಗ್ರಹಿಸುತ್ತಿರುವ ಮೊತ್ತ',
+    billPaymentSummaryTitle: 'ಪಾವತಿ ಸಾರಾಂಶ',
+    billPaidShort: 'ಪಾವತಿಸಲಾಗಿದೆ',
+    billDueShort: 'ಬಾಕಿ ಮೊತ್ತ',
+    billTabAll: 'ಎಲ್ಲಾ',
+    billTabUdhaarDue: 'ಉಧಾರ್ / ಬಾಕಿ',
+    billTabPendingBags: 'ಬಾಕಿ ಚೀಲಗಳು',
+    billCollectDueBtn: 'ಬಾಕಿ ವಸೂಲಿ',
+    billCollectAmountLabel: 'ಈಗ ಪಡೆದ ಮೊತ್ತ (₹)',
+    billConfirmCollectBtn: 'ಪಾವತಿ ಉಳಿಸಿ',
+    billDueCollectedToast: '{amount} ಪಡೆಯಲಾಗಿದೆ · ಉಳಿದ ಬಾಕಿ {due}.',
+    billDueClearedToast: '{amount} ಪಡೆಯಲಾಗಿದೆ · ಬಿಲ್ ಪೂರ್ಣ ಪಾವತಿಯಾಗಿದೆ.',
+    billUdhaarSavedToast: '{due} ಬಾಕಿಯೊಂದಿಗೆ ಬಿಲ್ ಉಳಿಸಲಾಗಿದೆ. ಮುಂದಿನ ಗ್ರಾಹಕರಿಗೆ ಸಿದ್ಧ.',
+    billNoPendingDues: 'ಪ್ರಸ್ತುತ ಯಾವುದೇ ಉಧಾರ್ ಬಾಕಿ ಇಲ್ಲ.',
+    billNoPendingBags: 'ವಾಪಸ್ ಬರಬೇಕಾದ ಗೋಣಿ ಚೀಲ ಅಥವಾ ಕ್ರೇಟ್‌ಗಳಿಲ್ಲ.',
+    freshStockBtn: 'ಇಂದಿನ ತಾಜಾ ದಾಸ್ತಾನು ಹಂಚಿ',
+    freshStockTitle: 'ಇಂದಿನ ತಾಜಾ ಪ್ರೀ-ಆರ್ಡರ್ ದಾಸ್ತಾನು',
+    freshStockSubtitle: 'ಇಂದು ಕೊಯ್ದ ತಾಜಾ ಉತ್ಪನ್ನಗಳ ದರ ಸೇರಿಸಿ, ತ್ವರಿತ ಬುಕಿಂಗ್‌ಗಾಗಿ WhatsApp ನಲ್ಲಿ ಹಂಚಿಕೊಳ್ಳಿ.',
+    freshStockAddRowBtn: 'ಉತ್ಪನ್ನ ಸೇರಿಸಿ',
+    freshStockItemPlaceholder: 'ಉತ್ಪನ್ನ (ಉದಾ. ತಾಜಾ ಟೊಮ್ಯಾಟೊ)',
+    freshStockRatePlaceholder: 'ದರ ₹',
+    freshStockUnitKg: 'ಕೆಜಿ',
+    freshStockUnitBox: 'ಬಾಕ್ಸ್',
+    freshStockUnitCrate: 'ಕ್ರೇಟ್',
+    freshStockUnitBundle: 'ಕಟ್ಟು',
+    freshStockNoteLabel: 'ಪಿಕಪ್ / ವಿತರಣೆ ಸೂಚನೆ (ಐಚ್ಛಿಕ)',
+    freshStockNotePlaceholder: 'ಉದಾ. ಬೆಳಿಗ್ಗೆ 6:30 ರಿಂದ ಹೊಲದಲ್ಲಿ ಲಭ್ಯ',
+    freshStockShareBtn: 'WhatsApp / ಹಂಚಿಕೊಳ್ಳಿ',
+    freshStockCopyBtn: 'ನಕಲಿಸಿ',
+    freshStockCopiedToast: 'ತಾಜಾ ದಾಸ್ತಾನು ಸಂದೇಶವನ್ನು ಕ್ಲಿಪ್‌ಬೋರ್ಡ್‌ಗೆ ನಕಲಿಸಲಾಗಿದೆ.',
+    freshStockEmptyError: 'ಹಂಚಿಕೊಳ್ಳುವ ಮೊದಲು ಕನಿಷ್ಠ ಒಂದು ತಾಜಾ ಉತ್ಪನ್ನವನ್ನು ಸೇರಿಸಿ.',
+    freshStockMsgHeader: 'ಇಂದಿನ ತಾಜಾ ಕೊಯ್ಲು - ನೇರ ಹೊಲದಿಂದ',
+    freshStockMsgLocation: 'ಸ್ಥಳ',
+    freshStockMsgFooter: 'ದಾಸ್ತಾನು ಮುಗಿಯುವ ಮೊದಲು ಆರ್ಡರ್ ಕಾಯ್ದಿರಿಸಲು ಉತ್ತರಿಸಿ ಅಥವಾ ಕರೆ ಮಾಡಿ.',
+
+    shopStallNameLabel: 'ಅಂಗಡಿ / ಸ್ಟಾಲ್ ಹೆಸರು',
+    shopStallNamePlaceholder: 'ಉದಾ. ಶ್ರೀ ಬಸವೇಶ್ವರ ತಾಜಾ ತರಕಾರಿ ಅಂಗಡಿ',
+    shopOwnerNameLabel: 'ಮಾಲೀಕರ ಹೆಸರು',
+    shopOwnerNamePlaceholder: 'ಉದಾ. ರಮೇಶ್ ಪಾಟೀಲ್',
+    shopPhoneOptionalLabel: 'ಅಂಗಡಿ ಫೋನ್ ಸಂಖ್ಯೆ (ಐಚ್ಛಿಕ)',
+    shopPhonePlaceholder: 'ಉದಾ. 9876543210',
+    billShopHeaderLabel: 'ಅಂಗಡಿ / ಸ್ಟಾಲ್',
+    billOwnerLabel: 'ಮಾಲೀಕರು',
+    billPhoneLabel: 'ಫೋನ್',
   },
   hi: {
     tagline: 'हर खेत की कहानी, एक ही डायरी में',
@@ -2132,5 +2389,90 @@ export const copy: Record<Language, Copy> = {
     webReceiptOpenAppBtn: 'BS डायरी ऐप खोलें',
     webReceiptPoweredBy: 'BS Diary · भूमि शक्ति द्वारा निर्मित',
     webReceiptInvalidMsg: 'यह बिल लिंक अधूरा या अमान्य है।',
+
+    billDiscountHeading: 'शाम क्लियरेंस / त्वरित छूट',
+    billDiscountNone: 'कोई छूट नहीं',
+    billDiscount10Off: '10% छूट',
+    billDiscount20Off: '20% छूट',
+    billDiscountFlatOff: 'सीधी ₹ छूट',
+    billDiscountFlatPlaceholder: '₹ छूट दर्ज करें',
+    billSubtotalLabel: 'वस्तुओं का उप-योग',
+    billClearanceSavingsLabel: 'क्लियरेंस छूट',
+    billProduceTotalLabel: 'उपज शुद्ध राशि',
+    billDepositToggleHeading: 'बोरी / क्रेट जमा राशि (वैकल्पिक)',
+    billDepositSeparateHint: 'उपज के लाभ से अलग दर्ज होता है; वापस लौटाने पर पूरा रिफंड।',
+    billContainerGunnyBag: 'बोरी',
+    billContainerGunnyBags: 'बोरियाँ',
+    billContainerCrate: 'क्रेट',
+    billContainerCrates: 'क्रेट',
+    billContainerQtyLabel: 'संख्या',
+    billContainerDepositUnitLabel: 'प्रति इकाई जमा (₹)',
+    billContainerReturnByLabel: 'वापसी की समय-सीमा',
+    billReturnTodayEvening: 'आज शाम',
+    billReturnTomorrow: 'कल',
+    billReturnThreeDays: '3 दिन',
+    billReturnCustomPlaceholder: 'YYYY-MM-DD HH:mm',
+    billDepositHeldLabel: 'रिफंडेबल जमा राशि',
+    billDepositTokenTitle: 'रिफंडेबल जमा टोकन',
+    billDepositTokenRefundLine: 'वापसी पर पूरा {amount} रिफंड होगा',
+    billDepositReturnByShort: 'वापसी समय',
+    billOverdueBadge: 'समय समाप्त',
+    billReturnBagsBtn: 'बोरी वापस',
+    billReturnQtyPrompt: 'अभी वापस की गई संख्या',
+    billConfirmReturnBtn: 'वापसी और रिफंड पक्का करें',
+    billRefundHandBackToast: '{qty} वापस प्राप्त · ग्राहक को {amount} रिफंड करें।',
+    billBagsOutSummary: '{remaining}/{total} बाकी · जमा {amount}',
+    billBagsAllReturned: 'सभी वापस और रिफंड पूर्ण',
+    billPaymentModeHeading: 'भुगतान का तरीका',
+    billModeFullPaid: 'पूरा भुगतान',
+    billModePartialPay: 'आंशिक भुगतान',
+    billModeFullUdhaar: 'पूरा उधार',
+    billPaidNowLabel: 'अभी चुकाया (₹)',
+    billBalanceDueLabel: 'बकाया राशि (₹)',
+    billTotalPayableNowLabel: 'कुल देय राशि',
+    billCollectingNowLabel: 'अभी वसूल राशि',
+    billPaymentSummaryTitle: 'भुगतान सारांश',
+    billPaidShort: 'चुकाया गया',
+    billDueShort: 'बकाया राशि',
+    billTabAll: 'सभी',
+    billTabUdhaarDue: 'उधार / बकाया',
+    billTabPendingBags: 'बाकी बोरियाँ',
+    billCollectDueBtn: 'बकाया वसूलें',
+    billCollectAmountLabel: 'अभी प्राप्त राशि (₹)',
+    billConfirmCollectBtn: 'भुगतान सेव करें',
+    billDueCollectedToast: '{amount} प्राप्त · शेष बकाया {due}।',
+    billDueClearedToast: '{amount} प्राप्त · बिल पूरा चुकता हो गया।',
+    billUdhaarSavedToast: '{due} बकाया के साथ बिल सेव हुआ। अगले ग्राहक के लिए तैयार।',
+    billNoPendingDues: 'अभी कोई उधार बकाया नहीं है।',
+    billNoPendingBags: 'कोई बकाया बोरी या क्रेट नहीं है।',
+    freshStockBtn: 'आज का ताज़ा स्टॉक साझा करें',
+    freshStockTitle: 'आज का ताज़ा प्री-ऑर्डर स्टॉक',
+    freshStockSubtitle: 'आज की ताज़ा फ़सल और दरें जोड़ें और तुरंत प्री-ऑर्डर के लिए WhatsApp पर साझा करें।',
+    freshStockAddRowBtn: 'आइटम जोड़ें',
+    freshStockItemPlaceholder: 'उपज (जैसे ताज़ा टमाटर)',
+    freshStockRatePlaceholder: 'दर ₹',
+    freshStockUnitKg: 'किग्रा',
+    freshStockUnitBox: 'बॉक्स',
+    freshStockUnitCrate: 'क्रेट',
+    freshStockUnitBundle: 'गड्डी',
+    freshStockNoteLabel: 'पिकअप / डिलीवरी नोट (वैकल्पिक)',
+    freshStockNotePlaceholder: 'जैसे सुबह 6:30 बजे से खेत पर उपलब्ध',
+    freshStockShareBtn: 'WhatsApp / साझा करें',
+    freshStockCopyBtn: 'टेक्स्ट कॉपी करें',
+    freshStockCopiedToast: 'ताज़ा स्टॉक संदेश क्लिपबोर्ड पर कॉपी हो गया।',
+    freshStockEmptyError: 'साझा करने से पहले कम से कम एक ताज़ा आइटम जोड़ें।',
+    freshStockMsgHeader: 'आज की ताज़ा उपज - सीधे खेत से',
+    freshStockMsgLocation: 'स्थान',
+    freshStockMsgFooter: 'स्टॉक खत्म होने से पहले अपना ऑर्डर बुक करने के लिए उत्तर दें या कॉल करें।',
+
+    shopStallNameLabel: 'दुकान / स्टॉल का नाम',
+    shopStallNamePlaceholder: 'जैसे श्री बसवेश्वर ताज़ा सब्ज़ी भंडार',
+    shopOwnerNameLabel: 'मालिक का नाम',
+    shopOwnerNamePlaceholder: 'जैसे रमेश पाटिल',
+    shopPhoneOptionalLabel: 'दुकान का फ़ोन नंबर (वैकल्पिक)',
+    shopPhonePlaceholder: 'जैसे 9876543210',
+    billShopHeaderLabel: 'दुकान / स्टॉल',
+    billOwnerLabel: 'मालिक',
+    billPhoneLabel: 'फ़ोन',
   },
 };

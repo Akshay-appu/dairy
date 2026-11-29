@@ -18,6 +18,7 @@ import * as FileSystem from 'expo-file-system/legacy';
 import { authErrorKey, useAuth } from '../hooks/useAuth';
 import { useSync } from '../hooks/useSync';
 import { useFarmProfile } from '../hooks/useFarmProfile';
+import { FormField } from '../components/FormField';
 import { Copy, Language } from '../i18n/copy';
 import { formatDisplayTime12h, formatLongDate, isValidTimeHHMM } from '../utils/format';
 import { GREEN, LIGHT_GREEN, DANGER, INK, MUTED } from '../theme';
@@ -123,7 +124,10 @@ export function AccountSection({
   const [verificationNotice, setVerificationNotice] = useState('');
   const [resendingVerification, setResendingVerification] = useState(false);
 
-  // Owner Payment & 3 Scanner Setup state
+  // Owner Payment, Shop Identity & 3 Scanner Setup state
+  const [shopNameDraft, setShopNameDraft] = useState('');
+  const [ownerNameDraft, setOwnerNameDraft] = useState('');
+  const [shopPhoneDraft, setShopPhoneDraft] = useState('');
   const [upiIdDraft, setUpiIdDraft] = useState('');
   const [scanner1Uri, setScanner1Uri] = useState<string | null>(null);
   const [scanner2Uri, setScanner2Uri] = useState<string | null>(null);
@@ -135,6 +139,9 @@ export function AccountSection({
   const loadedProfile = profile?.profile ?? null;
   if (loadedProfile !== syncedPaymentProfile) {
     setSyncedPaymentProfile(loadedProfile);
+    setShopNameDraft(loadedProfile?.shopName ?? '');
+    setOwnerNameDraft(loadedProfile?.ownerName ?? '');
+    setShopPhoneDraft(loadedProfile?.shopPhone ?? '');
     setUpiIdDraft(loadedProfile?.upiId ?? '');
     setScanner1Uri(loadedProfile?.paymentScanner1Uri ?? null);
     setScanner2Uri(loadedProfile?.paymentScanner2Uri ?? null);
@@ -146,6 +153,9 @@ export function AccountSection({
     paymentScanner1Uri: string | null;
     paymentScanner2Uri: string | null;
     paymentScanner3Uri: string | null;
+    shopName: string | null;
+    ownerName: string | null;
+    shopPhone: string | null;
   }) => {
     if (!profile) return;
     setSavingPayment(true);
@@ -185,6 +195,9 @@ export function AccountSection({
         paymentScanner1Uri: next1,
         paymentScanner2Uri: next2,
         paymentScanner3Uri: next3,
+        shopName: shopNameDraft.trim() || null,
+        ownerName: ownerNameDraft.trim() || null,
+        shopPhone: shopPhoneDraft.trim() || null,
       });
     } catch (pickErr) {
       Alert.alert(
@@ -206,6 +219,9 @@ export function AccountSection({
       paymentScanner1Uri: next1,
       paymentScanner2Uri: next2,
       paymentScanner3Uri: next3,
+      shopName: shopNameDraft.trim() || null,
+      ownerName: ownerNameDraft.trim() || null,
+      shopPhone: shopPhoneDraft.trim() || null,
     });
   };
 
@@ -215,6 +231,9 @@ export function AccountSection({
       paymentScanner1Uri: scanner1Uri,
       paymentScanner2Uri: scanner2Uri,
       paymentScanner3Uri: scanner3Uri,
+      shopName: shopNameDraft.trim() || null,
+      ownerName: ownerNameDraft.trim() || null,
+      shopPhone: shopPhoneDraft.trim() || null,
     });
   };
 
@@ -907,6 +926,45 @@ export function AccountSection({
               <Text style={styles.cardTitle}>{t.paymentSetupTitle}</Text>
               <Text style={styles.cardSubtitle}>{t.paymentSetupSubtitle}</Text>
             </View>
+          </View>
+
+          {/* One-Time Shop / Stall Name, Owner Name & Optional Phone (with voice input) */}
+          <View style={{ marginBottom: 12 }}>
+            <FormField
+              label={t.shopStallNameLabel}
+              value={shopNameDraft}
+              onChangeText={v => {
+                setShopNameDraft(v);
+                if (paymentSavedMsg) setPaymentSavedMsg('');
+              }}
+              placeholder={loadedProfile?.farmName || t.shopStallNamePlaceholder}
+              language={language}
+              maxLength={80}
+            />
+            <FormField
+              label={t.shopOwnerNameLabel}
+              value={ownerNameDraft}
+              onChangeText={v => {
+                setOwnerNameDraft(v);
+                if (paymentSavedMsg) setPaymentSavedMsg('');
+              }}
+              placeholder={loadedProfile?.farmerName || t.shopOwnerNamePlaceholder}
+              language={language}
+              maxLength={80}
+            />
+            <FormField
+              label={t.shopPhoneOptionalLabel}
+              value={shopPhoneDraft}
+              onChangeText={v => {
+                setShopPhoneDraft(v);
+                if (paymentSavedMsg) setPaymentSavedMsg('');
+              }}
+              placeholder={t.shopPhonePlaceholder}
+              keyboardType="phone-pad"
+              enableVoice={true}
+              language={language}
+              maxLength={20}
+            />
           </View>
 
           <Text style={styles.inputLabel}>{t.paymentScannersHeading}</Text>

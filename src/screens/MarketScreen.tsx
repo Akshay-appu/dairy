@@ -10,6 +10,7 @@ import {
 import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
 import { PrimaryButton, SecondaryButton } from '../components/Buttons';
 import { EmptyState } from '../components/EmptyState';
+import { FreshStockShareModal } from '../components/FreshStockShareModal';
 import { Stat } from '../components/Stat';
 import {
   formatMarketSlipCode,
@@ -110,6 +111,7 @@ export function MarketScreen({
   }, [marketRecords, marketRecords.items.length]);
 
   const [modalVisible, setModalVisible] = useState(false);
+  const [freshStockVisible, setFreshStockVisible] = useState(false);
   const [editingRecord, setEditingRecord] = useState<MarketRecord | null>(null);
   const [busyExportKey, setBusyExportKey] = useState<string | null>(null);
   const [driveStatusMsg, setDriveStatusMsg] = useState('');
@@ -275,6 +277,13 @@ export function MarketScreen({
             />
           </View>
         )}
+        <View style={{ flex: 1, minWidth: 165 }}>
+          <SecondaryButton
+            icon={<Ionicons name="leaf-outline" size={16} color={GREEN} />}
+            label={t.freshStockBtn}
+            onPress={() => setFreshStockVisible(true)}
+          />
+        </View>
         <View style={{ flex: 1, minWidth: 165 }}>
           <SecondaryButton
             icon={<Ionicons name="download-outline" size={16} color={GREEN} />}
@@ -720,6 +729,17 @@ export function MarketScreen({
         getLastLocation={marketRecords.getLastLocation}
         onSave={handleSaveRecord}
         onClose={() => setModalVisible(false)}
+        onError={onError}
+      />
+
+      <FreshStockShareModal
+        visible={freshStockVisible}
+        isMobile={isMobile}
+        workspaceName={workspaceName}
+        farmProfile={farmProfile}
+        t={t}
+        language={language}
+        onClose={() => setFreshStockVisible(false)}
         onError={onError}
       />
     </View>

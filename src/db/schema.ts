@@ -42,6 +42,9 @@ export type FarmProfile = {
   paymentScanner1Uri?: string | null;
   paymentScanner2Uri?: string | null;
   paymentScanner3Uri?: string | null;
+  shopName?: string | null;
+  ownerName?: string | null;
+  shopPhone?: string | null;
   updatedAt: string;
   userId: string | null;
   lastSyncedAt: string | null;
@@ -96,7 +99,7 @@ export type Harvest = {
   updatedAt: string;
 } & SyncColumns;
 
-const SCHEMA_VERSION = 9;
+const SCHEMA_VERSION = 11;
 
 // Every syncable table except farm_profile (singleton, no uuid/tombstone needed).
 const SYNCABLE_TABLES = ['plots', 'crops', 'diary_entries', 'finance_entries', 'harvests'] as const;
@@ -273,6 +276,9 @@ async function createFreshV8Schema(database: SQLite.SQLiteDatabase): Promise<voi
       paymentScanner1Uri TEXT,
       paymentScanner2Uri TEXT,
       paymentScanner3Uri TEXT,
+      shopName TEXT,
+      ownerName TEXT,
+      shopPhone TEXT,
       updatedAt TEXT NOT NULL,
       userId TEXT,
       lastSyncedAt TEXT,
@@ -451,7 +457,21 @@ async function createFreshV8Schema(database: SQLite.SQLiteDatabase): Promise<voi
       itemsJson TEXT NOT NULL DEFAULT '[]',
       totalAmount REAL NOT NULL DEFAULT 0,
       status TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'paid', 'cancelled')),
-      createdAt TEXT NOT NULL
+      createdAt TEXT NOT NULL,
+      subtotalAmount REAL DEFAULT 0,
+      discountType TEXT DEFAULT 'none',
+      discountValue REAL DEFAULT 0,
+      discountAmount REAL DEFAULT 0,
+      paymentMode TEXT DEFAULT 'paid',
+      paidAmount REAL DEFAULT 0,
+      balanceDue REAL DEFAULT 0,
+      containerType TEXT DEFAULT 'gunny_bag',
+      containerQty INTEGER DEFAULT 0,
+      containerDepositPerUnit REAL DEFAULT 0,
+      containerDepositTotal REAL DEFAULT 0,
+      containerReturnBy TEXT,
+      containerReturnedQty INTEGER DEFAULT 0,
+      containerRefundedAmount REAL DEFAULT 0
     );
     CREATE INDEX IF NOT EXISTS idx_customer_bills_workspace_created
       ON customer_bills(workspaceId, createdAt DESC);
@@ -671,6 +691,39 @@ async function migrateToV9(database: SQLite.SQLiteDatabase): Promise<void> {
   `);
 }
 
+async function migrateToV10(database: SQLite.SQLiteDatabase): Promise<void> {
+  await addColumnIfMissing(database, 'customer_bills', 'subtotalAmount', 'subtotalAmount REAL DEFAULT 0');
+  await addColumnIfMissing(database, 'customer_bills', 'discountType', "discountType TEXT DEFAULT 'none'");
+  await addColumnIfMissing(database, 'customer_bills', 'discountValue', 'discountValue REAL DEFAULT 0');
+  await addColumnIfMissing(database, 'customer_bills', 'discountAmount', 'discountAmount REAL DEFAULT 0');
+  await addColumnIfMissing(database, 'customer_bills', 'paymentMode', "paymentMode TEXT DEFAULT 'paid'");
+  await addColumnIfMissing(database, 'customer_bills', 'paidAmount', 'paidAmount REAL DEFAULT 0');
+  await addColumnIfMissing(database, 'customer_bills', 'balanceDue', 'balanceDue REAL DEFAULT 0');
+  await addColumnIfMissing(database, 'customer_bills', 'containerType', "containerType TEXT DEFAULT 'gunny_bag'");
+  await addColumnIfMissing(database, 'customer_bills', 'containerQty', 'containerQty INTEGER DEFAULT 0');
+  await addColumnIfMissing(database, 'customer_bills', 'containerDepositPerUnit', 'containerDepositPerUnit REAL DEFAULT 0');
+  await addColumnIfMissing(database, 'customer_bills', 'containerDepositTotal', 'containerDepositTotal REAL DEFAULT 0');
+  await addColumnIfMissing(database, 'customer_bills', 'containerReturnBy', 'containerReturnBy TEXT');
+  await addColumnIfMissing(database, 'customer_bills', 'containerReturnedQty', 'containerReturnedQty INTEGER DEFAULT 0');
+  await addColumnIfMissing(database, 'customer_bills', 'containerRefundedAmount', 'containerRefundedAmount REAL DEFAULT 0');
+
+  // Backfill subtotalAmount and paidAmount for existing V9 bills cleanly
+  await database.execAsync(`
+    UPDATE customer_bills
+    SET subtotalAmount = totalAmount
+    WHERE COALESCE(subtotalAmount, 0) = 0 AND totalAmount > 0;
+    UPDATE customer_bills
+    SET paidAmount = totalAmount, balanceDue = 0, paymentMode = 'paid'
+    WHERE status = 'paid' AND COALESCE(paidAmount, 0) = 0 AND totalAmount > 0;
+  `);
+}
+
+async function migrateToV11(database: SQLite.SQLiteDatabase): Promise<void> {
+  await addColumnIfMissing(database, 'farm_profile', 'shopName', 'shopName TEXT');
+  await addColumnIfMissing(database, 'farm_profile', 'ownerName', 'ownerName TEXT');
+  await addColumnIfMissing(database, 'farm_profile', 'shopPhone', 'shopPhone TEXT');
+}
+
 async function initDatabase(): Promise<SQLite.SQLiteDatabase> {
   const database = await SQLite.openDatabaseAsync('bhoomishakti-diary.db');
   await database.execAsync('PRAGMA journal_mode = WAL;');
@@ -738,6 +791,14 @@ async function initDatabase(): Promise<SQLite.SQLiteDatabase> {
   }
   if (version < 9) {
     await migrateToV9(database);
+    version = 9;
+  }
+  if (version < 10) {
+    await migrateToV10(database);
+    version = 10;
+  }
+  if (version < 11) {
+    await migrateToV11(database);
   }
 
   await database.execAsync(`PRAGMA user_version = ${SCHEMA_VERSION}`);

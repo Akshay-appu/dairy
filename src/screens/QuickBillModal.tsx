@@ -18,10 +18,16 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import * as SQLite from 'expo-sqlite';
 import { BillQrModal } from '../components/BillQrModal';
 import { FormField, VoiceMicButton } from '../components/FormField';
+import { FreshStockShareModal } from '../components/FreshStockShareModal';
 import {
   createCustomerBill,
   listCustomerBills,
+  recordContainerReturn,
+  recordUdhaarPayment,
   updateCustomerBillStatus,
+  type BillContainerType,
+  type BillDiscountType,
+  type BillPaymentMode,
   type CustomerBill,
 } from '../db/customerBillsRepo';
 import type { FarmProfile } from '../db/schema';
@@ -29,7 +35,14 @@ import type { Copy, Language } from '../i18n/copy';
 import { quickVegetableNames } from '../i18n/vocab';
 import { shared } from '../styles/shared';
 import { DANGER, GREEN, INK, LIGHT_GREEN, MUTED } from '../theme';
-import { extractSpokenPrice, sanitizeTypedPrice } from '../utils/billing';
+import {
+  extractSpokenPrice,
+  formatReturnDeadlineDisplay,
+  formatReturnDeadlinePreset,
+  isReturnDeadlineOverdue,
+  resolveShopIdentity,
+  sanitizeTypedPrice,
+} from '../utils/billing';
 import { formatINR, formatShortDate, parseAmount } from '../utils/format';
 import { uuidv4 } from '../utils/uuid';
 
@@ -39,11 +52,29 @@ type BillRowDraft = {
   priceText: string;
 };
 
+type RecentBillsTab = 'all' | 'dues' | 'bags';
+
 function makeEmptyRow(name: string = ''): BillRowDraft {
   return {
     key: uuidv4(),
     name,
     priceText: '',
+  };
+}
+
+function round2(val: number): number {
+  return Math.round(val * 100) / 100;
+}
+
+function buildFallbackBill(
+  params: Omit<CustomerBill, 'id' | 'billCode' | 'createdAt'>
+): CustomerBill {
+  const now = new Date();
+  return {
+    ...params,
+    id: now.getTime(),
+    billCode: `BILL-${now.toISOString().slice(0, 10).replace(/-/g, '')}-01`,
+    createdAt: now.toISOString(),
   };
 }
 
@@ -76,15 +107,45 @@ export function QuickBillModal({
     Platform.OS === 'android' ? (StatusBar.currentHeight ?? 0) : 0
   );
   const locale = language === 'kn' ? 'kn-IN' : language === 'hi' ? 'hi-IN' : 'en-IN';
+  const shopIdentity = resolveShopIdentity(farmProfile, workspaceName);
 
+  // Core POS form state
   const [customerName, setCustomerName] = useState('');
   const [rows, setRows] = useState<BillRowDraft[]>(() => [makeEmptyRow()]);
+
+  // Evening Clearance / Quick Discount
+  const [discountType, setDiscountType] = useState<BillDiscountType>('none');
+  const [discountPercent, setDiscountPercent] = useState<number>(0);
+  const [flatDiscountText, setFlatDiscountText] = useState('');
+
+  // Gunny Bag / Crate Deposit (collapsible, separate from produce profit)
+  const [depositExpanded, setDepositExpanded] = useState(false);
+  const [containerType, setContainerType] = useState<BillContainerType>('gunny_bag');
+  const [containerQtyText, setContainerQtyText] = useState('');
+  const [containerDepositUnitText, setContainerDepositUnitText] = useState('30');
+  const [containerReturnBy, setContainerReturnBy] = useState(() =>
+    formatReturnDeadlinePreset('tomorrow')
+  );
+
+  // Payment Mode (Full Paid / Partial Pay / Full Udhaar)
+  const [paymentMode, setPaymentMode] = useState<BillPaymentMode>('paid');
+  const [paidNowText, setPaidNowText] = useState('');
+
+  // Status, Recent Bills & Inline Collection/Return Flows
   const [validationError, setValidationError] = useState('');
   const [toastMessage, setToastMessage] = useState('');
   const [savingBill, setSavingBill] = useState(false);
   const [updatingBillStatus, setUpdatingBillStatus] = useState(false);
   const [activeBill, setActiveBill] = useState<CustomerBill | null>(null);
   const [recentBills, setRecentBills] = useState<CustomerBill[]>([]);
+  const [recentTab, setRecentTab] = useState<RecentBillsTab>('all');
+  const [collectDueBillId, setCollectDueBillId] = useState<number | null>(null);
+  const [collectDueAmountText, setCollectDueAmountText] = useState('');
+  const [returnBagsBillId, setReturnBagsBillId] = useState<number | null>(null);
+  const [returnBagsQtyText, setReturnBagsQtyText] = useState('');
+  const [busyActionBillId, setBusyActionBillId] = useState<number | null>(null);
+  const [showFreshStockModal, setShowFreshStockModal] = useState(false);
+
   const [rowVoiceStatus, setRowVoiceStatus] = useState<{
     isListening: boolean;
     listeningLabel: string;
@@ -94,7 +155,7 @@ export function QuickBillModal({
   const loadRecentBills = useCallback(async () => {
     if (!db) return;
     try {
-      const list = await listCustomerBills(db, workspaceId, 8);
+      const list = await listCustomerBills(db, workspaceId, 40);
       setRecentBills(list);
     } catch (err) {
       console.warn('Failed to load recent customer bills:', err);
@@ -106,7 +167,7 @@ export function QuickBillModal({
     let alive = true;
     (async () => {
       try {
-        const list = await listCustomerBills(db, workspaceId, 8);
+        const list = await listCustomerBills(db, workspaceId, 40);
         if (alive) {
           setRecentBills(list);
         }
@@ -119,13 +180,78 @@ export function QuickBillModal({
     };
   }, [visible, db, workspaceId]);
 
-  const totalAmount = useMemo(() => {
+  // --- Live financial calculations ---
+  const subtotalAmount = useMemo(() => {
     const sum = rows.reduce((acc, row) => {
       const parsed = parseAmount(row.priceText);
       return acc + (parsed ?? 0);
     }, 0);
-    return Math.round(sum * 100) / 100;
+    return round2(sum);
   }, [rows]);
+
+  const discountAmount = useMemo(() => {
+    if (discountType === 'percent' && discountPercent > 0) {
+      return round2(Math.min(subtotalAmount, (subtotalAmount * discountPercent) / 100));
+    }
+    if (discountType === 'flat') {
+      const flat = parseAmount(flatDiscountText) ?? 0;
+      return round2(Math.min(subtotalAmount, Math.max(0, flat)));
+    }
+    return 0;
+  }, [discountPercent, discountType, flatDiscountText, subtotalAmount]);
+
+  const produceNetTotal = round2(Math.max(0, subtotalAmount - discountAmount));
+
+  const containerQty = depositExpanded
+    ? Math.max(0, Math.floor(parseAmount(containerQtyText) ?? 0))
+    : 0;
+  const containerDepositPerUnit = depositExpanded
+    ? round2(Math.max(0, parseAmount(containerDepositUnitText) ?? 0))
+    : 0;
+  const containerDepositTotal = round2(containerQty * containerDepositPerUnit);
+
+  const totalPayableNow = round2(produceNetTotal + containerDepositTotal);
+
+  const paidAmountNow = useMemo(() => {
+    if (paymentMode === 'paid') return totalPayableNow;
+    if (paymentMode === 'udhaar') return 0;
+    const entered = parseAmount(paidNowText) ?? 0;
+    return round2(Math.min(totalPayableNow, Math.max(0, entered)));
+  }, [paidNowText, paymentMode, totalPayableNow]);
+
+  const balanceDueNow = round2(Math.max(0, totalPayableNow - paidAmountNow));
+
+  // Recent bills filtered tabs
+  const pendingDueBills = useMemo(
+    () => recentBills.filter(b => b.status !== 'cancelled' && b.balanceDue > 0),
+    [recentBills]
+  );
+  const pendingBagBills = useMemo(
+    () =>
+      recentBills.filter(
+        b => b.status !== 'cancelled' && b.containerQty > b.containerReturnedQty
+      ),
+    [recentBills]
+  );
+
+  const displayedRecentBills = useMemo(() => {
+    if (recentTab === 'dues') return pendingDueBills;
+    if (recentTab === 'bags') return pendingBagBills;
+    return recentBills.slice(0, 12);
+  }, [pendingBagBills, pendingDueBills, recentBills, recentTab]);
+
+  const resetFormForNextCustomer = () => {
+    setCustomerName('');
+    setRows([makeEmptyRow()]);
+    setDiscountType('none');
+    setDiscountPercent(0);
+    setFlatDiscountText('');
+    setDepositExpanded(false);
+    setContainerQtyText('');
+    setPaymentMode('paid');
+    setPaidNowText('');
+    setValidationError('');
+  };
 
   const updateRow = (key: string, patch: Partial<BillRowDraft>) => {
     setRows(prev => prev.map(r => (r.key === key ? { ...r, ...patch } : r)));
@@ -172,26 +298,43 @@ export function QuickBillModal({
       price: parseAmount(r.priceText) ?? 0,
     }));
 
-    const computedTotal = Math.round(items.reduce((acc, it) => acc + it.price, 0) * 100) / 100;
-    if (computedTotal <= 0) {
+    if (totalPayableNow <= 0) {
       setValidationError(t.billInvalidPriceError);
       return;
     }
 
     Keyboard.dismiss();
 
+    const discountVal =
+      discountType === 'percent'
+        ? discountPercent
+        : discountType === 'flat'
+          ? parseAmount(flatDiscountText) ?? 0
+          : 0;
+
     if (!db) {
-      const fallbackBill: CustomerBill = {
-        id: Date.now(),
+      const fallbackBill = buildFallbackBill({
         workspaceId,
-        billCode: `BILL-${new Date().toISOString().slice(0, 10).replace(/-/g, '')}-01`,
         customerName: customerName.trim() || null,
         itemsJson: JSON.stringify(items),
         items,
-        totalAmount: computedTotal,
+        totalAmount: totalPayableNow,
         status: 'pending',
-        createdAt: new Date().toISOString(),
-      };
+        subtotalAmount,
+        discountType,
+        discountValue: discountVal,
+        discountAmount,
+        paymentMode,
+        paidAmount: paidAmountNow,
+        balanceDue: balanceDueNow,
+        containerType,
+        containerQty,
+        containerDepositPerUnit,
+        containerDepositTotal,
+        containerReturnBy: containerQty > 0 ? containerReturnBy.trim() || null : null,
+        containerReturnedQty: 0,
+        containerRefundedAmount: 0,
+      });
       setActiveBill(fallbackBill);
       return;
     }
@@ -203,8 +346,20 @@ export function QuickBillModal({
         {
           customerName: customerName.trim() || null,
           items,
-          totalAmount: computedTotal,
+          totalAmount: totalPayableNow,
           status: 'pending',
+          subtotalAmount,
+          discountType,
+          discountValue: discountVal,
+          discountAmount,
+          paymentMode,
+          paidAmount: paidAmountNow,
+          balanceDue: balanceDueNow,
+          containerType,
+          containerQty,
+          containerDepositPerUnit,
+          containerDepositTotal,
+          containerReturnBy: containerQty > 0 ? containerReturnBy.trim() || null : null,
         },
         workspaceId
       );
@@ -220,14 +375,17 @@ export function QuickBillModal({
   const handlePaymentDone = async (bill: CustomerBill) => {
     setUpdatingBillStatus(true);
     try {
-      if (db && bill.status !== 'paid') {
+      const hasRemainingDue = bill.balanceDue > 0 && bill.paymentMode !== 'paid';
+      if (db && !hasRemainingDue && bill.status !== 'paid') {
         await updateCustomerBillStatus(db, bill.id, 'paid', workspaceId);
       }
       setActiveBill(null);
-      setCustomerName('');
-      setRows([makeEmptyRow()]);
-      setValidationError('');
-      setToastMessage(t.billPaidSuccessToast);
+      resetFormForNextCustomer();
+      setToastMessage(
+        hasRemainingDue
+          ? t.billUdhaarSavedToast.replace('{due}', formatINR(bill.balanceDue))
+          : t.billPaidSuccessToast
+      );
       await loadRecentBills();
     } catch (err) {
       onError(err instanceof Error ? err.message : String(err));
@@ -251,11 +409,66 @@ export function QuickBillModal({
     }
   };
 
+  const handleConfirmCollectDue = async (bill: CustomerBill) => {
+    if (!db) return;
+    const amount = parseAmount(collectDueAmountText) ?? 0;
+    if (amount <= 0) return;
+
+    setBusyActionBillId(bill.id);
+    try {
+      const res = await recordUdhaarPayment(db, bill.id, amount);
+      setCollectDueBillId(null);
+      setCollectDueAmountText('');
+      if (res.bill.balanceDue <= 0) {
+        setToastMessage(
+          t.billDueClearedToast.replace('{amount}', formatINR(res.appliedAmount))
+        );
+      } else {
+        setToastMessage(
+          t.billDueCollectedToast
+            .replace('{amount}', formatINR(res.appliedAmount))
+            .replace('{due}', formatINR(res.bill.balanceDue))
+        );
+      }
+      await loadRecentBills();
+    } catch (err) {
+      onError(err instanceof Error ? err.message : String(err));
+    } finally {
+      setBusyActionBillId(null);
+    }
+  };
+
+  const handleConfirmReturnBags = async (bill: CustomerBill) => {
+    if (!db) return;
+    const qty = Math.floor(parseAmount(returnBagsQtyText) ?? 0);
+    if (qty <= 0) return;
+
+    setBusyActionBillId(bill.id);
+    try {
+      const res = await recordContainerReturn(db, bill.id, qty);
+      setReturnBagsBillId(null);
+      setReturnBagsQtyText('');
+      setToastMessage(
+        t.billRefundHandBackToast
+          .replace('{qty}', String(res.returnedNowQty))
+          .replace('{amount}', formatINR(res.refundNow))
+      );
+      await loadRecentBills();
+    } catch (err) {
+      onError(err instanceof Error ? err.message : String(err));
+    } finally {
+      setBusyActionBillId(null);
+    }
+  };
+
   const handleCloseModal = () => {
-    if (activeBill) return;
+    if (activeBill || showFreshStockModal) return;
     Keyboard.dismiss();
     onClose();
   };
+
+  const activeContainerUnitLabel =
+    containerType === 'crate' ? t.billContainerCrates : t.billContainerGunnyBags;
 
   return (
     <Modal
@@ -297,15 +510,25 @@ export function QuickBillModal({
                 {t.quickBillSubtitle}
               </Text>
             </View>
-            <TouchableOpacity
-              onPress={handleCloseModal}
-              hitSlop={8}
-              style={styles.closeBtn}
-              accessibilityRole="button"
-              accessibilityLabel={t.cancel}
-            >
-              <Ionicons name="close" size={22} color={MUTED} />
-            </TouchableOpacity>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+              <TouchableOpacity
+                onPress={() => setShowFreshStockModal(true)}
+                style={styles.headerActionPill}
+                accessibilityRole="button"
+                accessibilityLabel={t.freshStockBtn}
+              >
+                <Ionicons name="share-social-outline" size={15} color={GREEN} />
+              </TouchableOpacity>
+              <TouchableOpacity
+                onPress={handleCloseModal}
+                hitSlop={8}
+                style={styles.closeBtn}
+                accessibilityRole="button"
+                accessibilityLabel={t.cancel}
+              >
+                <Ionicons name="close" size={22} color={MUTED} />
+              </TouchableOpacity>
+            </View>
           </View>
 
           <ScrollView
@@ -321,6 +544,38 @@ export function QuickBillModal({
               </View>
             )}
 
+            {/* Shop Name & Owner Name Header (Above Customer Name) */}
+            <View style={styles.shopIdentityBanner}>
+              <View style={styles.shopIdentityIcon}>
+                <Ionicons name="storefront-outline" size={18} color={GREEN} />
+              </View>
+              <View style={{ flex: 1, minWidth: 0 }}>
+                <Text style={styles.shopIdentityName} numberOfLines={1}>
+                  {shopIdentity.shopName}
+                </Text>
+                {(shopIdentity.ownerName || shopIdentity.shopPhone) && (
+                  <View style={styles.shopIdentityMetaRow}>
+                    {!!shopIdentity.ownerName && (
+                      <View style={styles.shopIdentityMetaItem}>
+                        <Ionicons name="person-outline" size={12} color={MUTED} />
+                        <Text style={styles.shopIdentityMetaText} numberOfLines={1}>
+                          {t.billOwnerLabel}: {shopIdentity.ownerName}
+                        </Text>
+                      </View>
+                    )}
+                    {!!shopIdentity.shopPhone && (
+                      <View style={styles.shopIdentityMetaItem}>
+                        <Ionicons name="call-outline" size={12} color={MUTED} />
+                        <Text style={styles.shopIdentityMetaText} numberOfLines={1}>
+                          {shopIdentity.shopPhone}
+                        </Text>
+                      </View>
+                    )}
+                  </View>
+                )}
+              </View>
+            </View>
+
             {/* Optional Customer Name */}
             <View style={styles.card}>
               <FormField
@@ -333,7 +588,7 @@ export function QuickBillModal({
               />
             </View>
 
-            {/* Dynamic Items List */}
+            {/* Dynamic Items List + Evening Clearance Discount */}
             <View style={styles.card}>
               <View style={styles.sectionHeader}>
                 <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
@@ -342,7 +597,12 @@ export function QuickBillModal({
                     {t.billItemsHeading} ({rows.length})
                   </Text>
                 </View>
-                <Text style={styles.sectionTotal}>{formatINR(totalAmount)}</Text>
+                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                  {discountAmount > 0 && (
+                    <Text style={styles.strikeSubtotal}>{formatINR(subtotalAmount)}</Text>
+                  )}
+                  <Text style={styles.sectionTotal}>{formatINR(produceNetTotal)}</Text>
+                </View>
               </View>
 
               {/* Quick Vegetable Chips */}
@@ -454,63 +714,685 @@ export function QuickBillModal({
                 <Ionicons name="add-circle-outline" size={18} color={GREEN} />
                 <Text style={styles.addItemBtnText}>{t.addBillItemBtn}</Text>
               </TouchableOpacity>
+
+              {/* Evening Clearance / Quick Discount Chips */}
+              <View style={styles.subSectionDivider} />
+              <View style={styles.miniHeaderRow}>
+                <Ionicons name="pricetag-outline" size={14} color={GREEN} />
+                <Text style={styles.miniHeaderText}>{t.billDiscountHeading}</Text>
+              </View>
+              <View style={styles.chipWrapRow}>
+                <TouchableOpacity
+                  onPress={() => {
+                    setDiscountType('none');
+                    setDiscountPercent(0);
+                  }}
+                  style={[
+                    styles.modeChip,
+                    discountType === 'none' && styles.modeChipActive,
+                  ]}
+                >
+                  <Text
+                    style={[
+                      styles.modeChipText,
+                      discountType === 'none' && styles.modeChipTextActive,
+                    ]}
+                  >
+                    {t.billDiscountNone}
+                  </Text>
+                </TouchableOpacity>
+
+                <TouchableOpacity
+                  onPress={() => {
+                    setDiscountType('percent');
+                    setDiscountPercent(10);
+                  }}
+                  style={[
+                    styles.modeChip,
+                    discountType === 'percent' &&
+                      discountPercent === 10 &&
+                      styles.modeChipActive,
+                  ]}
+                >
+                  <Text
+                    style={[
+                      styles.modeChipText,
+                      discountType === 'percent' &&
+                        discountPercent === 10 &&
+                        styles.modeChipTextActive,
+                    ]}
+                  >
+                    {t.billDiscount10Off}
+                  </Text>
+                </TouchableOpacity>
+
+                <TouchableOpacity
+                  onPress={() => {
+                    setDiscountType('percent');
+                    setDiscountPercent(20);
+                  }}
+                  style={[
+                    styles.modeChip,
+                    discountType === 'percent' &&
+                      discountPercent === 20 &&
+                      styles.modeChipActive,
+                  ]}
+                >
+                  <Text
+                    style={[
+                      styles.modeChipText,
+                      discountType === 'percent' &&
+                        discountPercent === 20 &&
+                        styles.modeChipTextActive,
+                    ]}
+                  >
+                    {t.billDiscount20Off}
+                  </Text>
+                </TouchableOpacity>
+
+                <TouchableOpacity
+                  onPress={() => {
+                    setDiscountType('flat');
+                    setDiscountPercent(0);
+                  }}
+                  style={[
+                    styles.modeChip,
+                    discountType === 'flat' && styles.modeChipActive,
+                  ]}
+                >
+                  <Text
+                    style={[
+                      styles.modeChipText,
+                      discountType === 'flat' && styles.modeChipTextActive,
+                    ]}
+                  >
+                    {t.billDiscountFlatOff}
+                  </Text>
+                </TouchableOpacity>
+              </View>
+
+              {discountType === 'flat' && (
+                <View style={styles.flatDiscountInputRow}>
+                  <Text style={styles.rupeePrefix}>₹</Text>
+                  <TextInput
+                    value={flatDiscountText}
+                    onChangeText={v => setFlatDiscountText(sanitizeTypedPrice(v))}
+                    placeholder={t.billDiscountFlatPlaceholder}
+                    placeholderTextColor="#94A3B8"
+                    keyboardType="decimal-pad"
+                    style={styles.inlineNumericInput}
+                    maxLength={8}
+                  />
+                </View>
+              )}
+
+              {discountAmount > 0 && (
+                <View style={styles.discountSavedStrip}>
+                  <Text style={styles.discountSavedLeft}>
+                    {t.billSubtotalLabel}:{' '}
+                    <Text style={styles.strikeSubtotal}>{formatINR(subtotalAmount)}</Text>
+                  </Text>
+                  <Text style={styles.discountSavedRight}>
+                    {t.billClearanceSavingsLabel}: -{formatINR(discountAmount)}
+                  </Text>
+                </View>
+              )}
             </View>
 
-            {/* Recent Customer Bills History */}
-            {recentBills.length > 0 && (
-              <View style={styles.card}>
-                <View style={styles.sectionHeader}>
-                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-                    <Ionicons name="time-outline" size={16} color={GREEN} />
-                    <Text style={styles.sectionHeading}>{t.recentBillsHeading}</Text>
+            {/* Collapsible Gunny Bag / Crate Deposit Section */}
+            <View style={styles.card}>
+              <TouchableOpacity
+                onPress={() => setDepositExpanded(v => !v)}
+                style={styles.collapseHeader}
+              >
+                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 7, flex: 1 }}>
+                  <Ionicons name="cube-outline" size={16} color="#1D4ED8" />
+                  <Text style={styles.sectionHeading}>{t.billDepositToggleHeading}</Text>
+                </View>
+                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                  {containerDepositTotal > 0 && (
+                    <View style={styles.depositMiniBadge}>
+                      <Text style={styles.depositMiniBadgeText}>
+                        +{formatINR(containerDepositTotal)}
+                      </Text>
+                    </View>
+                  )}
+                  <Ionicons
+                    name={depositExpanded ? 'chevron-up' : 'chevron-down'}
+                    size={18}
+                    color={MUTED}
+                  />
+                </View>
+              </TouchableOpacity>
+
+              {depositExpanded && (
+                <View style={{ marginTop: 10, gap: 10 }}>
+                  <Text style={styles.depositHintText}>{t.billDepositSeparateHint}</Text>
+
+                  {/* Type Selector: Gunny Bag / Crate */}
+                  <View style={styles.chipWrapRow}>
+                    <TouchableOpacity
+                      onPress={() => setContainerType('gunny_bag')}
+                      style={[
+                        styles.modeChip,
+                        containerType === 'gunny_bag' && styles.blueChipActive,
+                      ]}
+                    >
+                      <Text
+                        style={[
+                          styles.modeChipText,
+                          containerType === 'gunny_bag' && styles.modeChipTextActive,
+                        ]}
+                      >
+                        {t.billContainerGunnyBag}
+                      </Text>
+                    </TouchableOpacity>
+                    <TouchableOpacity
+                      onPress={() => setContainerType('crate')}
+                      style={[
+                        styles.modeChip,
+                        containerType === 'crate' && styles.blueChipActive,
+                      ]}
+                    >
+                      <Text
+                        style={[
+                          styles.modeChipText,
+                          containerType === 'crate' && styles.modeChipTextActive,
+                        ]}
+                      >
+                        {t.billContainerCrate}
+                      </Text>
+                    </TouchableOpacity>
+                  </View>
+
+                  {/* Qty & Deposit per Unit */}
+                  <View style={styles.twoColRow}>
+                    <View style={{ flex: 1 }}>
+                      <Text style={styles.miniFieldLabel}>{t.billContainerQtyLabel}</Text>
+                      <TextInput
+                        value={containerQtyText}
+                        onChangeText={v =>
+                          setContainerQtyText(sanitizeTypedPrice(v).replace(/\./g, ''))
+                        }
+                        placeholder="0"
+                        placeholderTextColor="#94A3B8"
+                        keyboardType="number-pad"
+                        style={styles.compactBoxInput}
+                        maxLength={4}
+                      />
+                    </View>
+                    <View style={{ flex: 1 }}>
+                      <Text style={styles.miniFieldLabel}>
+                        {t.billContainerDepositUnitLabel}
+                      </Text>
+                      <TextInput
+                        value={containerDepositUnitText}
+                        onChangeText={v =>
+                          setContainerDepositUnitText(sanitizeTypedPrice(v))
+                        }
+                        placeholder="30"
+                        placeholderTextColor="#94A3B8"
+                        keyboardType="decimal-pad"
+                        style={styles.compactBoxInput}
+                        maxLength={6}
+                      />
+                    </View>
+                  </View>
+
+                  {/* Return By Deadline Chips + Custom Input */}
+                  <View style={{ gap: 6 }}>
+                    <Text style={styles.miniFieldLabel}>{t.billContainerReturnByLabel}</Text>
+                    <View style={styles.chipWrapRow}>
+                      <TouchableOpacity
+                        onPress={() =>
+                          setContainerReturnBy(formatReturnDeadlinePreset('today_evening'))
+                        }
+                        style={styles.deadlineChip}
+                      >
+                        <Text style={styles.deadlineChipText}>
+                          {t.billReturnTodayEvening}
+                        </Text>
+                      </TouchableOpacity>
+                      <TouchableOpacity
+                        onPress={() =>
+                          setContainerReturnBy(formatReturnDeadlinePreset('tomorrow'))
+                        }
+                        style={styles.deadlineChip}
+                      >
+                        <Text style={styles.deadlineChipText}>{t.billReturnTomorrow}</Text>
+                      </TouchableOpacity>
+                      <TouchableOpacity
+                        onPress={() =>
+                          setContainerReturnBy(formatReturnDeadlinePreset('three_days'))
+                        }
+                        style={styles.deadlineChip}
+                      >
+                        <Text style={styles.deadlineChipText}>{t.billReturnThreeDays}</Text>
+                      </TouchableOpacity>
+                    </View>
+                    <TextInput
+                      value={containerReturnBy}
+                      onChangeText={setContainerReturnBy}
+                      placeholder={t.billReturnCustomPlaceholder}
+                      placeholderTextColor="#94A3B8"
+                      style={styles.compactBoxInput}
+                      maxLength={24}
+                    />
+                  </View>
+
+                  {containerQty > 0 && containerDepositTotal > 0 && (
+                    <View style={styles.depositCalcBanner}>
+                      <Ionicons name="shield-checkmark-outline" size={15} color="#1D4ED8" />
+                      <Text style={styles.depositCalcText}>
+                        {containerQty} {activeContainerUnitLabel} ×{' '}
+                        {formatINR(containerDepositPerUnit)} = {formatINR(containerDepositTotal)}
+                      </Text>
+                    </View>
+                  )}
+                </View>
+              )}
+            </View>
+
+            {/* Payment Mode: Full Paid / Partial Pay / Full Udhaar */}
+            <View style={styles.card}>
+              <View style={styles.miniHeaderRow}>
+                <Ionicons name="wallet-outline" size={15} color={GREEN} />
+                <Text style={styles.sectionHeading}>{t.billPaymentModeHeading}</Text>
+              </View>
+
+              <View style={[styles.chipWrapRow, { marginTop: 8 }]}>
+                <TouchableOpacity
+                  onPress={() => setPaymentMode('paid')}
+                  style={[
+                    styles.payModeBtn,
+                    paymentMode === 'paid' && styles.payModeBtnPaid,
+                  ]}
+                >
+                  <Text
+                    style={[
+                      styles.payModeBtnText,
+                      paymentMode === 'paid' && styles.modeChipTextActive,
+                    ]}
+                  >
+                    {t.billModeFullPaid}
+                  </Text>
+                </TouchableOpacity>
+
+                <TouchableOpacity
+                  onPress={() => setPaymentMode('partial')}
+                  style={[
+                    styles.payModeBtn,
+                    paymentMode === 'partial' && styles.payModeBtnPartial,
+                  ]}
+                >
+                  <Text
+                    style={[
+                      styles.payModeBtnText,
+                      paymentMode === 'partial' && styles.modeChipTextActive,
+                    ]}
+                  >
+                    {t.billModePartialPay}
+                  </Text>
+                </TouchableOpacity>
+
+                <TouchableOpacity
+                  onPress={() => setPaymentMode('udhaar')}
+                  style={[
+                    styles.payModeBtn,
+                    paymentMode === 'udhaar' && styles.payModeBtnUdhaar,
+                  ]}
+                >
+                  <Text
+                    style={[
+                      styles.payModeBtnText,
+                      paymentMode === 'udhaar' && styles.modeChipTextActive,
+                    ]}
+                  >
+                    {t.billModeFullUdhaar}
+                  </Text>
+                </TouchableOpacity>
+              </View>
+
+              {paymentMode === 'partial' && (
+                <View style={[styles.twoColRow, { marginTop: 10 }]}>
+                  <View style={{ flex: 1 }}>
+                    <Text style={styles.miniFieldLabel}>{t.billPaidNowLabel}</Text>
+                    <View style={styles.paidNowInputWrap}>
+                      <Text style={styles.rupeePrefix}>₹</Text>
+                      <TextInput
+                        value={paidNowText}
+                        onChangeText={v => setPaidNowText(sanitizeTypedPrice(v))}
+                        placeholder="0"
+                        placeholderTextColor="#94A3B8"
+                        keyboardType="decimal-pad"
+                        style={styles.inlineNumericInput}
+                        maxLength={10}
+                      />
+                      <VoiceMicButton
+                        value=""
+                        onChangeText={spoken => {
+                          const extracted = extractSpokenPrice(spoken);
+                          if (extracted) setPaidNowText(extracted);
+                        }}
+                        language={language}
+                        compact
+                        onStatusChange={setRowVoiceStatus}
+                      />
+                    </View>
+                  </View>
+                  <View style={styles.duePreviewBox}>
+                    <Text style={styles.duePreviewLabel}>{t.billBalanceDueLabel}</Text>
+                    <Text style={styles.duePreviewVal}>{formatINR(balanceDueNow)}</Text>
                   </View>
                 </View>
-                <View style={{ gap: 8 }}>
-                  {recentBills.map(bill => {
+              )}
+
+              {paymentMode === 'udhaar' && (
+                <View style={styles.udhaarSummaryBar}>
+                  <Ionicons name="alert-circle-outline" size={15} color="#B45309" />
+                  <Text style={styles.udhaarSummaryText}>
+                    {t.billPaidShort}: {formatINR(0)} · {t.billDueShort}:{' '}
+                    {formatINR(totalPayableNow)}
+                  </Text>
+                </View>
+              )}
+            </View>
+
+            {/* Recent Customer Bills with All / Udhaar / Pending Bags Filter Tabs */}
+            <View style={styles.card}>
+              <View style={styles.sectionHeader}>
+                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                  <Ionicons name="time-outline" size={16} color={GREEN} />
+                  <Text style={styles.sectionHeading}>{t.recentBillsHeading}</Text>
+                </View>
+              </View>
+
+              <View style={styles.recentTabsRow}>
+                <TouchableOpacity
+                  onPress={() => setRecentTab('all')}
+                  style={[styles.recentTabBtn, recentTab === 'all' && styles.recentTabBtnActive]}
+                >
+                  <Text
+                    style={[
+                      styles.recentTabText,
+                      recentTab === 'all' && styles.recentTabTextActive,
+                    ]}
+                  >
+                    {t.billTabAll} ({recentBills.length})
+                  </Text>
+                </TouchableOpacity>
+                <TouchableOpacity
+                  onPress={() => setRecentTab('dues')}
+                  style={[styles.recentTabBtn, recentTab === 'dues' && styles.recentTabBtnActive]}
+                >
+                  <Text
+                    style={[
+                      styles.recentTabText,
+                      recentTab === 'dues' && styles.recentTabTextActive,
+                    ]}
+                  >
+                    {t.billTabUdhaarDue} ({pendingDueBills.length})
+                  </Text>
+                </TouchableOpacity>
+                <TouchableOpacity
+                  onPress={() => setRecentTab('bags')}
+                  style={[styles.recentTabBtn, recentTab === 'bags' && styles.recentTabBtnActive]}
+                >
+                  <Text
+                    style={[
+                      styles.recentTabText,
+                      recentTab === 'bags' && styles.recentTabTextActive,
+                    ]}
+                  >
+                    {t.billTabPendingBags} ({pendingBagBills.length})
+                  </Text>
+                </TouchableOpacity>
+              </View>
+
+              {displayedRecentBills.length === 0 ? (
+                <Text style={styles.emptyTabText}>
+                  {recentTab === 'dues'
+                    ? t.billNoPendingDues
+                    : recentTab === 'bags'
+                      ? t.billNoPendingBags
+                      : t.noDataYet}
+                </Text>
+              ) : (
+                <View style={{ gap: 9 }}>
+                  {displayedRecentBills.map(bill => {
+                    const remainingBags = Math.max(
+                      0,
+                      bill.containerQty - bill.containerReturnedQty
+                    );
+                    const remainingDepositHeld = round2(
+                      Math.max(0, bill.containerDepositTotal - bill.containerRefundedAmount)
+                    );
+                    const isOverdue =
+                      remainingBags > 0 && isReturnDeadlineOverdue(bill.containerReturnBy);
                     const statusStyle =
-                      bill.status === 'paid'
+                      bill.status === 'paid' && bill.balanceDue <= 0
                         ? { bg: '#DCFCE7', text: '#15803D', label: t.billStatusPaid }
                         : bill.status === 'cancelled'
                           ? { bg: '#FEE2E2', text: '#B91C1C', label: t.billStatusCancelled }
                           : { bg: '#FEF3C7', text: '#B45309', label: t.billStatusPending };
+
+                    const isCollectingThis = collectDueBillId === bill.id;
+                    const isReturningThis = returnBagsBillId === bill.id;
+                    const isBusyThis = busyActionBillId === bill.id;
+
+                    const returnQtyPreview = Math.min(
+                      remainingBags,
+                      Math.max(0, Math.floor(parseAmount(returnBagsQtyText) ?? 0))
+                    );
+                    const refundPreview =
+                      returnQtyPreview === remainingBags
+                        ? remainingDepositHeld
+                        : round2(
+                            Math.min(
+                              remainingDepositHeld,
+                              returnQtyPreview * bill.containerDepositPerUnit
+                            )
+                          );
+
                     return (
-                      <TouchableOpacity
-                        key={bill.id}
-                        onPress={() => setActiveBill(bill)}
-                        style={styles.recentBillRow}
-                        activeOpacity={0.75}
-                      >
-                        <View style={{ flex: 1, minWidth: 0 }}>
-                          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
-                            <Text style={styles.recentBillCode}>{bill.billCode}</Text>
-                            <View style={[styles.statusPill, { backgroundColor: statusStyle.bg }]}>
-                              <Text style={[styles.statusPillText, { color: statusStyle.text }]}>
-                                {statusStyle.label}
-                              </Text>
+                      <View key={bill.id} style={styles.recentBillCard}>
+                        <TouchableOpacity
+                          onPress={() => setActiveBill(bill)}
+                          style={styles.recentBillTop}
+                          activeOpacity={0.75}
+                        >
+                          <View style={{ flex: 1, minWidth: 0 }}>
+                            <View
+                              style={{
+                                flexDirection: 'row',
+                                alignItems: 'center',
+                                gap: 6,
+                                flexWrap: 'wrap',
+                              }}
+                            >
+                              <Text style={styles.recentBillCode}>{bill.billCode}</Text>
+                              <View
+                                style={[styles.statusPill, { backgroundColor: statusStyle.bg }]}
+                              >
+                                <Text
+                                  style={[styles.statusPillText, { color: statusStyle.text }]}
+                                >
+                                  {statusStyle.label}
+                                </Text>
+                              </View>
+                              {isOverdue && (
+                                <View style={styles.overduePill}>
+                                  <Text style={styles.overduePillText}>
+                                    {t.billOverdueBadge}
+                                  </Text>
+                                </View>
+                              )}
+                            </View>
+                            <Text style={styles.recentBillMeta} numberOfLines={1}>
+                              {[
+                                bill.customerName,
+                                bill.items.map(i => i.name).join(', '),
+                                formatShortDate(bill.createdAt, locale),
+                              ]
+                                .filter(Boolean)
+                                .join(' · ')}
+                            </Text>
+                          </View>
+                          <View style={{ alignItems: 'flex-end', gap: 2 }}>
+                            <Text style={styles.recentBillAmount}>
+                              {formatINR(bill.totalAmount)}
+                            </Text>
+                            <Ionicons name="qr-code-outline" size={15} color={GREEN} />
+                          </View>
+                        </TouchableOpacity>
+
+                        {/* Pending Udhaar / Pending Bags Details & 1-Tap Actions */}
+                        {bill.status !== 'cancelled' &&
+                          (bill.balanceDue > 0 || remainingBags > 0) && (
+                            <View style={styles.recentBillActionBar}>
+                              {bill.balanceDue > 0 && (
+                                <View style={styles.pendingInfoRow}>
+                                  <Text style={styles.pendingDueText}>
+                                    {t.billDueShort}: {formatINR(bill.balanceDue)}
+                                  </Text>
+                                  <TouchableOpacity
+                                    onPress={() => {
+                                      setReturnBagsBillId(null);
+                                      if (isCollectingThis) {
+                                        setCollectDueBillId(null);
+                                      } else {
+                                        setCollectDueBillId(bill.id);
+                                        setCollectDueAmountText(String(bill.balanceDue));
+                                      }
+                                    }}
+                                    style={styles.collectActionBtn}
+                                  >
+                                    <Ionicons name="cash-outline" size={13} color="#FFFFFF" />
+                                    <Text style={styles.collectActionBtnText}>
+                                      {t.billCollectDueBtn}
+                                    </Text>
+                                  </TouchableOpacity>
+                                </View>
+                              )}
+
+                              {remainingBags > 0 && (
+                                <View style={styles.pendingInfoRow}>
+                                  <View style={{ flex: 1, minWidth: 0 }}>
+                                    <Text style={styles.pendingBagsText}>
+                                      {t.billBagsOutSummary
+                                        .replace('{remaining}', String(remainingBags))
+                                        .replace('{total}', String(bill.containerQty))
+                                        .replace('{amount}', formatINR(remainingDepositHeld))}
+                                    </Text>
+                                    {!!bill.containerReturnBy && (
+                                      <Text style={styles.pendingBagsSub}>
+                                        {t.billDepositReturnByShort}:{' '}
+                                        {formatReturnDeadlineDisplay(
+                                          bill.containerReturnBy,
+                                          locale
+                                        )}
+                                      </Text>
+                                    )}
+                                  </View>
+                                  <TouchableOpacity
+                                    onPress={() => {
+                                      setCollectDueBillId(null);
+                                      if (isReturningThis) {
+                                        setReturnBagsBillId(null);
+                                      } else {
+                                        setReturnBagsBillId(bill.id);
+                                        setReturnBagsQtyText(String(remainingBags));
+                                      }
+                                    }}
+                                    style={styles.returnActionBtn}
+                                  >
+                                    <Ionicons
+                                      name="return-down-back-outline"
+                                      size={13}
+                                      color="#FFFFFF"
+                                    />
+                                    <Text style={styles.collectActionBtnText}>
+                                      {t.billReturnBagsBtn}
+                                    </Text>
+                                  </TouchableOpacity>
+                                </View>
+                              )}
+                            </View>
+                          )}
+
+                        {/* Inline 1-Tap Collect Udhaar Drawer */}
+                        {isCollectingThis && (
+                          <View style={styles.inlineActionDrawer}>
+                            <Text style={styles.miniFieldLabel}>
+                              {t.billCollectAmountLabel}
+                            </Text>
+                            <View style={styles.drawerInputRow}>
+                              <TextInput
+                                value={collectDueAmountText}
+                                onChangeText={v =>
+                                  setCollectDueAmountText(sanitizeTypedPrice(v))
+                                }
+                                keyboardType="decimal-pad"
+                                style={[styles.compactBoxInput, { flex: 1 }]}
+                              />
+                              <TouchableOpacity
+                                onPress={() => void handleConfirmCollectDue(bill)}
+                                disabled={isBusyThis}
+                                style={styles.drawerConfirmBtn}
+                              >
+                                {isBusyThis ? (
+                                  <ActivityIndicator size="small" color="#FFFFFF" />
+                                ) : (
+                                  <Text style={styles.drawerConfirmText}>
+                                    {t.billConfirmCollectBtn}
+                                  </Text>
+                                )}
+                              </TouchableOpacity>
                             </View>
                           </View>
-                          <Text style={styles.recentBillMeta} numberOfLines={1}>
-                            {[
-                              bill.customerName,
-                              bill.items.map(i => i.name).join(', '),
-                              formatShortDate(bill.createdAt, locale),
-                            ]
-                              .filter(Boolean)
-                              .join(' · ')}
-                          </Text>
-                        </View>
-                        <View style={{ alignItems: 'flex-end', gap: 2 }}>
-                          <Text style={styles.recentBillAmount}>
-                            {formatINR(bill.totalAmount)}
-                          </Text>
-                          <Ionicons name="qr-code-outline" size={15} color={GREEN} />
-                        </View>
-                      </TouchableOpacity>
+                        )}
+
+                        {/* Inline 1-Tap Return Bags & Exact Refund Drawer */}
+                        {isReturningThis && (
+                          <View style={[styles.inlineActionDrawer, { backgroundColor: '#EFF6FF', borderColor: '#BFDBFE' }]}>
+                            <Text style={styles.miniFieldLabel}>
+                              {t.billReturnQtyPrompt} (max {remainingBags})
+                            </Text>
+                            <View style={styles.drawerInputRow}>
+                              <TextInput
+                                value={returnBagsQtyText}
+                                onChangeText={v =>
+                                  setReturnBagsQtyText(sanitizeTypedPrice(v).replace(/\./g, ''))
+                                }
+                                keyboardType="number-pad"
+                                style={[styles.compactBoxInput, { width: 76 }]}
+                              />
+                              <TouchableOpacity
+                                onPress={() => void handleConfirmReturnBags(bill)}
+                                disabled={isBusyThis || returnQtyPreview <= 0}
+                                style={[
+                                  styles.drawerConfirmBtn,
+                                  { flex: 1, backgroundColor: '#1D4ED8' },
+                                  (isBusyThis || returnQtyPreview <= 0) && { opacity: 0.6 },
+                                ]}
+                              >
+                                {isBusyThis ? (
+                                  <ActivityIndicator size="small" color="#FFFFFF" />
+                                ) : (
+                                  <Text style={styles.drawerConfirmText} numberOfLines={1}>
+                                    {t.billConfirmReturnBtn} ({formatINR(refundPreview)})
+                                  </Text>
+                                )}
+                              </TouchableOpacity>
+                            </View>
+                          </View>
+                        )}
+                      </View>
                     );
                   })}
                 </View>
-              </View>
-            )}
+              )}
+            </View>
           </ScrollView>
 
           {/* Sticky Live Total & Show Payment / Bill QR Bar */}
@@ -520,9 +1402,34 @@ export function QuickBillModal({
               { paddingBottom: Math.max(12, insets.bottom + 8) },
             ]}
           >
+            {(discountAmount > 0 || containerDepositTotal > 0 || balanceDueNow > 0) && (
+              <View style={styles.footerBreakdownRow}>
+                <Text style={styles.footerBreakdownText}>
+                  {t.billProduceTotalLabel}: {formatINR(produceNetTotal)}
+                </Text>
+                {containerDepositTotal > 0 && (
+                  <Text style={[styles.footerBreakdownText, { color: '#1D4ED8' }]}>
+                    +{t.billDepositHeldLabel}: {formatINR(containerDepositTotal)}
+                  </Text>
+                )}
+                {balanceDueNow > 0 && (
+                  <Text style={[styles.footerBreakdownText, { color: '#B45309' }]}>
+                    {t.billDueShort}: {formatINR(balanceDueNow)}
+                  </Text>
+                )}
+              </View>
+            )}
             <View style={styles.totalBarRow}>
-              <Text style={styles.totalBarLabel}>{t.billTotalPriceLabel}</Text>
-              <Text style={styles.totalBarValue}>{formatINR(totalAmount)}</Text>
+              <Text style={styles.totalBarLabel}>
+                {paymentMode === 'partial'
+                  ? `${t.billCollectingNowLabel} / ${t.billTotalPayableNowLabel}`
+                  : t.billTotalPayableNowLabel}
+              </Text>
+              <Text style={styles.totalBarValue}>
+                {paymentMode === 'partial'
+                  ? `${formatINR(paidAmountNow)} / ${formatINR(totalPayableNow)}`
+                  : formatINR(totalPayableNow)}
+              </Text>
             </View>
             <TouchableOpacity
               onPress={() => void handleGenerateQr()}
@@ -554,6 +1461,18 @@ export function QuickBillModal({
         onPaymentDone={handlePaymentDone}
         onCancelBill={handleCancelBill}
       />
+
+      {/* Fresh Today Pre-Order Stock Share Modal */}
+      <FreshStockShareModal
+        visible={showFreshStockModal}
+        isMobile={isMobile}
+        workspaceName={workspaceName}
+        farmProfile={farmProfile}
+        t={t}
+        language={language}
+        onClose={() => setShowFreshStockModal(false)}
+        onError={onError}
+      />
     </Modal>
   );
 }
@@ -566,7 +1485,7 @@ const styles = StyleSheet.create({
   sheetDesktop: {
     borderRadius: 22,
     width: '100%',
-    maxWidth: 640,
+    maxWidth: 660,
     maxHeight: '92%',
     height: '92%',
   },
@@ -601,6 +1520,16 @@ const styles = StyleSheet.create({
     marginTop: 3,
     lineHeight: 16,
   },
+  headerActionPill: {
+    width: 34,
+    height: 34,
+    borderRadius: 10,
+    backgroundColor: LIGHT_GREEN,
+    borderWidth: 1,
+    borderColor: '#CBE0CF',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
   closeBtn: {
     padding: 4,
   },
@@ -629,6 +1558,49 @@ const styles = StyleSheet.create({
     fontWeight: '700',
     color: GREEN,
   },
+  shopIdentityBanner: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    backgroundColor: '#EDF7EE',
+    borderWidth: 1,
+    borderColor: '#C2DFC6',
+    borderRadius: 14,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+  },
+  shopIdentityIcon: {
+    width: 36,
+    height: 36,
+    borderRadius: 10,
+    backgroundColor: '#FFFFFF',
+    borderWidth: 1,
+    borderColor: '#CBE0CF',
+    alignItems: 'center',
+    justifyContent: 'center',
+    flexShrink: 0,
+  },
+  shopIdentityName: {
+    fontSize: 15,
+    fontWeight: '800',
+    color: GREEN,
+  },
+  shopIdentityMetaRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 10,
+    marginTop: 2,
+  },
+  shopIdentityMetaItem: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+  },
+  shopIdentityMetaText: {
+    fontSize: 12,
+    fontWeight: '600',
+    color: INK,
+  },
   card: {
     backgroundColor: '#FFFFFF',
     borderRadius: 16,
@@ -652,6 +1624,11 @@ const styles = StyleSheet.create({
     fontSize: 15,
     fontWeight: '800',
     color: GREEN,
+  },
+  strikeSubtotal: {
+    fontSize: 12,
+    color: MUTED,
+    textDecorationLine: 'line-through',
   },
   quickChipsRow: {
     gap: 6,
@@ -812,16 +1789,293 @@ const styles = StyleSheet.create({
     fontWeight: '800',
     color: GREEN,
   },
-  recentBillRow: {
+  subSectionDivider: {
+    height: 1,
+    backgroundColor: '#E5EFE7',
+    marginVertical: 12,
+  },
+  miniHeaderRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    marginBottom: 6,
+  },
+  miniHeaderText: {
+    fontSize: 12,
+    fontWeight: '800',
+    color: INK,
+  },
+  chipWrapRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 6,
+  },
+  modeChip: {
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderRadius: 10,
+    backgroundColor: '#F4FAF5',
+    borderWidth: 1,
+    borderColor: '#CBE0CF',
+  },
+  modeChipActive: {
+    backgroundColor: GREEN,
+    borderColor: GREEN,
+  },
+  blueChipActive: {
+    backgroundColor: '#1D4ED8',
+    borderColor: '#1D4ED8',
+  },
+  modeChipText: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: INK,
+  },
+  modeChipTextActive: {
+    color: '#FFFFFF',
+  },
+  flatDiscountInputRow: {
+    marginTop: 8,
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: '#F9FCF9',
+    borderWidth: 1,
+    borderColor: '#CBE0CF',
+    borderRadius: 9,
+    paddingHorizontal: 10,
+    minHeight: 38,
+    maxWidth: 180,
+  },
+  inlineNumericInput: {
+    flex: 1,
+    fontSize: 14,
+    fontWeight: '700',
+    color: INK,
+    paddingVertical: 6,
+    minWidth: 0,
+  },
+  discountSavedStrip: {
+    marginTop: 8,
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    flexWrap: 'wrap',
+    gap: 6,
+    backgroundColor: '#F0FDF4',
+    borderWidth: 1,
+    borderColor: '#BBF7D0',
+    borderRadius: 8,
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+  },
+  discountSavedLeft: {
+    fontSize: 12,
+    color: MUTED,
+    fontWeight: '600',
+  },
+  discountSavedRight: {
+    fontSize: 12,
+    color: '#15803D',
+    fontWeight: '800',
+  },
+  collapseHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 8,
+  },
+  depositMiniBadge: {
+    backgroundColor: '#DBEAFE',
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    borderRadius: 10,
+  },
+  depositMiniBadgeText: {
+    fontSize: 11,
+    fontWeight: '800',
+    color: '#1D4ED8',
+  },
+  depositHintText: {
+    fontSize: 12,
+    color: MUTED,
+    lineHeight: 16,
+  },
+  twoColRow: {
+    flexDirection: 'row',
+    gap: 10,
+    alignItems: 'flex-end',
+  },
+  miniFieldLabel: {
+    fontSize: 11,
+    fontWeight: '700',
+    color: MUTED,
+    marginBottom: 4,
+  },
+  compactBoxInput: {
+    backgroundColor: '#F9FCF9',
+    borderWidth: 1,
+    borderColor: '#D5E2D8',
+    borderRadius: 9,
+    paddingHorizontal: 10,
+    paddingVertical: 8,
+    fontSize: 13,
+    fontWeight: '700',
+    color: INK,
+  },
+  deadlineChip: {
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: 12,
+    backgroundColor: '#EFF6FF',
+    borderWidth: 1,
+    borderColor: '#BFDBFE',
+  },
+  deadlineChipText: {
+    fontSize: 11,
+    fontWeight: '700',
+    color: '#1D4ED8',
+  },
+  depositCalcBanner: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    backgroundColor: '#EFF6FF',
+    borderWidth: 1,
+    borderColor: '#93C5FD',
+    borderRadius: 9,
+    paddingHorizontal: 10,
+    paddingVertical: 7,
+  },
+  depositCalcText: {
+    fontSize: 12,
+    fontWeight: '800',
+    color: '#1E3A8A',
+  },
+  payModeBtn: {
+    flex: 1,
+    minWidth: 94,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingVertical: 9,
+    paddingHorizontal: 8,
+    borderRadius: 10,
+    backgroundColor: '#F4FAF5',
+    borderWidth: 1,
+    borderColor: '#CBE0CF',
+  },
+  payModeBtnPaid: {
+    backgroundColor: GREEN,
+    borderColor: GREEN,
+  },
+  payModeBtnPartial: {
+    backgroundColor: '#B45309',
+    borderColor: '#B45309',
+  },
+  payModeBtnUdhaar: {
+    backgroundColor: DANGER,
+    borderColor: DANGER,
+  },
+  payModeBtnText: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: INK,
+  },
+  paidNowInputWrap: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: '#F9FCF9',
+    borderWidth: 1,
+    borderColor: '#D5E2D8',
+    borderRadius: 9,
+    paddingLeft: 9,
+    paddingRight: 2,
+    minHeight: 40,
+  },
+  duePreviewBox: {
+    flex: 1,
+    backgroundColor: '#FFFBEB',
+    borderWidth: 1,
+    borderColor: '#FCD34D',
+    borderRadius: 9,
+    paddingHorizontal: 10,
+    paddingVertical: 7,
+    justifyContent: 'center',
+  },
+  duePreviewLabel: {
+    fontSize: 10,
+    fontWeight: '700',
+    color: '#92400E',
+  },
+  duePreviewVal: {
+    fontSize: 15,
+    fontWeight: '800',
+    color: '#B45309',
+    marginTop: 1,
+  },
+  udhaarSummaryBar: {
+    marginTop: 10,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    backgroundColor: '#FFFBEB',
+    borderWidth: 1,
+    borderColor: '#FCD34D',
+    borderRadius: 9,
+    paddingHorizontal: 10,
+    paddingVertical: 8,
+  },
+  udhaarSummaryText: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: '#92400E',
+    flex: 1,
+  },
+  recentTabsRow: {
+    flexDirection: 'row',
+    gap: 6,
+    marginBottom: 10,
+  },
+  recentTabBtn: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingVertical: 7,
+    paddingHorizontal: 6,
+    borderRadius: 9,
+    backgroundColor: '#F4FAF5',
+    borderWidth: 1,
+    borderColor: '#DCE8DE',
+  },
+  recentTabBtnActive: {
+    backgroundColor: GREEN,
+    borderColor: GREEN,
+  },
+  recentTabText: {
+    fontSize: 11,
+    fontWeight: '700',
+    color: GREEN,
+  },
+  recentTabTextActive: {
+    color: '#FFFFFF',
+  },
+  emptyTabText: {
+    fontSize: 12,
+    color: MUTED,
+    textAlign: 'center',
+    paddingVertical: 12,
+  },
+  recentBillCard: {
+    backgroundColor: '#F9FCF9',
+    borderWidth: 1,
+    borderColor: '#E2EDE4',
+    borderRadius: 12,
+    padding: 10,
+    gap: 8,
+  },
+  recentBillTop: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
     gap: 10,
-    backgroundColor: '#F9FCF9',
-    borderWidth: 1,
-    borderColor: '#E2EDE4',
-    borderRadius: 11,
-    padding: 10,
   },
   recentBillCode: {
     fontSize: 12,
@@ -847,26 +2101,126 @@ const styles = StyleSheet.create({
     fontSize: 10,
     fontWeight: '700',
   },
+  overduePill: {
+    backgroundColor: '#FEE2E2',
+    paddingHorizontal: 7,
+    paddingVertical: 2,
+    borderRadius: 8,
+  },
+  overduePillText: {
+    fontSize: 10,
+    fontWeight: '800',
+    color: '#B91C1C',
+  },
+  recentBillActionBar: {
+    borderTopWidth: 1,
+    borderTopColor: '#E5EFE7',
+    paddingTop: 8,
+    gap: 7,
+  },
+  pendingInfoRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 8,
+  },
+  pendingDueText: {
+    fontSize: 12,
+    fontWeight: '800',
+    color: '#B45309',
+  },
+  pendingBagsText: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: '#1D4ED8',
+  },
+  pendingBagsSub: {
+    fontSize: 11,
+    color: MUTED,
+    marginTop: 1,
+  },
+  collectActionBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    backgroundColor: '#B45309',
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderRadius: 8,
+  },
+  returnActionBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    backgroundColor: '#1D4ED8',
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderRadius: 8,
+  },
+  collectActionBtnText: {
+    fontSize: 11,
+    fontWeight: '800',
+    color: '#FFFFFF',
+  },
+  inlineActionDrawer: {
+    backgroundColor: '#FFFBEB',
+    borderWidth: 1,
+    borderColor: '#FDE68A',
+    borderRadius: 10,
+    padding: 9,
+    gap: 6,
+  },
+  drawerInputRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  drawerConfirmBtn: {
+    backgroundColor: GREEN,
+    borderRadius: 9,
+    paddingHorizontal: 12,
+    paddingVertical: 9,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  drawerConfirmText: {
+    color: '#FFFFFF',
+    fontSize: 12,
+    fontWeight: '800',
+  },
   stickyFooter: {
     backgroundColor: '#FFFFFF',
     borderTopWidth: 1,
     borderTopColor: '#D3E6D6',
     paddingHorizontal: 16,
-    paddingTop: 12,
-    gap: 10,
+    paddingTop: 10,
+    gap: 8,
+  },
+  footerBreakdownRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    justifyContent: 'space-between',
+    gap: 8,
+  },
+  footerBreakdownText: {
+    fontSize: 11,
+    fontWeight: '700',
+    color: MUTED,
   },
   totalBarRow: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
+    gap: 8,
   },
   totalBarLabel: {
-    fontSize: 14,
+    fontSize: 13,
     fontWeight: '700',
     color: MUTED,
+    flexShrink: 1,
   },
   totalBarValue: {
-    fontSize: 22,
+    fontSize: 20,
     fontWeight: '800',
     color: GREEN,
   },

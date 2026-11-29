@@ -174,8 +174,9 @@ export async function restoreBackup(db: SQLite.SQLiteDatabase, data: BackupData,
         `INSERT INTO farm_profile (
            farmName, farmerName, village, taluk, district, state,
            totalArea, areaUnit, upiId, paymentScanner1Uri, paymentScanner2Uri, paymentScanner3Uri,
+           shopName, ownerName, shopPhone,
            updatedAt, userId, workspaceId
-         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
         p.farmName ?? '',
         p.farmerName ?? '',
         p.village ?? '',
@@ -188,6 +189,9 @@ export async function restoreBackup(db: SQLite.SQLiteDatabase, data: BackupData,
         p.paymentScanner1Uri ?? null,
         p.paymentScanner2Uri ?? null,
         p.paymentScanner3Uri ?? null,
+        p.shopName ?? null,
+        p.ownerName ?? null,
+        p.shopPhone ?? null,
         p.updatedAt ?? new Date().toISOString(),
         ownerId,
         workspaceId
@@ -354,17 +358,69 @@ export async function restoreBackup(db: SQLite.SQLiteDatabase, data: BackupData,
           : JSON.stringify(Array.isArray(bill.items) ? bill.items : []);
       const safeStatus =
         bill.status === 'paid' || bill.status === 'cancelled' ? bill.status : 'pending';
+      const totalAmount = Number(bill.totalAmount) || 0;
+      const subtotalAmount =
+        bill.subtotalAmount != null ? Number(bill.subtotalAmount) || 0 : totalAmount;
+      const discountType =
+        bill.discountType === 'percent' || bill.discountType === 'flat'
+          ? bill.discountType
+          : 'none';
+      const discountValue = Number(bill.discountValue) || 0;
+      const discountAmount = Number(bill.discountAmount) || 0;
+      const paymentMode =
+        bill.paymentMode === 'partial' || bill.paymentMode === 'udhaar'
+          ? bill.paymentMode
+          : 'paid';
+      const paidAmount =
+        bill.paidAmount != null
+          ? Number(bill.paidAmount) || 0
+          : safeStatus === 'paid'
+            ? totalAmount
+            : 0;
+      const balanceDue =
+        bill.balanceDue != null
+          ? Number(bill.balanceDue) || 0
+          : Math.max(0, totalAmount - paidAmount);
+      const containerType = bill.containerType === 'crate' ? 'crate' : 'gunny_bag';
+      const containerQty = Math.max(0, Math.floor(Number(bill.containerQty) || 0));
+      const containerDepositPerUnit = Number(bill.containerDepositPerUnit) || 0;
+      const containerDepositTotal =
+        bill.containerDepositTotal != null
+          ? Number(bill.containerDepositTotal) || 0
+          : containerQty * containerDepositPerUnit;
+      const containerReturnBy = bill.containerReturnBy ?? null;
+      const containerReturnedQty = Math.max(0, Math.floor(Number(bill.containerReturnedQty) || 0));
+      const containerRefundedAmount = Number(bill.containerRefundedAmount) || 0;
+
       await db.runAsync(
         `INSERT INTO customer_bills (
-           workspaceId, billCode, customerName, itemsJson, totalAmount, status, createdAt
-         ) VALUES (?, ?, ?, ?, ?, ?, ?)`,
+           workspaceId, billCode, customerName, itemsJson, totalAmount, status, createdAt,
+           subtotalAmount, discountType, discountValue, discountAmount,
+           paymentMode, paidAmount, balanceDue,
+           containerType, containerQty, containerDepositPerUnit, containerDepositTotal,
+           containerReturnBy, containerReturnedQty, containerRefundedAmount
+         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
         workspaceId,
         bill.billCode || `BILL-${Date.now()}`,
         bill.customerName ?? null,
         itemsJson,
-        Number(bill.totalAmount) || 0,
+        totalAmount,
         safeStatus,
-        bill.createdAt ?? now
+        bill.createdAt ?? now,
+        subtotalAmount,
+        discountType,
+        discountValue,
+        discountAmount,
+        paymentMode,
+        paidAmount,
+        balanceDue,
+        containerType,
+        containerQty,
+        containerDepositPerUnit,
+        containerDepositTotal,
+        containerReturnBy,
+        containerReturnedQty,
+        containerRefundedAmount
       );
     }
   });
