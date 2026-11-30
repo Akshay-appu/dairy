@@ -11,7 +11,7 @@ import {
   loadFarmReportSnapshot,
 } from '../services/exportReports';
 import type { GoogleDriveController } from '../services/googleDriveAuth';
-import { driveErrorCopyKey, uploadFileToBsDiaryDriveFolder } from '../services/googleDriveSync';
+import { formatDriveErrorMessage, uploadFileToBsDiaryDriveFolder } from '../services/googleDriveSync';
 import { GREEN, LIGHT_GREEN, DANGER, INK, MUTED } from '../theme';
 
 export function ExportReportModal({
@@ -82,7 +82,7 @@ export function ExportReportModal({
       }
     } catch (err) {
       if (format === 'drive') {
-        setErrorMessage(t[driveErrorCopyKey(err)]);
+        setErrorMessage(formatDriveErrorMessage(err, t));
       } else {
         setErrorMessage(err instanceof Error && err.message ? err.message : t.exportErrorGeneric);
       }

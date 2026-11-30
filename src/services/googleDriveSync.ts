@@ -17,6 +17,14 @@ const BS_DIARY_FOLDER_NAME = 'BS Diary';
 
 export type GoogleDriveErrorCode =
   | 'drive/not-configured'
+  | 'drive/missing-web-client-id'
+  | 'drive/missing-android-client-id'
+  | 'drive/missing-ios-client-id'
+  | 'drive/request-not-ready'
+  | 'drive/popup-blocked'
+  | 'drive/auth-locked'
+  | 'drive/redirect-uri-mismatch'
+  | 'drive/access-denied'
   | 'drive/not-connected'
   | 'drive/token-expired'
   | 'drive/quota-exceeded'
@@ -29,12 +37,14 @@ export type GoogleDriveErrorCode =
 export class GoogleDriveError extends Error {
   code: GoogleDriveErrorCode;
   status?: number;
+  detail?: string;
 
-  constructor(code: GoogleDriveErrorCode, message?: string, status?: number) {
+  constructor(code: GoogleDriveErrorCode, message?: string, status?: number, detail?: string) {
     super(message || code);
     this.name = 'GoogleDriveError';
     this.code = code;
     this.status = status;
+    this.detail = detail;
   }
 }
 
@@ -47,8 +57,26 @@ export function driveErrorCopyKey(err: unknown): keyof Copy {
         : '';
 
   switch (code) {
+    case 'drive/missing-web-client-id':
+      return 'driveErrorMissingWebClientId';
+    case 'drive/missing-android-client-id':
+      return 'driveErrorMissingAndroidClientId';
+    case 'drive/missing-ios-client-id':
+      return 'driveErrorMissingIosClientId';
     case 'drive/not-configured':
       return 'driveErrorNotConfigured';
+    case 'drive/request-not-ready':
+      return 'driveErrorRequestNotReady';
+    case 'drive/popup-blocked':
+    case 'auth/popup-blocked':
+    case 'ERR_WEB_BROWSER_BLOCKED':
+      return 'driveErrorPopupBlocked';
+    case 'drive/auth-locked':
+      return 'driveErrorAuthPopupLocked';
+    case 'drive/redirect-uri-mismatch':
+      return 'driveErrorRedirectMismatch';
+    case 'drive/access-denied':
+      return 'driveErrorAccessDenied';
     case 'drive/not-connected':
       return 'driveErrorNotConnected';
     case 'drive/token-expired':
@@ -68,6 +96,34 @@ export function driveErrorCopyKey(err: unknown): keyof Copy {
     default:
       return 'driveErrorGeneric';
   }
+}
+
+export function formatDriveErrorMessage(err: unknown, t: Copy): string {
+  const key = driveErrorCopyKey(err);
+  const baseMessage = t[key];
+
+  const detail =
+    err instanceof Error && 'detail' in err && typeof (err as { detail?: unknown }).detail === 'string'
+      ? (err as { detail: string }).detail.trim()
+      : '';
+  const rawMessage = err instanceof Error ? err.message.trim() : typeof err === 'string' ? err.trim() : '';
+
+  if (key === 'driveErrorRedirectMismatch' && detail) {
+    return `${baseMessage}: ${detail}`;
+  }
+
+  if (key === 'driveErrorNotConfigured' && detail) {
+    return `${baseMessage} (${detail})`;
+  }
+
+  if (key === 'driveErrorGeneric') {
+    const diagnostic = detail || rawMessage;
+    if (diagnostic && diagnostic !== 'drive/unknown') {
+      return `${baseMessage} (${diagnostic})`;
+    }
+  }
+
+  return baseMessage;
 }
 
 // Pure UTF-8-safe Base64 encoder (works identically on Hermes Android/iOS and Web,

@@ -6,8 +6,10 @@ import {
 } from 'react-native';
 import { SafeAreaProvider, useSafeAreaInsets, SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
+import { useFonts } from 'expo-font';
 import * as SplashScreen from 'expo-splash-screen';
 import * as SQLite from 'expo-sqlite';
+import * as WebBrowser from 'expo-web-browser';
 import { ErrorBoundary } from './src/components/ErrorBoundary';
 import { AlertModal } from './src/components/AlertModal';
 import { LanguageProvider } from './src/i18n/LanguageContext';
@@ -51,6 +53,9 @@ import {
 } from './src/services/notifications';
 
 type Tab = 'Home' | 'Diary' | 'Farm' | 'Records' | 'More';
+
+// Complete any pending web or native OAuth redirect popup immediately at app startup
+WebBrowser.maybeCompleteAuthSession();
 
 if (Platform.OS !== 'web') {
   void SplashScreen.preventAutoHideAsync().catch(() => {});
@@ -587,6 +592,19 @@ function readInitialWebBillParam(): string | null {
 
 export default function App() {
   const [webBillParam, setWebBillParam] = useState<string | null>(() => readInitialWebBillParam());
+  const [fontsLoaded, fontError] = useFonts({
+    ...Ionicons.font,
+    ...MaterialCommunityIcons.font,
+  });
+  const [fontTimedOut, setFontTimedOut] = useState(false);
+
+  useEffect(() => {
+    if (fontsLoaded || fontError) return;
+    const timer = setTimeout(() => setFontTimedOut(true), 2500);
+    return () => clearTimeout(timer);
+  }, [fontsLoaded, fontError]);
+
+  const iconsReady = fontsLoaded || Boolean(fontError) || fontTimedOut;
 
   const handleOpenAppFromReceipt = useCallback(() => {
     if (Platform.OS === 'web' && typeof window !== 'undefined') {
@@ -600,6 +618,10 @@ export default function App() {
     }
     setWebBillParam(null);
   }, []);
+
+  if (!iconsReady) {
+    return Platform.OS === 'web' ? <View style={{ flex: 1, backgroundColor: '#F5F9F5' }} /> : null;
+  }
 
   if (Platform.OS === 'web' && webBillParam) {
     return (

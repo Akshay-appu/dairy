@@ -111,6 +111,8 @@ export function QuickBillModal({
 
   // Core POS form state
   const [customerName, setCustomerName] = useState('');
+  const [customerPhone, setCustomerPhone] = useState('');
+  const [activeBillCustomerPhone, setActiveBillCustomerPhone] = useState('');
   const [rows, setRows] = useState<BillRowDraft[]>(() => [makeEmptyRow()]);
 
   // Evening Clearance / Quick Discount
@@ -242,6 +244,8 @@ export function QuickBillModal({
 
   const resetFormForNextCustomer = () => {
     setCustomerName('');
+    setCustomerPhone('');
+    setActiveBillCustomerPhone('');
     setRows([makeEmptyRow()]);
     setDiscountType('none');
     setDiscountPercent(0);
@@ -335,6 +339,7 @@ export function QuickBillModal({
         containerReturnedQty: 0,
         containerRefundedAmount: 0,
       });
+      setActiveBillCustomerPhone(customerPhone.trim());
       setActiveBill(fallbackBill);
       return;
     }
@@ -363,6 +368,7 @@ export function QuickBillModal({
         },
         workspaceId
       );
+      setActiveBillCustomerPhone(customerPhone.trim());
       setActiveBill(saved);
       void loadRecentBills();
     } catch (err) {
@@ -576,7 +582,7 @@ export function QuickBillModal({
               </View>
             </View>
 
-            {/* Optional Customer Name */}
+            {/* Optional Customer Name & WhatsApp Number */}
             <View style={styles.card}>
               <FormField
                 label={t.customerNameOptionalLabel}
@@ -585,6 +591,15 @@ export function QuickBillModal({
                 placeholder={t.customerNamePlaceholder}
                 language={language}
                 maxLength={80}
+              />
+              <FormField
+                label={t.billCustomerWhatsappLabel}
+                value={customerPhone}
+                onChangeText={v => setCustomerPhone(v.replace(/[^0-9+ ]/g, ''))}
+                placeholder={t.billCustomerWhatsappPlaceholder}
+                keyboardType="phone-pad"
+                enableVoice={false}
+                maxLength={15}
               />
             </View>
 
@@ -1197,7 +1212,10 @@ export function QuickBillModal({
                     return (
                       <View key={bill.id} style={styles.recentBillCard}>
                         <TouchableOpacity
-                          onPress={() => setActiveBill(bill)}
+                          onPress={() => {
+                            setActiveBillCustomerPhone('');
+                            setActiveBill(bill);
+                          }}
                           style={styles.recentBillTop}
                           activeOpacity={0.75}
                         >
@@ -1455,6 +1473,7 @@ export function QuickBillModal({
         bill={activeBill}
         farmProfile={farmProfile}
         workspaceName={workspaceName}
+        initialCustomerPhone={activeBillCustomerPhone}
         t={t}
         language={language}
         busy={updatingBillStatus}

@@ -1,0 +1,484 @@
+import { Platform } from 'react-native';
+import * as FileSystem from 'expo-file-system/legacy';
+import * as Print from 'expo-print';
+import * as Sharing from 'expo-sharing';
+import type { Copy, Language } from '../i18n/copy';
+import {
+  formatReturnDeadlineDisplay,
+  type ResolvedShopIdentity,
+  type SharedCustomerBillPayload,
+} from '../utils/billing';
+import { formatINR, formatShortDate, todayDateString } from '../utils/format';
+
+function escapeHtml(value: string | number | null | undefined): string {
+  const str = value === null || value === undefined ? '' : String(value);
+  return str
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
+function sanitizeFilenamePart(raw: string): string {
+  const cleaned = raw.trim().replace(/[^a-zA-Z0-9_-]+/g, '-').replace(/^-+|-+$/g, '');
+  return cleaned || 'bsdiary';
+}
+
+function formatReceiptDateTime(iso: string, locale: string): string {
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return iso;
+  return d.toLocaleString(locale, {
+    day: 'numeric',
+    month: 'short',
+    year: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+  });
+}
+
+function getContainerDisplayName(bill: SharedCustomerBillPayload, t: Copy): string {
+  const qty = bill.containerQty ?? 0;
+  if (bill.containerType === 'crate') {
+    return qty === 1 ? t.billContainerCrate : t.billContainerCrates;
+  }
+  return qty === 1 ? t.billContainerGunnyBag : t.billContainerGunnyBags;
+}
+
+export function printHtmlOnWeb(html: string): void {
+  if (Platform.OS !== 'web' || typeof window === 'undefined' || typeof document === 'undefined') {
+    return;
+  }
+
+  try {
+    const iframe = document.createElement('iframe');
+    iframe.style.position = 'fixed';
+    iframe.style.right = '0';
+    iframe.style.bottom = '0';
+    iframe.style.width = '0';
+    iframe.style.height = '0';
+    iframe.style.border = '0';
+    document.body.appendChild(iframe);
+
+    const frameDoc = iframe.contentWindow?.document;
+    if (frameDoc) {
+      frameDoc.open();
+      frameDoc.write(html);
+      frameDoc.close();
+      setTimeout(() => {
+        try {
+          iframe.contentWindow?.focus();
+          iframe.contentWindow?.print();
+        } catch {
+          window.print();
+        } finally {
+          setTimeout(() => {
+            if (iframe.parentNode) {
+              iframe.parentNode.removeChild(iframe);
+            }
+          }, 1500);
+        }
+      }, 200);
+      return;
+    }
+  } catch {
+    // Fallback to printing current window
+  }
+
+  try {
+    window.print();
+  } catch {
+    // Ignore print failures in restricted embedded webviews
+  }
+}
+
+export function buildCustomerBillHtml(
+  bill: SharedCustomerBillPayload,
+  locale: string,
+  t: Copy,
+  language: Language = 'en'
+): string {
+  const rowsHtml = bill.items
+    .map(
+      (it, idx) => `
+      <tr>
+        <td style="padding:8px 6px;border-bottom:1px solid #E5EFE7;">${idx + 1}. ${escapeHtml(it.name)}</td>
+        <td style="padding:8px 6px;border-bottom:1px solid #E5EFE7;text-align:center;">${it.qty}</td>
+        <td style="padding:8px 6px;border-bottom:1px solid #E5EFE7;text-align:right;font-weight:700;">${escapeHtml(formatINR(it.price))}</td>
+      </tr>`
+    )
+    .join('');
+
+  const hasDiscount = (bill.discountAmount ?? 0) > 0;
+  const hasDeposit = (bill.containerQty ?? 0) > 0 && (bill.containerDepositTotal ?? 0) > 0;
+  const hasPartialOrUdhaar =
+    bill.paymentMode === 'partial' ||
+    bill.paymentMode === 'udhaar' ||
+    (bill.balanceDue ?? 0) > 0;
+
+  const discountHtml = hasDiscount
+    ? `<div style="display:flex;justify-content:space-between;margin-top:10px;font-size:13px;color:#5C6F62;">
+         <span>${escapeHtml(t.billSubtotalLabel)}</span>
+         <span style="text-decoration:line-through;">${escapeHtml(formatINR(bill.subtotalAmount ?? bill.totalAmount))}</span>
+       </div>
+       <div style="display:flex;justify-content:space-between;margin-top:4px;font-size:13px;font-weight:700;color:#15803D;">
+         <span>${escapeHtml(t.billClearanceSavingsLabel)}</span>
+         <span>-${escapeHtml(formatINR(bill.discountAmount ?? 0))}</span>
+       </div>`
+    : '';
+
+  const depositContainerName = getContainerDisplayName(bill, t);
+  const depositHtml = hasDeposit
+    ? `<div style="margin-top:14px;padding:12px 14px;border-radius:10px;background:#EFF6FF;border:1.5px solid #93C5FD;color:#1E3A8A;">
+         <div style="font-size:12px;font-weight:800;text-transform:uppercase;color:#1D4ED8;margin-bottom:4px;">${escapeHtml(t.billDepositTokenTitle)}</div>
+         <div style="font-size:14px;font-weight:800;">
+           ${bill.containerQty} ${escapeHtml(depositContainerName)} &times; ${escapeHtml(formatINR(bill.containerDepositPerUnit ?? 0))} = ${escapeHtml(formatINR(bill.containerDepositTotal ?? 0))}
+         </div>
+         ${
+           bill.containerReturnBy
+             ? `<div style="font-size:12px;margin-top:4px;"><strong>${escapeHtml(t.billDepositReturnByShort)}:</strong> ${escapeHtml(formatReturnDeadlineDisplay(bill.containerReturnBy, locale))}</div>`
+             : ''
+         }
+         <div style="font-size:12px;font-weight:700;color:#1D4ED8;margin-top:4px;">
+           ${escapeHtml(t.billDepositTokenRefundLine.replace('{amount}', formatINR(bill.containerDepositTotal ?? 0)))}
+         </div>
+       </div>`
+    : '';
+
+  const paymentSummaryHtml = hasPartialOrUdhaar
+    ? `<div style="margin-top:12px;padding:10px 14px;border-radius:10px;background:#FFFBEB;border:1.5px solid #FCD34D;">
+         <div style="font-size:11px;font-weight:800;text-transform:uppercase;color:#92400E;margin-bottom:6px;">${escapeHtml(t.billPaymentSummaryTitle)}</div>
+         <div style="display:flex;justify-content:space-between;font-size:14px;font-weight:800;">
+           <span style="color:#15803D;">${escapeHtml(t.billPaidShort)}: ${escapeHtml(formatINR(bill.paidAmount ?? 0))}</span>
+           <span style="color:#B45309;">${escapeHtml(t.billDueShort)}: ${escapeHtml(formatINR(bill.balanceDue ?? 0))}</span>
+         </div>
+       </div>`
+    : `<div style="margin-top:12px;padding:8px 14px;border-radius:10px;background:#F0FDF4;border:1px solid #BBF7D0;display:flex;justify-content:space-between;font-size:13px;font-weight:700;color:#15803D;">
+         <span>${escapeHtml(t.billPaidShort)}: ${escapeHtml(formatINR(bill.paidAmount ?? bill.totalAmount))}</span>
+         <span>${escapeHtml(t.billDueShort)}: ${escapeHtml(formatINR(0))}</span>
+       </div>`;
+
+  const ownerParts = [
+    bill.ownerName ? `${escapeHtml(t.billOwnerLabel)}: ${escapeHtml(bill.ownerName)}` : '',
+    bill.shopPhone ? `${escapeHtml(t.billPhoneLabel)}: ${escapeHtml(bill.shopPhone)}` : '',
+  ].filter(Boolean);
+
+  return `<!DOCTYPE html>
+<html lang="${escapeHtml(language)}">
+<head>
+  <meta charset="utf-8" />
+  <title>${escapeHtml(bill.billCode)} - ${escapeHtml(bill.shopName)}</title>
+  <style>
+    @page { size: auto; margin: 14mm; }
+    body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; color: #16241B; margin: 0; padding: 0; }
+    .wrap { max-width: 560px; margin: 0 auto; border: 1.5px solid #CBE0CF; border-radius: 14px; overflow: hidden; }
+    .hdr { background: #1B5E20; color: #FFFFFF; padding: 18px 20px; }
+    .hdr .shop { margin: 0; font-size: 22px; font-weight: 800; }
+    .hdr .owner { margin: 4px 0 0; font-size: 13px; font-weight: 600; color: #E8F5E9; }
+    .hdr .sub { margin: 6px 0 0; font-size: 11px; color: #C8E6C9; }
+    .meta { padding: 14px 20px; background: #F4FAF5; border-bottom: 1px solid #DCECE0; font-size: 13px; line-height: 1.7; }
+    .tbl { width: 100%; border-collapse: collapse; font-size: 13px; }
+    .tbl th { text-align: left; padding: 10px 6px; background: #F8FBF8; border-bottom: 1.5px solid #CBE0CF; color: #2E7D32; }
+    .body { padding: 14px 20px; }
+    .total { display: flex; justify-content: space-between; align-items: center; margin-top: 14px; padding-top: 12px; border-top: 2px solid #1B5E20; font-size: 18px; font-weight: 800; color: #1B5E20; }
+    .ftr { padding: 12px 20px; text-align: center; font-size: 11px; color: #5C6F62; background: #F9FCF9; border-top: 1px solid #E5EFE7; }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <div class="hdr">
+      <div class="shop">${escapeHtml(bill.shopName)}</div>
+      ${ownerParts.length > 0 ? `<div class="owner">${ownerParts.join(' &middot; ')}</div>` : ''}
+      <div class="sub">${escapeHtml(t.webReceiptTitle)} &middot; ${escapeHtml(t.billNumberLabel)}: ${escapeHtml(bill.billCode)}</div>
+    </div>
+    <div class="meta">
+      ${bill.customerName ? `<div><strong>${escapeHtml(t.webReceiptCustomerLabel)}:</strong> ${escapeHtml(bill.customerName)}</div>` : ''}
+      <div><strong>${escapeHtml(t.webReceiptDateLabel)}:</strong> ${escapeHtml(formatReceiptDateTime(bill.date, locale))}</div>
+      ${bill.upiId ? `<div><strong>UPI:</strong> ${escapeHtml(bill.upiId)}</div>` : ''}
+    </div>
+    <div class="body">
+      <table class="tbl">
+        <thead>
+          <tr>
+            <th>${escapeHtml(t.webReceiptItemCol)}</th>
+            <th style="text-align:center;">${escapeHtml(t.webReceiptQtyCol)}</th>
+            <th style="text-align:right;">${escapeHtml(t.webReceiptPriceCol)}</th>
+          </tr>
+        </thead>
+        <tbody>${rowsHtml}</tbody>
+      </table>
+      ${discountHtml}
+      ${depositHtml}
+      <div class="total">
+        <span>${escapeHtml(t.webReceiptGrandTotal)}</span>
+        <span>${escapeHtml(formatINR(bill.totalAmount))}</span>
+      </div>
+      ${paymentSummaryHtml}
+    </div>
+    <div class="ftr">${escapeHtml(t.webReceiptPoweredBy)}</div>
+  </div>
+</body>
+</html>`;
+}
+
+export async function shareCustomerBillPdf(
+  bill: SharedCustomerBillPayload,
+  locale: string,
+  t: Copy,
+  language: Language = 'en'
+): Promise<void> {
+  const html = buildCustomerBillHtml(bill, locale, t, language);
+
+  if (Platform.OS === 'web') {
+    printHtmlOnWeb(html);
+    return;
+  }
+
+  const { uri } = await Print.printToFileAsync({ html, base64: false });
+  const baseDir = FileSystem.cacheDirectory ?? FileSystem.documentDirectory;
+  let finalUri = uri;
+
+  if (baseDir) {
+    const safeCode = sanitizeFilenamePart(bill.billCode);
+    const namedUri = `${baseDir}BhoomiShakti-Bill-${safeCode}.pdf`;
+    try {
+      await FileSystem.deleteAsync(namedUri, { idempotent: true });
+      await FileSystem.moveAsync({ from: uri, to: namedUri });
+      finalUri = namedUri;
+    } catch {
+      finalUri = uri;
+    }
+  }
+
+  const canShare = await Sharing.isAvailableAsync();
+  if (!canShare) {
+    throw new Error(t.exportSharingUnavailable);
+  }
+
+  await Sharing.shareAsync(finalUri, {
+    mimeType: 'application/pdf',
+    dialogTitle: t.billSharePdfDialogTitle,
+    UTI: 'com.adobe.pdf',
+  });
+}
+
+export function normalizeWhatsAppPhone(raw: string): string {
+  const digits = raw.replace(/\D/g, '');
+  if (!digits) return '';
+  if (digits.length === 10) return `91${digits}`;
+  if (digits.length === 11 && digits.startsWith('0')) return `91${digits.slice(1)}`;
+  return digits;
+}
+
+export function buildCustomerBillWhatsAppUrl(params: {
+  phone?: string;
+  bill: SharedCustomerBillPayload;
+  billQrUrl: string;
+  locale: string;
+  t: Copy;
+}): string {
+  const { phone, bill, billQrUrl, locale, t } = params;
+  const lines: string[] = [
+    bill.shopName,
+    `${t.billNumberLabel}: ${bill.billCode}`,
+  ];
+  if (bill.ownerName) {
+    lines.push(`${t.billOwnerLabel}: ${bill.ownerName}`);
+  }
+  if (bill.shopPhone) {
+    lines.push(`${t.billPhoneLabel}: ${bill.shopPhone}`);
+  }
+  if (bill.customerName) {
+    lines.push(`${t.webReceiptCustomerLabel}: ${bill.customerName}`);
+  }
+  lines.push(`${t.webReceiptDateLabel}: ${formatShortDate(bill.date, locale)}`);
+  lines.push('');
+
+  bill.items.forEach((item, idx) => {
+    lines.push(`${idx + 1}. ${item.name} - ${formatINR(item.price)}`);
+  });
+
+  if ((bill.discountAmount ?? 0) > 0) {
+    lines.push(`${t.billClearanceSavingsLabel}: -${formatINR(bill.discountAmount ?? 0)}`);
+  }
+
+  if ((bill.containerQty ?? 0) > 0 && (bill.containerDepositTotal ?? 0) > 0) {
+    const containerName = getContainerDisplayName(bill, t);
+    lines.push(
+      `${t.billDepositTokenTitle}: ${bill.containerQty} ${containerName} (${formatINR(bill.containerDepositTotal ?? 0)})`
+    );
+  }
+
+  lines.push('');
+  lines.push(`${t.webReceiptGrandTotal}: ${formatINR(bill.totalAmount)}`);
+
+  if (
+    bill.paymentMode === 'partial' ||
+    bill.paymentMode === 'udhaar' ||
+    (bill.balanceDue ?? 0) > 0
+  ) {
+    lines.push(
+      `${t.billPaidShort}: ${formatINR(bill.paidAmount ?? 0)} | ${t.billDueShort}: ${formatINR(bill.balanceDue ?? 0)}`
+    );
+  }
+
+  if (billQrUrl) {
+    lines.push('');
+    lines.push(`${t.billWhatsappLinkLabel}: ${billQrUrl}`);
+  }
+
+  lines.push(t.webReceiptPoweredBy);
+
+  const normalizedPhone = phone ? normalizeWhatsAppPhone(phone) : '';
+  const encodedText = encodeURIComponent(lines.join('\n'));
+  return normalizedPhone
+    ? `https://wa.me/${normalizedPhone}?text=${encodedText}`
+    : `https://wa.me/?text=${encodedText}`;
+}
+
+export type FreshStockPdfItem = {
+  name: string;
+  rate: number | null;
+  unitLabel: string;
+};
+
+export function buildFreshStockHtml(params: {
+  shopIdentity: ResolvedShopIdentity;
+  locationLabel?: string;
+  dateFormatted: string;
+  items: FreshStockPdfItem[];
+  pickupNote?: string;
+  t: Copy;
+  language: Language;
+}): string {
+  const { shopIdentity, locationLabel, dateFormatted, items, pickupNote, t, language } = params;
+
+  const rowsHtml = items
+    .map((item, idx) => {
+      const rateDisplay =
+        item.rate !== null && item.rate > 0
+          ? `${escapeHtml(formatINR(item.rate))} / ${escapeHtml(item.unitLabel)}`
+          : `<span style="color:#5C6F62;font-weight:600;">${escapeHtml(t.freshStockRateOnRequest)}</span>`;
+      return `
+      <tr>
+        <td style="padding:10px 8px;border-bottom:1px solid #E5EFE7;text-align:center;color:#2E7D32;font-weight:700;width:36px;">${idx + 1}</td>
+        <td style="padding:10px 8px;border-bottom:1px solid #E5EFE7;font-weight:700;color:#16241B;">${escapeHtml(item.name)}</td>
+        <td style="padding:10px 8px;border-bottom:1px solid #E5EFE7;text-align:right;font-weight:800;color:#1B5E20;white-space:nowrap;">${rateDisplay}</td>
+      </tr>`;
+    })
+    .join('');
+
+  const ownerLineParts = [
+    shopIdentity.ownerName ? `${escapeHtml(t.billOwnerLabel)}: ${escapeHtml(shopIdentity.ownerName)}` : '',
+    shopIdentity.shopPhone ? `${escapeHtml(t.billPhoneLabel)}: ${escapeHtml(shopIdentity.shopPhone)}` : '',
+  ].filter(Boolean);
+
+  return `<!DOCTYPE html>
+<html lang="${escapeHtml(language)}">
+<head>
+  <meta charset="utf-8" />
+  <title>${escapeHtml(t.freshStockTitle)} - ${escapeHtml(shopIdentity.shopName)}</title>
+  <style>
+    @page { size: auto; margin: 14mm; }
+    body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; color: #16241B; margin: 0; padding: 0; }
+    .wrap { max-width: 580px; margin: 0 auto; border: 1.5px solid #CBE0CF; border-radius: 16px; overflow: hidden; }
+    .hdr { background: #1B5E20; color: #FFFFFF; padding: 20px 22px; display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; }
+    .badge { display: inline-block; background: rgba(255,255,255,0.16); border: 1px solid rgba(255,255,255,0.3); border-radius: 8px; padding: 4px 10px; font-size: 11px; font-weight: 800; letter-spacing: 0.4px; margin-bottom: 6px; }
+    .shop { margin: 0; font-size: 22px; font-weight: 800; line-height: 1.25; }
+    .owner { margin: 5px 0 0; font-size: 13px; font-weight: 600; color: #E8F5E9; }
+    .date-pill { background: rgba(255,255,255,0.16); border: 1px solid rgba(255,255,255,0.3); border-radius: 10px; padding: 7px 11px; font-size: 12px; font-weight: 800; white-space: nowrap; text-align: right; }
+    .meta { padding: 12px 22px; background: #F4FAF5; border-bottom: 1px solid #DCECE0; font-size: 13px; color: #183326; }
+    .body { padding: 16px 22px; }
+    .tbl { width: 100%; border-collapse: collapse; font-size: 14px; }
+    .tbl th { text-align: left; padding: 10px 8px; background: #F0F8F1; border-bottom: 2px solid #CBE0CF; color: #1B5E20; font-size: 12px; text-transform: uppercase; letter-spacing: 0.3px; }
+    .note-box { margin-top: 16px; padding: 12px 14px; border-radius: 10px; background: #F4FAF5; border: 1px solid #CBE0CF; font-size: 13px; line-height: 1.5; }
+    .note-title { font-size: 11px; font-weight: 800; text-transform: uppercase; color: #1B5E20; margin-bottom: 4px; }
+    .cta-box { margin-top: 14px; padding: 11px 14px; border-radius: 10px; background: #FFFBEB; border: 1px solid #FDE68A; color: #92400E; font-size: 12px; font-weight: 700; text-align: center; }
+    .ftr { padding: 12px 20px; text-align: center; font-size: 11px; color: #5C6F62; background: #F9FCF9; border-top: 1px solid #E5EFE7; }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <div class="hdr">
+      <div>
+        <div class="badge">${escapeHtml(t.freshStockMsgHeader)}</div>
+        <div class="shop">${escapeHtml(shopIdentity.shopName)}</div>
+        ${ownerLineParts.length > 0 ? `<div class="owner">${ownerLineParts.join(' &middot; ')}</div>` : ''}
+      </div>
+      <div class="date-pill">${escapeHtml(dateFormatted)}</div>
+    </div>
+    ${
+      locationLabel
+        ? `<div class="meta"><strong>${escapeHtml(t.freshStockMsgLocation)}:</strong> ${escapeHtml(locationLabel)}</div>`
+        : ''
+    }
+    <div class="body">
+      <table class="tbl">
+        <thead>
+          <tr>
+            <th style="text-align:center;width:36px;">#</th>
+            <th>${escapeHtml(t.freshStockItemCol)}</th>
+            <th style="text-align:right;">${escapeHtml(t.freshStockRateCol)}</th>
+          </tr>
+        </thead>
+        <tbody>${rowsHtml}</tbody>
+      </table>
+      ${
+        pickupNote?.trim()
+          ? `<div class="note-box">
+               <div class="note-title">${escapeHtml(t.freshStockNoteLabel)}</div>
+               <div>${escapeHtml(pickupNote.trim())}</div>
+             </div>`
+          : ''
+      }
+      <div class="cta-box">${escapeHtml(t.freshStockMsgFooter)}</div>
+    </div>
+    <div class="ftr">${escapeHtml(t.webReceiptPoweredBy)}</div>
+  </div>
+</body>
+</html>`;
+}
+
+export async function shareFreshStockPdf(params: {
+  shopIdentity: ResolvedShopIdentity;
+  locationLabel?: string;
+  dateFormatted: string;
+  items: FreshStockPdfItem[];
+  pickupNote?: string;
+  t: Copy;
+  language: Language;
+}): Promise<void> {
+  const html = buildFreshStockHtml(params);
+
+  if (Platform.OS === 'web') {
+    printHtmlOnWeb(html);
+    return;
+  }
+
+  const { uri } = await Print.printToFileAsync({ html, base64: false });
+  const baseDir = FileSystem.cacheDirectory ?? FileSystem.documentDirectory;
+  let finalUri = uri;
+
+  if (baseDir) {
+    const safeShop = sanitizeFilenamePart(params.shopIdentity.shopName);
+    const namedUri = `${baseDir}BhoomiShakti-Fresh-Stock-${safeShop}-${todayDateString()}.pdf`;
+    try {
+      await FileSystem.deleteAsync(namedUri, { idempotent: true });
+      await FileSystem.moveAsync({ from: uri, to: namedUri });
+      finalUri = namedUri;
+    } catch {
+      finalUri = uri;
+    }
+  }
+
+  const canShare = await Sharing.isAvailableAsync();
+  if (!canShare) {
+    throw new Error(params.t.exportSharingUnavailable);
+  }
+
+  await Sharing.shareAsync(finalUri, {
+    mimeType: 'application/pdf',
+    dialogTitle: params.t.freshStockPdfDialogTitle,
+    UTI: 'com.adobe.pdf',
+  });
+}

@@ -10,7 +10,7 @@ import {
   backupAllWorkspacesToDrive,
   downloadDriveBackupForPreview,
   DriveBackupPreview,
-  driveErrorCopyKey,
+  formatDriveErrorMessage,
 } from '../services/googleDriveSync';
 import { shared } from '../styles/shared';
 import { DANGER, GREEN, INK, LIGHT_GREEN, MUTED } from '../theme';
@@ -69,7 +69,7 @@ export function BackupSection({
     try {
       await drive.connect();
     } catch (err) {
-      setDriveError(t[driveErrorCopyKey(err)]);
+      setDriveError(formatDriveErrorMessage(err, t));
     } finally {
       setDriveBusy(null);
     }
@@ -87,7 +87,7 @@ export function BackupSection({
       await drive.recordBackupTimestamp(res.exportedAt);
       setDriveInfo(t.driveBackupSuccess.replace('{count}', String(res.workspacesBackedUp)));
     } catch (err) {
-      setDriveError(t[driveErrorCopyKey(err)]);
+      setDriveError(formatDriveErrorMessage(err, t));
     } finally {
       setDriveBusy(null);
     }
@@ -104,7 +104,7 @@ export function BackupSection({
       const fetched = await downloadDriveBackupForPreview(db, ownerId, activeWorkspaceId, token);
       setDrivePreview(fetched);
     } catch (err) {
-      setDriveError(t[driveErrorCopyKey(err)]);
+      setDriveError(formatDriveErrorMessage(err, t));
     } finally {
       setDriveBusy(null);
     }

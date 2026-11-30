@@ -409,6 +409,14 @@ export type Copy = {
   driveErrorInvalidBackup: string;
   driveErrorCancelled: string;
   driveErrorGeneric: string;
+  driveErrorPopupBlocked: string;
+  driveErrorRedirectMismatch: string;
+  driveErrorAccessDenied: string;
+  driveErrorMissingWebClientId: string;
+  driveErrorMissingAndroidClientId: string;
+  driveErrorMissingIosClientId: string;
+  driveErrorRequestNotReady: string;
+  driveErrorAuthPopupLocked: string;
 
   // Warranty Slips, Expiry Alarms & Notification Troubleshooting
   vaultCatWarrantySlip: string;
@@ -603,6 +611,24 @@ export type Copy = {
   billShopHeaderLabel: string;
   billOwnerLabel: string;
   billPhoneLabel: string;
+
+  // Customer Bill PDF / WhatsApp Share & Fresh Stock PDF Export
+  billSharePdfWhatsappBtn: string;
+  billGeneratingPdf: string;
+  billSharePdfDialogTitle: string;
+  billCustomerWhatsappLabel: string;
+  billCustomerWhatsappPlaceholder: string;
+  billSendWhatsappDirectBtn: string;
+  billWhatsappShareSuccess: string;
+  billWhatsappOpenFailed: string;
+  billWhatsappLinkLabel: string;
+  freshStockSharePdfBtn: string;
+  freshStockGeneratingPdf: string;
+  freshStockPdfDialogTitle: string;
+  freshStockPdfReadyToast: string;
+  freshStockItemCol: string;
+  freshStockRateCol: string;
+  freshStockRateOnRequest: string;
 };
 
 export const copy: Record<Language, Copy> = {
@@ -1039,7 +1065,15 @@ export const copy: Record<Language, Copy> = {
     driveErrorNoBackup: 'No backup file was found in your Google Drive for this workspace yet.',
     driveErrorInvalidBackup: 'The backup file in Google Drive could not be read.',
     driveErrorCancelled: 'Google Drive sign-in was cancelled.',
-    driveErrorGeneric: 'Google Drive action could not complete. Please try again.',
+    driveErrorGeneric: 'Google Drive sign-in or sync failed',
+    driveErrorPopupBlocked: 'Browser blocked the Google sign-in popup. Allow popups for this site and try again.',
+    driveErrorRedirectMismatch: 'OAuth redirect_uri_mismatch: add this exact URL to Authorized redirect URIs in Google Cloud Console',
+    driveErrorAccessDenied: 'Google Drive access was denied. Approve the Drive permission prompt, or add your email under Test Users in Google Cloud OAuth Consent Screen.',
+    driveErrorMissingWebClientId: 'Missing EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID in your app environment configuration.',
+    driveErrorMissingAndroidClientId: 'Missing EXPO_PUBLIC_GOOGLE_ANDROID_CLIENT_ID in your app build configuration.',
+    driveErrorMissingIosClientId: 'Missing EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID in your app build configuration.',
+    driveErrorRequestNotReady: 'Google sign-in is still initializing. Wait a moment and tap Connect again.',
+    driveErrorAuthPopupLocked: 'Another Google sign-in window is already open. Complete or close it first.',
 
     vaultCatWarrantySlip: 'Warranty Slip',
     warrantyItemNameLabel: 'Equipment / Item Name',
@@ -1228,6 +1262,23 @@ export const copy: Record<Language, Copy> = {
     billShopHeaderLabel: 'Shop / Stall',
     billOwnerLabel: 'Owner',
     billPhoneLabel: 'Phone',
+
+    billSharePdfWhatsappBtn: 'Share Bill (WhatsApp / PDF)',
+    billGeneratingPdf: 'Preparing Bill PDF…',
+    billSharePdfDialogTitle: 'Share Customer Bill PDF',
+    billCustomerWhatsappLabel: 'Customer WhatsApp Number (Optional)',
+    billCustomerWhatsappPlaceholder: '10-digit WhatsApp number (optional)',
+    billSendWhatsappDirectBtn: 'WhatsApp',
+    billWhatsappShareSuccess: 'Bill PDF ready to share.',
+    billWhatsappOpenFailed: 'Could not open WhatsApp on this device.',
+    billWhatsappLinkLabel: 'View / Download PDF Bill',
+    freshStockSharePdfBtn: 'Share Stock PDF (WhatsApp)',
+    freshStockGeneratingPdf: 'Preparing Stock PDF…',
+    freshStockPdfDialogTitle: 'Share Fresh Today Stock PDF',
+    freshStockPdfReadyToast: 'Fresh stock PDF ready to share.',
+    freshStockItemCol: 'Fresh Produce',
+    freshStockRateCol: 'Rate / Unit',
+    freshStockRateOnRequest: 'Ask for rate',
   },
   kn: {
     tagline: 'ಪ್ರತಿ ಹೊಲದ ಕಥೆ, ಒಂದೇ ಡೈರಿಯಲ್ಲಿ',
@@ -1662,7 +1713,15 @@ export const copy: Record<Language, Copy> = {
     driveErrorNoBackup: 'ಈ ಕಾರ್ಯಕ್ಷೇತ್ರಕ್ಕೆ ನಿಮ್ಮ Google Drive ನಲ್ಲಿ ಇನ್ನೂ ಯಾವುದೇ ಬ್ಯಾಕಪ್ ಫೈಲ್ ಸಿಗಲಿಲ್ಲ.',
     driveErrorInvalidBackup: 'Google Drive ನಲ್ಲಿರುವ ಬ್ಯಾಕಪ್ ಫೈಲ್ ಅನ್ನು ಓದಲಾಗಲಿಲ್ಲ.',
     driveErrorCancelled: 'Google Drive ಸೈನ್-ಇನ್ ರದ್ದುಗೊಳಿಸಲಾಗಿದೆ.',
-    driveErrorGeneric: 'Google Drive ಕ್ರಿಯೆ ಪೂರ್ಣಗೊಳ್ಳಲಿಲ್ಲ. ದಯವಿಟ್ಟು ಮತ್ತೆ ಪ್ರಯತ್ನಿಸಿ.',
+    driveErrorGeneric: 'Google Drive ಸೈನ್-ಇನ್ ಅಥವಾ ಸಿಂಕ್ ವಿಫಲವಾಗಿದೆ',
+    driveErrorPopupBlocked: 'ಬ್ರೌಸರ್ Google ಸೈನ್-ಇನ್ ಪಾಪ್‌ಅಪ್ ಅನ್ನು ತಡೆದಿದೆ. ಈ ಸೈಟ್‌ಗೆ ಪಾಪ್‌ಅಪ್‌ಗಳನ್ನು ಅನುಮತಿಸಿ ಮತ್ತೆ ಪ್ರಯತ್ನಿಸಿ.',
+    driveErrorRedirectMismatch: 'OAuth redirect_uri_mismatch: Google Cloud Console ನ Authorized redirect URIs ನಲ್ಲಿ ಈ ನಿಖರ URL ಸೇರಿಸಿ',
+    driveErrorAccessDenied: 'Google Drive ಅನುಮತಿ ನಿರಾಕರಿಸಲಾಗಿದೆ. Drive ಅನುಮತಿಯನ್ನು ಒಪ್ಪಿಕೊಳ್ಳಿ, ಅಥವಾ Google Cloud OAuth Consent Screen ನ Test Users ನಲ್ಲಿ ನಿಮ್ಮ ಇಮೇಲ್ ಸೇರಿಸಿ.',
+    driveErrorMissingWebClientId: 'ನಿಮ್ಮ ಆ್ಯಪ್ ಪರಿಸರ ಸೆಟ್ಟಿಂಗ್‌ನಲ್ಲಿ EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID ಇಲ್ಲ.',
+    driveErrorMissingAndroidClientId: 'ನಿಮ್ಮ ಆ್ಯಪ್ ಬಿಲ್ಡ್ ಸೆಟ್ಟಿಂಗ್‌ನಲ್ಲಿ EXPO_PUBLIC_GOOGLE_ANDROID_CLIENT_ID ಇಲ್ಲ.',
+    driveErrorMissingIosClientId: 'ನಿಮ್ಮ ಆ್ಯಪ್ ಬಿಲ್ಡ್ ಸೆಟ್ಟಿಂಗ್‌ನಲ್ಲಿ EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID ಇಲ್ಲ.',
+    driveErrorRequestNotReady: 'Google ಸೈನ್-ಇನ್ ಇನ್ನೂ ಪ್ರಾರಂಭವಾಗುತ್ತಿದೆ. ದಯವಿಟ್ಟು ಒಂದು ಕ್ಷಣ ಕಾದು ಮತ್ತೆ ಒತ್ತಿ.',
+    driveErrorAuthPopupLocked: 'ಮತ್ತೊಂದು Google ಸೈನ್-ಇನ್ ವಿಂಡೋ ಈಗಾಗಲೇ ತೆರೆದಿದೆ. ಮೊದಲು ಅದನ್ನು ಪೂರ್ಣಗೊಳಿಸಿ ಅಥವಾ ಮುಚ್ಚಿ.',
 
     vaultCatWarrantySlip: 'ವಾರಂಟಿ ಸ್ಲಿಪ್',
     warrantyItemNameLabel: 'ಉಪಕರಣ / ವಸ್ತುವಿನ ಹೆಸರು',
@@ -1851,6 +1910,23 @@ export const copy: Record<Language, Copy> = {
     billShopHeaderLabel: 'ಅಂಗಡಿ / ಸ್ಟಾಲ್',
     billOwnerLabel: 'ಮಾಲೀಕರು',
     billPhoneLabel: 'ಫೋನ್',
+
+    billSharePdfWhatsappBtn: 'ಬಿಲ್ ಹಂಚಿ (WhatsApp / PDF)',
+    billGeneratingPdf: 'ಬಿಲ್ PDF ತಯಾರಿಸಲಾಗುತ್ತಿದೆ…',
+    billSharePdfDialogTitle: 'ಗ್ರಾಹಕ ಬಿಲ್ PDF ಹಂಚಿಕೊಳ್ಳಿ',
+    billCustomerWhatsappLabel: 'ಗ್ರಾಹಕರ WhatsApp ಸಂಖ್ಯೆ (ಐಚ್ಛಿಕ)',
+    billCustomerWhatsappPlaceholder: '10 ಅಂಕಿಯ WhatsApp ಸಂಖ್ಯೆ (ಐಚ್ಛಿಕ)',
+    billSendWhatsappDirectBtn: 'WhatsApp',
+    billWhatsappShareSuccess: 'ಬಿಲ್ PDF ಹಂಚಲು ಸಿದ್ಧವಾಗಿದೆ.',
+    billWhatsappOpenFailed: 'ಈ ಸಾಧನದಲ್ಲಿ WhatsApp ತೆರೆಯಲಾಗಲಿಲ್ಲ.',
+    billWhatsappLinkLabel: 'PDF ಬಿಲ್ ನೋಡಿ / ಡೌನ್‌ಲೋಡ್ ಮಾಡಿ',
+    freshStockSharePdfBtn: 'ದಾಸ್ತಾನು PDF ಹಂಚಿ (WhatsApp)',
+    freshStockGeneratingPdf: 'ದಾಸ್ತಾನು PDF ತಯಾರಿಸಲಾಗುತ್ತಿದೆ…',
+    freshStockPdfDialogTitle: 'ಇಂದಿನ ತಾಜಾ ದಾಸ್ತಾನು PDF ಹಂಚಿಕೊಳ್ಳಿ',
+    freshStockPdfReadyToast: 'ತಾಜಾ ದಾಸ್ತಾನು PDF ಹಂಚಲು ಸಿದ್ಧವಾಗಿದೆ.',
+    freshStockItemCol: 'ತಾಜಾ ಉತ್ಪನ್ನ',
+    freshStockRateCol: 'ದರ / ಘಟಕ',
+    freshStockRateOnRequest: 'ದರಕ್ಕಾಗಿ ಕೇಳಿ',
   },
   hi: {
     tagline: 'हर खेत की कहानी, एक ही डायरी में',
@@ -2285,7 +2361,15 @@ export const copy: Record<Language, Copy> = {
     driveErrorNoBackup: 'इस कार्यक्षेत्र के लिए आपके Google Drive में कोई बैकअप फ़ाइल नहीं मिली।',
     driveErrorInvalidBackup: 'Google Drive की बैकअप फ़ाइल पढ़ी नहीं जा सकी।',
     driveErrorCancelled: 'Google Drive साइन-इन रद्द कर दिया गया।',
-    driveErrorGeneric: 'Google Drive कार्य पूरा नहीं हो सका। कृपया फिर प्रयास करें।',
+    driveErrorGeneric: 'Google Drive साइन-इन या सिंक विफल रहा',
+    driveErrorPopupBlocked: 'ब्राउज़र ने Google साइन-इन पॉपअप को रोक दिया। इस साइट के लिए पॉपअप की अनुमति दें और फिर प्रयास करें।',
+    driveErrorRedirectMismatch: 'OAuth redirect_uri_mismatch: Google Cloud Console के Authorized redirect URIs में यह सटीक URL जोड़ें',
+    driveErrorAccessDenied: 'Google Drive अनुमति अस्वीकार कर दी गई। Drive अनुमति स्वीकार करें, या Google Cloud OAuth Consent Screen के Test Users में अपना ईमेल जोड़ें।',
+    driveErrorMissingWebClientId: 'आपके ऐप एनवायरनमेंट कॉन्फ़िगरेशन में EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID मौजूद नहीं है।',
+    driveErrorMissingAndroidClientId: 'आपके ऐप बिल्ड कॉन्फ़िगरेशन में EXPO_PUBLIC_GOOGLE_ANDROID_CLIENT_ID मौजूद नहीं है।',
+    driveErrorMissingIosClientId: 'आपके ऐप बिल्ड कॉन्फ़िगरेशन में EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID मौजूद नहीं है।',
+    driveErrorRequestNotReady: 'Google साइन-इन अभी शुरू हो रहा है। कृपया एक क्षण रुकें और फिर प्रयास करें।',
+    driveErrorAuthPopupLocked: 'एक अन्य Google साइन-इन विंडो पहले से खुली है। पहले उसे पूरा करें या बंद करें।',
 
     vaultCatWarrantySlip: 'वारंटी पर्ची',
     warrantyItemNameLabel: 'उपकरण / वस्तु का नाम',
@@ -2474,5 +2558,22 @@ export const copy: Record<Language, Copy> = {
     billShopHeaderLabel: 'दुकान / स्टॉल',
     billOwnerLabel: 'मालिक',
     billPhoneLabel: 'फ़ोन',
+
+    billSharePdfWhatsappBtn: 'बिल साझा करें (WhatsApp / PDF)',
+    billGeneratingPdf: 'बिल PDF तैयार हो रहा है…',
+    billSharePdfDialogTitle: 'ग्राहक बिल PDF साझा करें',
+    billCustomerWhatsappLabel: 'ग्राहक WhatsApp नंबर (वैकल्पिक)',
+    billCustomerWhatsappPlaceholder: '10 अंकों का WhatsApp नंबर (वैकल्पिक)',
+    billSendWhatsappDirectBtn: 'WhatsApp',
+    billWhatsappShareSuccess: 'बिल PDF साझा करने के लिए तैयार है।',
+    billWhatsappOpenFailed: 'इस डिवाइस पर WhatsApp नहीं खुल सका।',
+    billWhatsappLinkLabel: 'PDF बिल देखें / डाउनलोड करें',
+    freshStockSharePdfBtn: 'स्टॉक PDF साझा करें (WhatsApp)',
+    freshStockGeneratingPdf: 'स्टॉक PDF तैयार हो रहा है…',
+    freshStockPdfDialogTitle: 'आज का ताज़ा स्टॉक PDF साझा करें',
+    freshStockPdfReadyToast: 'ताज़ा स्टॉक PDF साझा करने के लिए तैयार है।',
+    freshStockItemCol: 'ताज़ा उपज',
+    freshStockRateCol: 'दर / इकाई',
+    freshStockRateOnRequest: 'दर पूछें',
   },
 };

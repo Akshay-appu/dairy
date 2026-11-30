@@ -1,5 +1,6 @@
 import React, { useMemo, useState } from 'react';
 import {
+  ActivityIndicator,
   Keyboard,
   KeyboardAvoidingView,
   Modal,
@@ -17,6 +18,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { FarmProfile } from '../db/schema';
 import type { Copy, Language } from '../i18n/copy';
 import { quickVegetableNames } from '../i18n/vocab';
+import { shareFreshStockPdf } from '../services/billPdf';
 import { shared } from '../styles/shared';
 import { DANGER, GREEN, INK, LIGHT_GREEN, MUTED } from '../theme';
 import {
@@ -93,6 +95,7 @@ export function FreshStockShareModal({
   const [pickupNote, setPickupNote] = useState('');
   const [errorMsg, setErrorMsg] = useState('');
   const [feedbackMsg, setFeedbackMsg] = useState('');
+  const [sharingPdf, setSharingPdf] = useState(false);
   const [rowVoiceStatus, setRowVoiceStatus] = useState<{
     isListening: boolean;
     listeningLabel: string;
@@ -178,7 +181,7 @@ export function FreshStockShareModal({
     setRows(prev => (prev.length <= 1 ? [makeEmptyStockRow()] : prev.filter(r => r.key !== key)));
   };
 
-  const handleShare = async () => {
+  const handleSharePdf = async () => {
     setErrorMsg('');
     setFeedbackMsg('');
     if (validItems.length === 0) {
@@ -186,13 +189,29 @@ export function FreshStockShareModal({
       return;
     }
     Keyboard.dismiss();
+    setSharingPdf(true);
     try {
-      const outcome = await shareTextMessage(t.freshStockTitle, formattedMessage);
-      if (outcome === 'copied') {
-        setFeedbackMsg(t.freshStockCopiedToast);
-      }
+      const dateFormatted = formatShortDate(todayDateString(), locale);
+      await shareFreshStockPdf({
+        shopIdentity,
+        locationLabel: locationLabel || undefined,
+        dateFormatted,
+        items: validItems.map(item => ({
+          name: item.name.trim(),
+          rate: parseAmount(item.rateText),
+          unitLabel: getStockUnitLabel(item.unit, t),
+        })),
+        pickupNote: pickupNote.trim() || undefined,
+        t,
+        language,
+      });
+      setFeedbackMsg(t.freshStockPdfReadyToast);
     } catch (err) {
-      onError(err instanceof Error ? err.message : t.exportErrorGeneric);
+      const msg = err instanceof Error && err.message ? err.message : t.exportErrorGeneric;
+      setErrorMsg(msg);
+      onError(msg);
+    } finally {
+      setSharingPdf(false);
     }
   };
 
@@ -208,10 +227,15 @@ export function FreshStockShareModal({
       if (ok) {
         setFeedbackMsg(t.freshStockCopiedToast);
       } else {
-        await handleShare();
+        const outcome = await shareTextMessage(t.freshStockTitle, formattedMessage);
+        if (outcome === 'copied') {
+          setFeedbackMsg(t.freshStockCopiedToast);
+        }
       }
     } catch (err) {
-      onError(err instanceof Error ? err.message : t.exportErrorGeneric);
+      const msg = err instanceof Error && err.message ? err.message : t.exportErrorGeneric;
+      setErrorMsg(msg);
+      onError(msg);
     }
   };
 
@@ -439,15 +463,27 @@ export function FreshStockShareModal({
             ]}
           >
             <TouchableOpacity
-              onPress={() => void handleShare()}
-              style={styles.shareBtn}
+              onPress={() => void handleSharePdf()}
+              disabled={sharingPdf}
+              style={[styles.shareBtn, sharingPdf && { opacity: 0.7 }]}
             >
-              <Ionicons name="logo-whatsapp" size={18} color="#FFFFFF" />
-              <Text style={styles.shareBtnText}>{t.freshStockShareBtn}</Text>
+              {sharingPdf ? (
+                <>
+                  <ActivityIndicator size="small" color="#FFFFFF" />
+                  <Text style={styles.shareBtnText}>{t.freshStockGeneratingPdf}</Text>
+                </>
+              ) : (
+                <>
+                  <Ionicons name="document-text-outline" size={17} color="#FFFFFF" />
+                  <Ionicons name="logo-whatsapp" size={17} color="#FFFFFF" />
+                  <Text style={styles.shareBtnText}>{t.freshStockSharePdfBtn}</Text>
+                </>
+              )}
             </TouchableOpacity>
             <TouchableOpacity
               onPress={() => void handleCopy()}
-              style={styles.copyBtn}
+              disabled={sharingPdf}
+              style={[styles.copyBtn, sharingPdf && { opacity: 0.7 }]}
             >
               <Ionicons name="copy-outline" size={16} color={GREEN} />
               <Text style={styles.copyBtnText}>{t.freshStockCopyBtn}</Text>

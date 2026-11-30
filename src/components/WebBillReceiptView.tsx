@@ -9,6 +9,7 @@ import {
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { copy, languages, type Copy, type Language } from '../i18n/copy';
+import { buildCustomerBillHtml, printHtmlOnWeb } from '../services/billPdf';
 import { GREEN, INK, LIGHT_GREEN, MUTED } from '../theme';
 import {
   decodeBillReceiptPayload,
@@ -29,15 +30,6 @@ function formatReceiptDateTime(iso: string, locale: string): string {
   });
 }
 
-function escapeHtml(str: string): string {
-  return str
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;')
-    .replace(/'/g, '&#39;');
-}
-
 function getContainerDisplayName(bill: SharedCustomerBillPayload, t: Copy): string {
   const qty = bill.containerQty ?? 0;
   if (bill.containerType === 'crate') {
@@ -49,166 +41,11 @@ function getContainerDisplayName(bill: SharedCustomerBillPayload, t: Copy): stri
 function triggerCleanReceiptPrint(
   bill: SharedCustomerBillPayload,
   locale: string,
-  t: Copy
+  t: Copy,
+  language: Language
 ): void {
-  if (Platform.OS !== 'web' || typeof window === 'undefined' || typeof document === 'undefined') {
-    return;
-  }
-
-  const rowsHtml = bill.items
-    .map(
-      (it, idx) => `
-      <tr>
-        <td style="padding:8px 6px;border-bottom:1px solid #E5EFE7;">${idx + 1}. ${escapeHtml(it.name)}</td>
-        <td style="padding:8px 6px;border-bottom:1px solid #E5EFE7;text-align:center;">${it.qty}</td>
-        <td style="padding:8px 6px;border-bottom:1px solid #E5EFE7;text-align:right;font-weight:700;">${escapeHtml(formatINR(it.price))}</td>
-      </tr>`
-    )
-    .join('');
-
-  const hasDiscount = (bill.discountAmount ?? 0) > 0;
-  const hasDeposit = (bill.containerQty ?? 0) > 0 && (bill.containerDepositTotal ?? 0) > 0;
-  const hasPartialOrUdhaar =
-    bill.paymentMode === 'partial' ||
-    bill.paymentMode === 'udhaar' ||
-    (bill.balanceDue ?? 0) > 0;
-
-  const discountHtml = hasDiscount
-    ? `<div style="display:flex;justify-content:space-between;margin-top:10px;font-size:13px;color:#5C6F62;">
-         <span>${escapeHtml(t.billSubtotalLabel)}</span>
-         <span style="text-decoration:line-through;">${escapeHtml(formatINR(bill.subtotalAmount ?? bill.totalAmount))}</span>
-       </div>
-       <div style="display:flex;justify-content:space-between;margin-top:4px;font-size:13px;font-weight:700;color:#15803D;">
-         <span>${escapeHtml(t.billClearanceSavingsLabel)}</span>
-         <span>-${escapeHtml(formatINR(bill.discountAmount ?? 0))}</span>
-       </div>`
-    : '';
-
-  const depositContainerName = getContainerDisplayName(bill, t);
-  const depositHtml = hasDeposit
-    ? `<div style="margin-top:14px;padding:12px 14px;border-radius:10px;background:#EFF6FF;border:1.5px solid #93C5FD;color:#1E3A8A;">
-         <div style="font-size:12px;font-weight:800;text-transform:uppercase;color:#1D4ED8;margin-bottom:4px;">${escapeHtml(t.billDepositTokenTitle)}</div>
-         <div style="font-size:14px;font-weight:800;">
-           ${bill.containerQty} ${escapeHtml(depositContainerName)} &times; ${escapeHtml(formatINR(bill.containerDepositPerUnit ?? 0))} = ${escapeHtml(formatINR(bill.containerDepositTotal ?? 0))}
-         </div>
-         ${
-           bill.containerReturnBy
-             ? `<div style="font-size:12px;margin-top:4px;"><strong>${escapeHtml(t.billDepositReturnByShort)}:</strong> ${escapeHtml(formatReturnDeadlineDisplay(bill.containerReturnBy, locale))}</div>`
-             : ''
-         }
-         <div style="font-size:12px;font-weight:700;color:#1D4ED8;margin-top:4px;">
-           ${escapeHtml(t.billDepositTokenRefundLine.replace('{amount}', formatINR(bill.containerDepositTotal ?? 0)))}
-         </div>
-       </div>`
-    : '';
-
-  const paymentSummaryHtml = hasPartialOrUdhaar
-    ? `<div style="margin-top:12px;padding:10px 14px;border-radius:10px;background:#FFFBEB;border:1.5px solid #FCD34D;">
-         <div style="font-size:11px;font-weight:800;text-transform:uppercase;color:#92400E;margin-bottom:6px;">${escapeHtml(t.billPaymentSummaryTitle)}</div>
-         <div style="display:flex;justify-content:space-between;font-size:14px;font-weight:800;">
-           <span style="color:#15803D;">${escapeHtml(t.billPaidShort)}: ${escapeHtml(formatINR(bill.paidAmount ?? 0))}</span>
-           <span style="color:#B45309;">${escapeHtml(t.billDueShort)}: ${escapeHtml(formatINR(bill.balanceDue ?? 0))}</span>
-         </div>
-       </div>`
-    : '';
-
-  const html = `<!DOCTYPE html>
-<html>
-<head>
-  <meta charset="utf-8" />
-  <title>${escapeHtml(bill.billCode)} - ${escapeHtml(bill.shopName)}</title>
-  <style>
-    @page { size: auto; margin: 14mm; }
-    body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; color: #16241B; margin: 0; padding: 0; }
-    .wrap { max-width: 560px; margin: 0 auto; border: 1.5px solid #CBE0CF; border-radius: 14px; overflow: hidden; }
-    .hdr { background: #1B5E20; color: #FFFFFF; padding: 18px 20px; }
-    .hdr .shop { margin: 0; font-size: 22px; font-weight: 800; }
-    .hdr .owner { margin: 4px 0 0; font-size: 13px; font-weight: 600; color: #E8F5E9; }
-    .hdr .sub { margin: 6px 0 0; font-size: 11px; color: #C8E6C9; }
-    .meta { padding: 14px 20px; background: #F4FAF5; border-bottom: 1px solid #DCECE0; font-size: 13px; line-height: 1.7; }
-    .tbl { width: 100%; border-collapse: collapse; font-size: 13px; }
-    .tbl th { text-align: left; padding: 10px 6px; background: #F8FBF8; border-bottom: 1.5px solid #CBE0CF; color: #2E7D32; }
-    .body { padding: 14px 20px; }
-    .total { display: flex; justify-content: space-between; align-items: center; margin-top: 14px; padding-top: 12px; border-top: 2px solid #1B5E20; font-size: 18px; font-weight: 800; color: #1B5E20; }
-    .ftr { padding: 12px 20px; text-align: center; font-size: 11px; color: #5C6F62; background: #F9FCF9; border-top: 1px solid #E5EFE7; }
-  </style>
-</head>
-<body>
-  <div class="wrap">
-    <div class="hdr">
-      <div class="shop">${escapeHtml(bill.shopName)}</div>
-      ${bill.ownerName || bill.shopPhone ? `<div class="owner">${[bill.ownerName ? `${escapeHtml(t.billOwnerLabel)}: ${escapeHtml(bill.ownerName)}` : '', bill.shopPhone ? `${escapeHtml(t.billPhoneLabel)}: ${escapeHtml(bill.shopPhone)}` : ''].filter(Boolean).join(' &middot; ')}</div>` : ''}
-      <div class="sub">${escapeHtml(t.webReceiptTitle)} &middot; ${escapeHtml(t.billNumberLabel)}: ${escapeHtml(bill.billCode)}</div>
-    </div>
-    <div class="meta">
-      ${bill.customerName ? `<div><strong>${escapeHtml(t.webReceiptCustomerLabel)}:</strong> ${escapeHtml(bill.customerName)}</div>` : ''}
-      <div><strong>${escapeHtml(t.webReceiptDateLabel)}:</strong> ${escapeHtml(formatReceiptDateTime(bill.date, locale))}</div>
-      ${bill.upiId ? `<div><strong>UPI:</strong> ${escapeHtml(bill.upiId)}</div>` : ''}
-    </div>
-    <div class="body">
-      <table class="tbl">
-        <thead>
-          <tr>
-            <th>${escapeHtml(t.webReceiptItemCol)}</th>
-            <th style="text-align:center;">${escapeHtml(t.webReceiptQtyCol)}</th>
-            <th style="text-align:right;">${escapeHtml(t.webReceiptPriceCol)}</th>
-          </tr>
-        </thead>
-        <tbody>${rowsHtml}</tbody>
-      </table>
-      ${discountHtml}
-      ${depositHtml}
-      <div class="total">
-        <span>${escapeHtml(t.webReceiptGrandTotal)}</span>
-        <span>${escapeHtml(formatINR(bill.totalAmount))}</span>
-      </div>
-      ${paymentSummaryHtml}
-    </div>
-    <div class="ftr">${escapeHtml(t.webReceiptPoweredBy)}</div>
-  </div>
-</body>
-</html>`;
-
-  try {
-    const iframe = document.createElement('iframe');
-    iframe.style.position = 'fixed';
-    iframe.style.right = '0';
-    iframe.style.bottom = '0';
-    iframe.style.width = '0';
-    iframe.style.height = '0';
-    iframe.style.border = '0';
-    document.body.appendChild(iframe);
-
-    const frameDoc = iframe.contentWindow?.document;
-    if (frameDoc) {
-      frameDoc.open();
-      frameDoc.write(html);
-      frameDoc.close();
-      setTimeout(() => {
-        try {
-          iframe.contentWindow?.focus();
-          iframe.contentWindow?.print();
-        } catch {
-          window.print();
-        } finally {
-          setTimeout(() => {
-            if (iframe.parentNode) {
-              iframe.parentNode.removeChild(iframe);
-            }
-          }, 1500);
-        }
-      }, 200);
-      return;
-    }
-  } catch {
-    // Fallback to printing current window
-  }
-
-  try {
-    window.print();
-  } catch {
-    // Ignore print failures in restricted embedded webviews
-  }
+  const html = buildCustomerBillHtml(bill, locale, t, language);
+  printHtmlOnWeb(html);
 }
 
 export function WebBillReceiptView({
@@ -228,10 +65,10 @@ export function WebBillReceiptView({
     if (!bill || autoPrintedRef.current || Platform.OS !== 'web') return;
     autoPrintedRef.current = true;
     const timer = setTimeout(() => {
-      triggerCleanReceiptPrint(bill, locale, t);
+      triggerCleanReceiptPrint(bill, locale, t, language);
     }, 550);
     return () => clearTimeout(timer);
-  }, [bill, locale, t]);
+  }, [bill, language, locale, t]);
 
   const hasDiscount = Boolean(bill && (bill.discountAmount ?? 0) > 0);
   const hasDeposit = Boolean(
@@ -441,7 +278,7 @@ export function WebBillReceiptView({
             {/* 1-Tap Download PDF & Open App Actions */}
             <View style={styles.actionsSection}>
               <TouchableOpacity
-                onPress={() => triggerCleanReceiptPrint(bill, locale, t)}
+                onPress={() => triggerCleanReceiptPrint(bill, locale, t, language)}
                 style={styles.primaryBtn}
               >
                 <Ionicons name="download-outline" size={18} color="#FFFFFF" />

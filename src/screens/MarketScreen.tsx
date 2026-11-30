@@ -29,7 +29,7 @@ import {
   exportMarketRecordPdf,
 } from '../services/marketReports';
 import type { GoogleDriveController } from '../services/googleDriveAuth';
-import { driveErrorCopyKey, uploadFileToBsDiaryDriveFolder } from '../services/googleDriveSync';
+import { formatDriveErrorMessage, uploadFileToBsDiaryDriveFolder } from '../services/googleDriveSync';
 import { shared } from '../styles/shared';
 import { DANGER, GREEN, INK, LIGHT_GREEN, MUTED } from '../theme';
 import {
@@ -197,7 +197,7 @@ export function MarketScreen({
       await uploadFileToBsDiaryDriveFolder(token, payload);
       setDriveStatusMsg(t.savedToDriveSuccess);
     } catch (err) {
-      onError(t[driveErrorCopyKey(err)]);
+      onError(formatDriveErrorMessage(err, t));
     } finally {
       setBusyExportKey(null);
     }

@@ -2,10 +2,14 @@ import React, { useMemo, useState } from 'react';
 import {
   ActivityIndicator,
   Image,
+  KeyboardAvoidingView,
+  Linking,
   Modal,
+  Platform,
   ScrollView,
   StyleSheet,
   Text,
+  TextInput,
   TouchableOpacity,
   View,
 } from 'react-native';
@@ -14,12 +18,18 @@ import QRCode from 'react-native-qrcode-svg';
 import type { CustomerBill } from '../db/customerBillsRepo';
 import type { FarmProfile } from '../db/schema';
 import type { Copy, Language } from '../i18n/copy';
+import {
+  buildCustomerBillWhatsAppUrl,
+  normalizeWhatsAppPhone,
+  shareCustomerBillPdf,
+} from '../services/billPdf';
 import { DANGER, GREEN, INK, LIGHT_GREEN, MUTED } from '../theme';
 import {
   buildCustomerBillQrUrl,
   buildUpiPaymentUri,
   formatReturnDeadlineDisplay,
   resolveShopIdentity,
+  type SharedCustomerBillPayload,
 } from '../utils/billing';
 import { formatINR, formatShortDate } from '../utils/format';
 
@@ -31,6 +41,7 @@ export function BillQrModal({
   bill,
   farmProfile,
   workspaceName,
+  initialCustomerPhone = '',
   t,
   language,
   busy = false,
@@ -41,6 +52,7 @@ export function BillQrModal({
   bill: CustomerBill | null;
   farmProfile?: FarmProfile | null;
   workspaceName: string;
+  initialCustomerPhone?: string;
   t: Copy;
   language: Language;
   busy?: boolean;
@@ -76,12 +88,19 @@ export function BillQrModal({
   const [activeTab, setActiveTab] = useState<QrTab>('pay');
   const [paySource, setPaySource] = useState<PaySource>(defaultPaySource);
   const [lastBillId, setLastBillId] = useState<number | null>(null);
+  const [customerPhone, setCustomerPhone] = useState(initialCustomerPhone);
+  const [sharingPdf, setSharingPdf] = useState(false);
+  const [shareFeedback, setShareFeedback] = useState('');
+  const [shareError, setShareError] = useState('');
 
   const currentBillId = bill?.id ?? null;
   if (visible && currentBillId !== lastBillId) {
     setLastBillId(currentBillId);
     setActiveTab('pay');
     setPaySource(defaultPaySource);
+    setCustomerPhone(initialCustomerPhone);
+    setShareFeedback('');
+    setShareError('');
   }
 
   // Exact amount to collect via dynamic UPI QR right now:
@@ -109,9 +128,9 @@ export function BillQrModal({
     });
   }, [bill, shopName, upiCollectAmount, upiId]);
 
-  const billQrUrl = useMemo(() => {
-    if (!bill) return '';
-    return buildCustomerBillQrUrl({
+  const billPayload = useMemo<SharedCustomerBillPayload | null>(() => {
+    if (!bill) return null;
+    return {
       billCode: bill.billCode,
       shopName,
       ownerName: ownerName || undefined,
@@ -131,10 +150,53 @@ export function BillQrModal({
       containerDepositPerUnit: bill.containerDepositPerUnit,
       containerDepositTotal: bill.containerDepositTotal,
       containerReturnBy: bill.containerReturnBy ?? undefined,
-    });
+    };
   }, [bill, ownerName, shopName, shopPhone, upiId]);
 
-  if (!bill) return null;
+  const billQrUrl = useMemo(() => {
+    if (!billPayload) return '';
+    return buildCustomerBillQrUrl(billPayload);
+  }, [billPayload]);
+
+  if (!bill || !billPayload) return null;
+
+  const normalizedWhatsappDigits = normalizeWhatsAppPhone(customerPhone);
+  const canOpenDirectWhatsapp = normalizedWhatsappDigits.length >= 10 || Platform.OS === 'web';
+
+  const handleShareBillPdf = async () => {
+    setShareError('');
+    setShareFeedback('');
+    setSharingPdf(true);
+    try {
+      await shareCustomerBillPdf(billPayload, locale, t, language);
+      setShareFeedback(t.billWhatsappShareSuccess);
+    } catch (err) {
+      setShareError(err instanceof Error && err.message ? err.message : t.exportErrorGeneric);
+    } finally {
+      setSharingPdf(false);
+    }
+  };
+
+  const handleOpenDirectWhatsApp = async () => {
+    setShareError('');
+    setShareFeedback('');
+    try {
+      const waUrl = buildCustomerBillWhatsAppUrl({
+        phone: customerPhone,
+        bill: billPayload,
+        billQrUrl,
+        locale,
+        t,
+      });
+      if (Platform.OS === 'web' && typeof window !== 'undefined') {
+        window.open(waUrl, '_blank', 'noopener,noreferrer');
+      } else {
+        await Linking.openURL(waUrl);
+      }
+    } catch {
+      setShareError(t.billWhatsappOpenFailed);
+    }
+  };
 
   const activeScanner = scannerSlots.find(s => s.key === paySource);
   const formattedTotal = formatINR(bill.totalAmount);
@@ -162,7 +224,10 @@ export function BillQrModal({
       // owner must explicitly tap Payment Done / Close or Cancel Bill.
       onRequestClose={() => {}}
     >
-      <View style={styles.backdrop}>
+      <KeyboardAvoidingView
+        style={styles.backdrop}
+        behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+      >
         <View style={styles.card}>
           {/* Header: Shop Name & Owner Name clearly above Customer Name */}
           <View style={styles.header}>
@@ -481,7 +546,7 @@ export function BillQrModal({
             )}
           </ScrollView>
 
-          {/* Persistent Lock Hint + Explicit Close/Cancel Actions */}
+          {/* Persistent Lock Hint + Explicit Close/Share/Cancel Actions */}
           <View style={styles.footer}>
             <View style={styles.lockHintRow}>
               <Ionicons name="lock-closed-outline" size={13} color={MUTED} />
@@ -490,8 +555,8 @@ export function BillQrModal({
 
             <TouchableOpacity
               onPress={() => void onPaymentDone(bill)}
-              disabled={busy}
-              style={[styles.doneBtn, busy && { opacity: 0.7 }]}
+              disabled={busy || sharingPdf}
+              style={[styles.doneBtn, (busy || sharingPdf) && { opacity: 0.7 }]}
             >
               {busy ? (
                 <ActivityIndicator size="small" color="#FFFFFF" />
@@ -503,17 +568,82 @@ export function BillQrModal({
               )}
             </TouchableOpacity>
 
+            {/* Share Bill (WhatsApp / PDF) directly below Payment Done / Close */}
+            <TouchableOpacity
+              onPress={() => void handleShareBillPdf()}
+              disabled={busy || sharingPdf}
+              style={[styles.sharePdfBtn, (busy || sharingPdf) && { opacity: 0.7 }]}
+            >
+              {sharingPdf ? (
+                <>
+                  <ActivityIndicator size="small" color={GREEN} />
+                  <Text style={styles.sharePdfBtnText}>{t.billGeneratingPdf}</Text>
+                </>
+              ) : (
+                <>
+                  <Ionicons name="document-text-outline" size={17} color={GREEN} />
+                  <Ionicons name="logo-whatsapp" size={16} color="#15803D" />
+                  <Text style={styles.sharePdfBtnText}>{t.billSharePdfWhatsappBtn}</Text>
+                </>
+              )}
+            </TouchableOpacity>
+
+            {/* Optional Customer WhatsApp Number + Direct WhatsApp Bill Link */}
+            <View style={styles.whatsappRow}>
+              <View style={styles.whatsappInputWrap}>
+                <Ionicons name="logo-whatsapp" size={15} color="#15803D" />
+                <Text style={styles.whatsappPrefix}>+91</Text>
+                <TextInput
+                  value={customerPhone}
+                  onChangeText={v => {
+                    setCustomerPhone(v.replace(/[^0-9+ ]/g, ''));
+                    if (shareError) setShareError('');
+                  }}
+                  placeholder={t.billCustomerWhatsappPlaceholder}
+                  placeholderTextColor="#94A3B8"
+                  keyboardType="phone-pad"
+                  style={styles.whatsappInput}
+                  maxLength={15}
+                />
+              </View>
+              <TouchableOpacity
+                onPress={() => void handleOpenDirectWhatsApp()}
+                disabled={busy || sharingPdf || !canOpenDirectWhatsapp}
+                style={[
+                  styles.whatsappSendBtn,
+                  (busy || sharingPdf || !canOpenDirectWhatsapp) && styles.whatsappSendBtnDisabled,
+                ]}
+              >
+                <Ionicons name="send-outline" size={14} color="#FFFFFF" />
+                <Text style={styles.whatsappSendBtnText}>{t.billSendWhatsappDirectBtn}</Text>
+              </TouchableOpacity>
+            </View>
+
+            {!!shareFeedback && (
+              <View style={styles.shareFeedbackBox}>
+                <Ionicons name="checkmark-circle" size={14} color={GREEN} />
+                <Text style={styles.shareFeedbackText}>{shareFeedback}</Text>
+              </View>
+            )}
+
+            {!!shareError && (
+              <View style={styles.shareErrorBox}>
+                <Ionicons name="alert-circle" size={14} color={DANGER} />
+                <Text style={styles.shareErrorText}>{shareError}</Text>
+              </View>
+            )}
+
             <TouchableOpacity
               onPress={() => void onCancelBill(bill)}
-              disabled={busy}
-              style={[styles.cancelBillBtn, busy && { opacity: 0.6 }]}
+              disabled={busy || sharingPdf}
+              style={[styles.cancelBillBtn, (busy || sharingPdf) && { opacity: 0.6 }]}
             >
               <Ionicons name="close-circle-outline" size={17} color={DANGER} />
               <Text style={styles.cancelBillBtnText}>{t.billCancelBtn}</Text>
             </TouchableOpacity>
           </View>
         </View>
-      </View>
+      </KeyboardAvoidingView>
     </Modal>
   );
 }
@@ -926,6 +1056,101 @@ const styles = StyleSheet.create({
     color: '#FFFFFF',
     fontSize: 15,
     fontWeight: '800',
+  },
+  sharePdfBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+    backgroundColor: LIGHT_GREEN,
+    borderWidth: 1.5,
+    borderColor: '#86EFAC',
+    borderRadius: 12,
+    paddingVertical: 11,
+    paddingHorizontal: 14,
+  },
+  sharePdfBtnText: {
+    color: GREEN,
+    fontSize: 14,
+    fontWeight: '800',
+  },
+  whatsappRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  whatsappInputWrap: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    backgroundColor: '#FFFFFF',
+    borderWidth: 1,
+    borderColor: '#CBE0CF',
+    borderRadius: 10,
+    paddingHorizontal: 9,
+    minHeight: 38,
+  },
+  whatsappPrefix: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: MUTED,
+  },
+  whatsappInput: {
+    flex: 1,
+    fontSize: 13,
+    color: INK,
+    paddingVertical: 6,
+    minWidth: 0,
+  },
+  whatsappSendBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 5,
+    backgroundColor: '#15803D',
+    borderRadius: 10,
+    paddingHorizontal: 12,
+    minHeight: 38,
+  },
+  whatsappSendBtnDisabled: {
+    backgroundColor: '#94A3B8',
+    opacity: 0.65,
+  },
+  whatsappSendBtnText: {
+    color: '#FFFFFF',
+    fontSize: 12,
+    fontWeight: '800',
+  },
+  shareFeedbackBox: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    backgroundColor: LIGHT_GREEN,
+    borderRadius: 8,
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+  },
+  shareFeedbackText: {
+    flex: 1,
+    fontSize: 11,
+    fontWeight: '700',
+    color: GREEN,
+  },
+  shareErrorBox: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    backgroundColor: '#FEE2E2',
+    borderRadius: 8,
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+  },
+  shareErrorText: {
+    flex: 1,
+    fontSize: 11,
+    fontWeight: '700',
+    color: DANGER,
   },
   cancelBillBtn: {
     flexDirection: 'row',
