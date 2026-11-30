@@ -40,6 +40,7 @@ type CustomerBillRow = {
   containerRefundedAmount?: number | null;
   paymentMethod?: string | null;
   pricingTier?: string | null;
+  customerPhone?: string | null;
 };
 
 export type CustomerBill = {
@@ -72,10 +73,13 @@ export type CustomerBill = {
   // Cash vs UPI collection & Retail vs Wholesale pricing tier (V12)
   paymentMethod: BillPaymentMethod;
   pricingTier: BillPricingTier;
+  // Optional customer WhatsApp phone number (V13)
+  customerPhone: string | null;
 };
 
 export type CustomerBillInput = {
   customerName?: string | null;
+  customerPhone?: string | null;
   items: CustomerBillItem[];
   totalAmount: number;
   status?: CustomerBillStatus;
@@ -198,6 +202,7 @@ function hydrateRow(row: CustomerBillRow): CustomerBill {
     containerRefundedAmount,
     paymentMethod: normalizePaymentMethod(row.paymentMethod),
     pricingTier: normalizePricingTier(row.pricingTier),
+    customerPhone: row.customerPhone?.trim() || null,
   };
 }
 
@@ -233,6 +238,7 @@ export async function createCustomerBill(
   const createdAt = new Date().toISOString();
   const status: CustomerBillStatus = input.status ?? 'pending';
   const cleanCustomer = input.customerName?.trim() || null;
+  const cleanPhone = input.customerPhone?.trim() || null;
   const normalizedItems = input.items.map(it => ({
     name: it.name.trim(),
     qty: it.qty > 0 ? it.qty : 1,
@@ -283,8 +289,8 @@ export async function createCustomerBill(
        paymentMode, paidAmount, balanceDue,
        containerType, containerQty, containerDepositPerUnit, containerDepositTotal,
        containerReturnBy, containerReturnedQty, containerRefundedAmount,
-       paymentMethod, pricingTier
-     ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+       paymentMethod, pricingTier, customerPhone
+     ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     workspaceId,
     billCode,
     cleanCustomer,
@@ -307,7 +313,8 @@ export async function createCustomerBill(
     containerReturnedQty,
     containerRefundedAmount,
     paymentMethod,
-    pricingTier
+    pricingTier,
+    cleanPhone
   );
 
   return {
@@ -336,6 +343,7 @@ export async function createCustomerBill(
     containerRefundedAmount,
     paymentMethod,
     pricingTier,
+    customerPhone: cleanPhone,
   };
 }
 
@@ -655,4 +663,250 @@ export function shiftDateYmd(dateYmd: string, days: number): string {
   const m = String(d.getMonth() + 1).padStart(2, '0');
   const day = String(d.getDate()).padStart(2, '0');
   return `${y}-${m}-${day}`;
+}
+
+
+export type CustomerKhataSummary = {
+  customerKey: string;
+  customerName: string;
+  customerPhone: string | null;
+  totalBillsCount: number;
+  pendingBillsCount: number;
+  totalBilled: number;
+  totalPaid: number;
+  totalBalanceDue: number;
+  pendingBagsCount: number;
+  pendingDepositHeld: number;
+  lastActivityAt: string;
+};
+
+export type LumpSumSettlementResult = {
+  appliedAmount: number;
+  remainingBalance: number;
+  settledBillCodes: string[];
+};
+
+function normalizeKhataPhoneDigits(raw: string | null | undefined): string {
+  if (!raw) return '';
+  const digits = raw.replace(/\D/g, '');
+  if (!digits) return '';
+  if (digits.length === 12 && digits.startsWith('91')) return digits.slice(2);
+  if (digits.length === 11 && digits.startsWith('0')) return digits.slice(1);
+  return digits;
+}
+
+/**
+ * Computes the grouping key for a customer bill:
+ * 1) Normalized WhatsApp phone digits if present (>= 7 digits)
+ * 2) Trimmed lowercase customer name
+ * 3) For anonymous walk-in bills that still carry pending balance or unreturned bags,
+ *    a per-bill walk-in key so dues are never lost; otherwise null (skipped).
+ */
+export function computeCustomerKhataKey(
+  bill: Pick<
+    CustomerBill,
+    'id' | 'billCode' | 'customerName' | 'customerPhone' | 'balanceDue' | 'containerQty' | 'containerReturnedQty'
+  >
+): string | null {
+  const phoneDigits = normalizeKhataPhoneDigits(bill.customerPhone);
+  if (phoneDigits.length >= 7) {
+    return `phone:${phoneDigits}`;
+  }
+  const cleanName = bill.customerName?.trim().toLowerCase().replace(/\s+/g, ' ') || '';
+  if (cleanName) {
+    return `name:${cleanName}`;
+  }
+  const hasPendingBags = Math.max(0, bill.containerQty - bill.containerReturnedQty) > 0;
+  if (bill.balanceDue > 0 || hasPendingBags) {
+    return `walkin:${bill.billCode || bill.id}`;
+  }
+  return null;
+}
+
+/**
+ * Groups all non-cancelled customer_bills in a workspace by normalized customer key
+ * and returns Khata summaries sorted by totalBalanceDue DESC, then lastActivityAt DESC.
+ */
+export async function listCustomerKhataSummaries(
+  db: SQLite.SQLiteDatabase,
+  workspaceId: string = 'default'
+): Promise<CustomerKhataSummary[]> {
+  const rows = await db.getAllAsync<CustomerBillRow>(
+    `SELECT * FROM customer_bills
+     WHERE workspaceId = ? AND status != 'cancelled'
+     ORDER BY createdAt DESC, id DESC`,
+    workspaceId
+  );
+  const bills = rows.map(hydrateRow);
+  const groups = new Map<string, CustomerKhataSummary>();
+
+  for (const bill of bills) {
+    const key = computeCustomerKhataKey(bill);
+    if (!key) continue;
+
+    const pendingBags = Math.max(0, bill.containerQty - bill.containerReturnedQty);
+    const pendingDeposit = Math.max(0, bill.containerDepositTotal - bill.containerRefundedAmount);
+
+    const existing = groups.get(key);
+    if (!existing) {
+      groups.set(key, {
+        customerKey: key,
+        customerName:
+          bill.customerName?.trim() ||
+          bill.customerPhone?.trim() ||
+          bill.billCode,
+        customerPhone: bill.customerPhone?.trim() || null,
+        totalBillsCount: 1,
+        pendingBillsCount: bill.balanceDue > 0 ? 1 : 0,
+        totalBilled: bill.totalAmount,
+        totalPaid: bill.paidAmount,
+        totalBalanceDue: bill.balanceDue,
+        pendingBagsCount: pendingBags,
+        pendingDepositHeld: pendingDeposit,
+        lastActivityAt: bill.createdAt,
+      });
+    } else {
+      // Rows are iterated newest-first, so prefer first non-empty name/phone seen
+      if (
+        (!existing.customerName || existing.customerName === existing.customerPhone) &&
+        bill.customerName?.trim()
+      ) {
+        existing.customerName = bill.customerName.trim();
+      }
+      if (!existing.customerPhone && bill.customerPhone?.trim()) {
+        existing.customerPhone = bill.customerPhone.trim();
+      }
+      existing.totalBillsCount += 1;
+      if (bill.balanceDue > 0) existing.pendingBillsCount += 1;
+      existing.totalBilled += bill.totalAmount;
+      existing.totalPaid += bill.paidAmount;
+      existing.totalBalanceDue += bill.balanceDue;
+      existing.pendingBagsCount += pendingBags;
+      existing.pendingDepositHeld += pendingDeposit;
+      if (bill.createdAt > existing.lastActivityAt) {
+        existing.lastActivityAt = bill.createdAt;
+      }
+    }
+  }
+
+  const summaries = Array.from(groups.values()).map(item => ({
+    ...item,
+    totalBilled: round2(item.totalBilled),
+    totalPaid: round2(item.totalPaid),
+    totalBalanceDue: round2(item.totalBalanceDue),
+    pendingDepositHeld: round2(item.pendingDepositHeld),
+  }));
+
+  summaries.sort((a, b) => {
+    if (b.totalBalanceDue !== a.totalBalanceDue) {
+      return b.totalBalanceDue - a.totalBalanceDue;
+    }
+    return b.lastActivityAt.localeCompare(a.lastActivityAt);
+  });
+
+  return summaries;
+}
+
+/**
+ * Fetches the full non-cancelled bill timeline for a single customer key (newest first).
+ */
+export async function listBillsForCustomer(
+  db: SQLite.SQLiteDatabase,
+  workspaceId: string = 'default',
+  customerKey: string
+): Promise<CustomerBill[]> {
+  const rows = await db.getAllAsync<CustomerBillRow>(
+    `SELECT * FROM customer_bills
+     WHERE workspaceId = ? AND status != 'cancelled'
+     ORDER BY createdAt DESC, id DESC`,
+    workspaceId
+  );
+  return rows
+    .map(hydrateRow)
+    .filter(bill => computeCustomerKhataKey(bill) === customerKey);
+}
+
+/**
+ * Applies a lump-sum payment across a customer's oldest unpaid/partial bills first (FIFO)
+ * inside a single transaction until amountPaid is exhausted.
+ */
+export async function settleCustomerLumpSum(
+  db: SQLite.SQLiteDatabase,
+  workspaceId: string = 'default',
+  customerKey: string,
+  amountPaid: number,
+  paymentMethod: BillPaymentMethod = 'cash'
+): Promise<LumpSumSettlementResult> {
+  const safeMethod = normalizePaymentMethod(paymentMethod);
+  const cleanAmount = round2(Math.max(0, Number(amountPaid) || 0));
+
+  const rows = await db.getAllAsync<CustomerBillRow>(
+    `SELECT * FROM customer_bills
+     WHERE workspaceId = ? AND status != 'cancelled'
+     ORDER BY createdAt ASC, id ASC`,
+    workspaceId
+  );
+  const customerBills = rows
+    .map(hydrateRow)
+    .filter(bill => computeCustomerKhataKey(bill) === customerKey);
+
+  const unpaidBills = customerBills.filter(bill => bill.balanceDue > 0);
+  const currentTotalDue = round2(
+    unpaidBills.reduce((acc, bill) => acc + bill.balanceDue, 0)
+  );
+
+  if (cleanAmount <= 0 || unpaidBills.length === 0) {
+    return {
+      appliedAmount: 0,
+      remainingBalance: currentTotalDue,
+      settledBillCodes: [],
+    };
+  }
+
+  let budget = cleanAmount;
+  let appliedTotal = 0;
+  const settledBillCodes: string[] = [];
+
+  await db.withTransactionAsync(async () => {
+    for (const bill of unpaidBills) {
+      if (budget <= 0.009) break;
+      const apply = round2(Math.min(budget, bill.balanceDue));
+      if (apply <= 0) continue;
+
+      const nextPaid = round2(Math.min(bill.totalAmount, bill.paidAmount + apply));
+      const nextBalance = round2(Math.max(0, bill.totalAmount - nextPaid));
+      const isSettled = nextBalance <= 0.009;
+      const finalBalance = isSettled ? 0 : nextBalance;
+      const nextStatus: CustomerBillStatus = isSettled ? 'paid' : 'pending';
+      const nextPaymentMode: BillPaymentMode = isSettled
+        ? 'paid'
+        : nextPaid > 0
+          ? 'partial'
+          : 'udhaar';
+
+      await db.runAsync(
+        `UPDATE customer_bills
+         SET paidAmount = ?, balanceDue = ?, paymentMode = ?, status = ?, paymentMethod = ?
+         WHERE id = ? AND workspaceId = ?`,
+        nextPaid,
+        finalBalance,
+        nextPaymentMode,
+        nextStatus,
+        safeMethod,
+        bill.id,
+        workspaceId
+      );
+
+      budget = round2(Math.max(0, budget - apply));
+      appliedTotal = round2(appliedTotal + apply);
+      settledBillCodes.push(bill.billCode);
+    }
+  });
+
+  const remainingBalance = round2(Math.max(0, currentTotalDue - appliedTotal));
+  return {
+    appliedAmount: appliedTotal,
+    remainingBalance,
+    settledBillCodes,
+  };
 }

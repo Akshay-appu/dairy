@@ -2,7 +2,11 @@ import { Platform } from 'react-native';
 import * as FileSystem from 'expo-file-system/legacy';
 import * as Print from 'expo-print';
 import * as Sharing from 'expo-sharing';
-import type { DailyGallaSummary } from '../db/customerBillsRepo';
+import type {
+  CustomerBill,
+  CustomerKhataSummary,
+  DailyGallaSummary,
+} from '../db/customerBillsRepo';
 import type { Copy, Language } from '../i18n/copy';
 import {
   formatReturnDeadlineDisplay,
@@ -673,6 +677,251 @@ export async function shareDailyGallaPdf(params: {
   await Sharing.shareAsync(finalUri, {
     mimeType: 'application/pdf',
     dialogTitle: params.t.gallaPdfDialogTitle,
+    UTI: 'com.adobe.pdf',
+  });
+}
+
+
+export function buildKhataWhatsAppReminderUrl(params: {
+  phone?: string | null;
+  summary: CustomerKhataSummary;
+  shopIdentity: ResolvedShopIdentity;
+  upiId?: string | null;
+  t: Copy;
+}): string {
+  const { phone, summary, shopIdentity, upiId, t } = params;
+  const lines: string[] = [
+    t.khataWaGreeting.replace('{customer}', summary.customerName),
+    t.khataWaBodyLine.replace('{shop}', shopIdentity.shopName),
+  ];
+
+  if (shopIdentity.ownerName) {
+    lines.push(`${t.billOwnerLabel}: ${shopIdentity.ownerName}`);
+  }
+  if (shopIdentity.shopPhone) {
+    lines.push(`${t.billPhoneLabel}: ${shopIdentity.shopPhone}`);
+  }
+
+  lines.push('');
+  lines.push(
+    t.khataWaPendingBalanceLine.replace('{amount}', formatINR(summary.totalBalanceDue))
+  );
+
+  if (summary.pendingBagsCount > 0) {
+    lines.push(
+      t.khataWaPendingBagsLine
+        .replace('{count}', String(summary.pendingBagsCount))
+        .replace('{deposit}', formatINR(summary.pendingDepositHeld))
+    );
+  }
+
+  const cleanUpi = upiId?.trim();
+  if (cleanUpi) {
+    lines.push('');
+    lines.push(t.khataWaPayUpiLine.replace('{upi}', cleanUpi));
+  }
+
+  lines.push('');
+  lines.push(t.khataWaClosingLine);
+  lines.push(t.webReceiptPoweredBy);
+
+  const normalizedPhone = normalizeWhatsAppPhone(phone ?? summary.customerPhone ?? '');
+  const encodedText = encodeURIComponent(lines.join('\n'));
+  return normalizedPhone
+    ? `https://wa.me/${normalizedPhone}?text=${encodedText}`
+    : `https://wa.me/?text=${encodedText}`;
+}
+
+export function buildCustomerKhataHtml(params: {
+  summary: CustomerKhataSummary;
+  bills: CustomerBill[];
+  shopIdentity: ResolvedShopIdentity;
+  upiId?: string | null;
+  dateFormatted: string;
+  locale: string;
+  t: Copy;
+  language: Language;
+}): string {
+  const { summary, bills, shopIdentity, upiId, dateFormatted, locale, t, language } = params;
+
+  const ownerLineParts = [
+    shopIdentity.ownerName
+      ? `${escapeHtml(t.billOwnerLabel)}: ${escapeHtml(shopIdentity.ownerName)}`
+      : '',
+    shopIdentity.shopPhone
+      ? `${escapeHtml(t.billPhoneLabel)}: ${escapeHtml(shopIdentity.shopPhone)}`
+      : '',
+  ].filter(Boolean);
+
+  const rowsHtml = bills
+    .map(bill => {
+      const itemsText =
+        bill.items.map(i => (i.qty > 1 ? `${i.name} (${i.qty})` : i.name)).join(', ') || '-';
+      const dueColor = bill.balanceDue > 0 ? '#B45309' : '#15803D';
+      return `
+      <tr>
+        <td style="padding:8px 6px;border-bottom:1px solid #E5EFE7;font-weight:700;white-space:nowrap;">${escapeHtml(bill.billCode)}</td>
+        <td style="padding:8px 6px;border-bottom:1px solid #E5EFE7;white-space:nowrap;color:#5C6F62;">${escapeHtml(formatShortDate(bill.createdAt, locale))}</td>
+        <td style="padding:8px 6px;border-bottom:1px solid #E5EFE7;color:#16241B;">${escapeHtml(itemsText)}</td>
+        <td style="padding:8px 6px;border-bottom:1px solid #E5EFE7;text-align:right;white-space:nowrap;">${escapeHtml(formatINR(bill.totalAmount))}</td>
+        <td style="padding:8px 6px;border-bottom:1px solid #E5EFE7;text-align:right;white-space:nowrap;color:#15803D;font-weight:700;">${escapeHtml(formatINR(bill.paidAmount))}</td>
+        <td style="padding:8px 6px;border-bottom:1px solid #E5EFE7;text-align:right;white-space:nowrap;color:${dueColor};font-weight:800;">${escapeHtml(formatINR(bill.balanceDue))}</td>
+      </tr>`;
+    })
+    .join('');
+
+  const cleanUpi = upiId?.trim() || '';
+
+  return `<!DOCTYPE html>
+<html lang="${escapeHtml(language)}">
+<head>
+  <meta charset="utf-8" />
+  <title>${escapeHtml(t.khataStatementTitle)} - ${escapeHtml(summary.customerName)}</title>
+  <style>
+    @page { size: auto; margin: 12mm; }
+    body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; color: #16241B; margin: 0; padding: 0; }
+    .wrap { max-width: 680px; margin: 0 auto; border: 1.5px solid #CBE0CF; border-radius: 16px; overflow: hidden; }
+    .hdr { background: #1B5E20; color: #FFFFFF; padding: 18px 22px; display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; }
+    .badge { display: inline-block; background: rgba(255,255,255,0.16); border: 1px solid rgba(255,255,255,0.3); border-radius: 8px; padding: 4px 10px; font-size: 11px; font-weight: 800; letter-spacing: 0.4px; margin-bottom: 6px; }
+    .shop { margin: 0; font-size: 22px; font-weight: 800; line-height: 1.25; }
+    .owner { margin: 5px 0 0; font-size: 13px; font-weight: 600; color: #E8F5E9; }
+    .date-pill { background: rgba(255,255,255,0.16); border: 1px solid rgba(255,255,255,0.3); border-radius: 10px; padding: 7px 11px; font-size: 12px; font-weight: 800; white-space: nowrap; text-align: right; }
+    .meta { padding: 14px 22px; background: #F4FAF5; border-bottom: 1px solid #DCECE0; display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; }
+    .cust-name { font-size: 16px; font-weight: 800; color: #16241B; }
+    .cust-phone { font-size: 13px; color: #5C6F62; margin-top: 2px; font-weight: 600; }
+    .body { padding: 16px 22px; }
+    .kpis { display: flex; gap: 10px; margin-bottom: 14px; }
+    .kpi { flex: 1; border: 1px solid #DCE8DE; border-radius: 12px; padding: 10px 12px; background: #FAFDFB; }
+    .kpi-due { background: #FFFBEB; border-color: #FCD34D; }
+    .kpi-lbl { font-size: 11px; font-weight: 700; color: #5C6F62; text-transform: uppercase; }
+    .kpi-val { font-size: 16px; font-weight: 900; color: #16241B; margin-top: 4px; }
+    .bags-box { margin-bottom: 14px; padding: 10px 14px; border-radius: 10px; background: #EFF6FF; border: 1px solid #93C5FD; color: #1E3A8A; font-size: 13px; font-weight: 700; }
+    .tbl { width: 100%; border-collapse: collapse; font-size: 12px; }
+    .tbl th { text-align: left; padding: 9px 6px; background: #F0F8F1; border-bottom: 2px solid #CBE0CF; color: #1B5E20; font-size: 11px; text-transform: uppercase; }
+    .total-box { margin-top: 16px; padding: 14px 16px; border-radius: 12px; background: #EDF7EE; border: 2px solid #246B3B; display: flex; justify-content: space-between; align-items: center; font-size: 18px; font-weight: 900; color: #1B5E20; }
+    .upi-box { margin-top: 12px; padding: 11px 14px; border-radius: 10px; background: #F4FAF5; border: 1px solid #CBE0CF; font-size: 13px; font-weight: 700; color: #16241B; }
+    .ftr { padding: 12px 20px; text-align: center; font-size: 11px; color: #5C6F62; background: #F9FCF9; border-top: 1px solid #E5EFE7; }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <div class="hdr">
+      <div>
+        <div class="badge">${escapeHtml(t.khataStatementTitle)}</div>
+        <div class="shop">${escapeHtml(shopIdentity.shopName)}</div>
+        ${ownerLineParts.length > 0 ? `<div class="owner">${ownerLineParts.join(' &middot; ')}</div>` : ''}
+      </div>
+      <div class="date-pill">${escapeHtml(t.gallaDateLabel)}: ${escapeHtml(dateFormatted)}</div>
+    </div>
+
+    <div class="meta">
+      <div>
+        <div class="cust-name">${escapeHtml(t.webReceiptCustomerLabel)}: ${escapeHtml(summary.customerName)}</div>
+        ${summary.customerPhone ? `<div class="cust-phone">${escapeHtml(t.billPhoneLabel)}: ${escapeHtml(summary.customerPhone)}</div>` : ''}
+      </div>
+      <div style="font-size:12px;font-weight:700;color:#246B3B;">
+        ${escapeHtml(t.gallaBillsCountLine.replace('{count}', String(summary.totalBillsCount)))}
+      </div>
+    </div>
+
+    <div class="body">
+      <div class="kpis">
+        <div class="kpi">
+          <div class="kpi-lbl">${escapeHtml(t.khataTotalBilledLabel)}</div>
+          <div class="kpi-val">${escapeHtml(formatINR(summary.totalBilled))}</div>
+        </div>
+        <div class="kpi">
+          <div class="kpi-lbl">${escapeHtml(t.khataTotalPaidLabel)}</div>
+          <div class="kpi-val" style="color:#15803D;">${escapeHtml(formatINR(summary.totalPaid))}</div>
+        </div>
+        <div class="kpi kpi-due">
+          <div class="kpi-lbl">${escapeHtml(t.khataTotalDueLabel)}</div>
+          <div class="kpi-val" style="color:${summary.totalBalanceDue > 0 ? '#B45309' : '#15803D'};">${escapeHtml(formatINR(summary.totalBalanceDue))}</div>
+        </div>
+      </div>
+
+      ${
+        summary.pendingBagsCount > 0
+          ? `<div class="bags-box">${escapeHtml(
+              t.khataWaPendingBagsLine
+                .replace('{count}', String(summary.pendingBagsCount))
+                .replace('{deposit}', formatINR(summary.pendingDepositHeld))
+            )}</div>`
+          : ''
+      }
+
+      <table class="tbl">
+        <thead>
+          <tr>
+            <th>${escapeHtml(t.khataColBill)}</th>
+            <th>${escapeHtml(t.khataColDate)}</th>
+            <th>${escapeHtml(t.khataColItems)}</th>
+            <th style="text-align:right;">${escapeHtml(t.khataColTotal)}</th>
+            <th style="text-align:right;">${escapeHtml(t.khataColPaid)}</th>
+            <th style="text-align:right;">${escapeHtml(t.khataColBalance)}</th>
+          </tr>
+        </thead>
+        <tbody>${rowsHtml}</tbody>
+      </table>
+
+      <div class="total-box">
+        <span>${escapeHtml(t.khataTotalDueLabel)}</span>
+        <span style="color:${summary.totalBalanceDue > 0 ? '#B45309' : '#15803D'};">${escapeHtml(formatINR(summary.totalBalanceDue))}</span>
+      </div>
+
+      ${
+        cleanUpi
+          ? `<div class="upi-box">${escapeHtml(t.khataUpiPayLabel)}: <span style="color:#1B5E20;">${escapeHtml(cleanUpi)}</span></div>`
+          : ''
+      }
+    </div>
+    <div class="ftr">${escapeHtml(t.webReceiptPoweredBy)}</div>
+  </div>
+</body>
+</html>`;
+}
+
+export async function shareCustomerKhataPdf(params: {
+  summary: CustomerKhataSummary;
+  bills: CustomerBill[];
+  shopIdentity: ResolvedShopIdentity;
+  upiId?: string | null;
+  dateFormatted: string;
+  locale: string;
+  t: Copy;
+  language: Language;
+}): Promise<void> {
+  const html = buildCustomerKhataHtml(params);
+
+  if (Platform.OS === 'web') {
+    printHtmlOnWeb(html);
+    return;
+  }
+
+  const { uri } = await Print.printToFileAsync({ html, base64: false });
+  const baseDir = FileSystem.cacheDirectory ?? FileSystem.documentDirectory;
+  let finalUri = uri;
+
+  if (baseDir) {
+    const safeCust = sanitizeFilenamePart(params.summary.customerName);
+    const namedUri = `${baseDir}BhoomiShakti-Khata-${safeCust}-${todayDateString()}.pdf`;
+    try {
+      await FileSystem.deleteAsync(namedUri, { idempotent: true });
+      await FileSystem.moveAsync({ from: uri, to: namedUri });
+      finalUri = namedUri;
+    } catch {
+      finalUri = uri;
+    }
+  }
+
+  const canShare = await Sharing.isAvailableAsync();
+  if (!canShare) {
+    throw new Error(params.t.exportSharingUnavailable);
+  }
+
+  await Sharing.shareAsync(finalUri, {
+    mimeType: 'application/pdf',
+    dialogTitle: params.t.khataPdfDialogTitle,
     UTI: 'com.adobe.pdf',
   });
 }

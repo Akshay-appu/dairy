@@ -699,6 +699,57 @@ export type Copy = {
   gallaPdfReadyToast: string;
   gallaDateLabel: string;
   gallaNoDb: string;
+  khataBtn: string;
+  khataTitle: string;
+  khataSubtitle: string;
+  khataTotalMarketUdhaar: string;
+  khataCustomersWithDue: string;
+  khataSearchPlaceholder: string;
+  khataFilterAll: string;
+  khataFilterPendingDue: string;
+  khataFilterPendingBags: string;
+  khataNoCustomers: string;
+  khataNoMatchingCustomers: string;
+  khataNoDb: string;
+  khataSettledBadge: string;
+  khataDueBadge: string;
+  khataBagsBadge: string;
+  khataBackToList: string;
+  khataRunningBalanceDue: string;
+  khataPendingBagsTitle: string;
+  khataDepositHeldShort: string;
+  khataTotalBilledLabel: string;
+  khataTotalPaidLabel: string;
+  khataRecordPaymentBtn: string;
+  khataRecordPaymentTitle: string;
+  khataEnterAmountLabel: string;
+  khataFullDueBtn: string;
+  khataApplyPaymentBtn: string;
+  khataInvalidAmountError: string;
+  khataPaymentAppliedToast: string;
+  khataAccountClearedToast: string;
+  khataSendWhatsappBtn: string;
+  khataWhatsappPhonePlaceholder: string;
+  khataExportPdfBtn: string;
+  khataGeneratingPdf: string;
+  khataPdfDialogTitle: string;
+  khataPdfReadyToast: string;
+  khataStatementTitle: string;
+  khataBillHistoryHeading: string;
+  khataColBill: string;
+  khataColDate: string;
+  khataColItems: string;
+  khataColTotal: string;
+  khataColPaid: string;
+  khataColBalance: string;
+  khataTotalDueLabel: string;
+  khataUpiPayLabel: string;
+  khataWaGreeting: string;
+  khataWaBodyLine: string;
+  khataWaPendingBalanceLine: string;
+  khataWaPendingBagsLine: string;
+  khataWaPayUpiLine: string;
+  khataWaClosingLine: string;
 };
 
 export const copy: Record<Language, Copy> = {
@@ -1419,6 +1470,57 @@ export const copy: Record<Language, Copy> = {
     gallaPdfReadyToast: 'Closing PDF ready to share.',
     gallaDateLabel: 'Date',
     gallaNoDb: 'Galla summary needs local storage. Please reopen the app.',
+    khataBtn: 'Customer Khata',
+    khataTitle: 'Customer Khata',
+    khataSubtitle: 'Grouped Udhaar ledger, lump-sum settlements, and 1-tap WhatsApp reminders.',
+    khataTotalMarketUdhaar: 'Total Market Udhaar Due',
+    khataCustomersWithDue: 'Customers with Pending Dues',
+    khataSearchPlaceholder: 'Search customer name or phone…',
+    khataFilterAll: 'All Customers',
+    khataFilterPendingDue: 'Pending Due',
+    khataFilterPendingBags: 'Pending Bags',
+    khataNoCustomers: 'No customer khata records yet. Save a Quick Bill with customer name or phone to start.',
+    khataNoMatchingCustomers: 'No customers match your search or filter.',
+    khataNoDb: 'Customer Khata needs local storage. Please reopen the app.',
+    khataSettledBadge: 'Settled',
+    khataDueBadge: 'Due',
+    khataBagsBadge: '{count} bags out',
+    khataBackToList: 'All Customers',
+    khataRunningBalanceDue: 'Running Balance Due',
+    khataPendingBagsTitle: 'Pending Bags / Crates',
+    khataDepositHeldShort: 'Deposit held',
+    khataTotalBilledLabel: 'Total Billed',
+    khataTotalPaidLabel: 'Total Paid',
+    khataRecordPaymentBtn: 'Record Lump-Sum Payment',
+    khataRecordPaymentTitle: 'Lump-Sum Payment (Oldest Bills First)',
+    khataEnterAmountLabel: 'Amount Received (₹)',
+    khataFullDueBtn: 'Full Due',
+    khataApplyPaymentBtn: 'Apply Payment',
+    khataInvalidAmountError: 'Enter a valid payment amount greater than 0.',
+    khataPaymentAppliedToast: 'Applied {amount} across {count} bill(s). Remaining due: {due}.',
+    khataAccountClearedToast: 'Applied {amount}. Customer account fully cleared!',
+    khataSendWhatsappBtn: 'Send WhatsApp Reminder',
+    khataWhatsappPhonePlaceholder: 'Customer WhatsApp number (optional)',
+    khataExportPdfBtn: 'Export Statement PDF',
+    khataGeneratingPdf: 'Preparing Statement PDF…',
+    khataPdfDialogTitle: 'Share Customer Khata Statement PDF',
+    khataPdfReadyToast: 'Customer statement PDF ready to share.',
+    khataStatementTitle: 'Customer Khata Statement',
+    khataBillHistoryHeading: 'Bill History',
+    khataColBill: 'Bill #',
+    khataColDate: 'Date',
+    khataColItems: 'Items',
+    khataColTotal: 'Total',
+    khataColPaid: 'Paid',
+    khataColBalance: 'Balance',
+    khataTotalDueLabel: 'Total Balance Due',
+    khataUpiPayLabel: 'Pay via UPI ID',
+    khataWaGreeting: 'Namaste {customer},',
+    khataWaBodyLine: 'Friendly payment reminder from {shop}.',
+    khataWaPendingBalanceLine: 'Pending Udhaar Balance: {amount}',
+    khataWaPendingBagsLine: 'Pending Gunny Bags / Crates: {count} (Deposit held: {deposit})',
+    khataWaPayUpiLine: 'Pay directly via UPI: {upi}',
+    khataWaClosingLine: 'Thank you for your business.',
   },
   kn: {
     tagline: 'ಪ್ರತಿ ಹೊಲದ ಕಥೆ, ಒಂದೇ ಡೈರಿಯಲ್ಲಿ',
@@ -2137,6 +2239,57 @@ export const copy: Record<Language, Copy> = {
     gallaPdfReadyToast: 'ಮುಕ್ತಾಯ PDF ಹಂಚಿಕೊಳ್ಳಲು ಸಿದ್ಧ.',
     gallaDateLabel: 'ದಿನಾಂಕ',
     gallaNoDb: 'ಗಲ್ಲಾ ಸಾರಾಂಶಕ್ಕೆ ಸ್ಥಳೀಯ ಸಂಗ್ರಹಣೆ ಬೇಕು. ದಯವಿಟ್ಟು ಆ್ಯಪ್ ಮರುತೆರೆಯಿರಿ.',
+    khataBtn: 'ಗ್ರಾಹಕರ ಖಾತಾ',
+    khataTitle: 'ಗ್ರಾಹಕರ ಖಾತಾ',
+    khataSubtitle: 'ಒಟ್ಟು ಉದ್ರಿ ಲೆಡ್ಜರ್, ಒಟ್ಟಾರೆ ಪಾವತಿ ಮತ್ತು 1-ಟ್ಯಾಪ್ WhatsApp ನೆನಪಿಸುವಿಕೆ.',
+    khataTotalMarketUdhaar: 'ಒಟ್ಟು ಮಾರುಕಟ್ಟೆ ಉದ್ರಿ ಬಾಕಿ',
+    khataCustomersWithDue: 'ಬಾಕಿ ಇರುವ ಗ್ರಾಹಕರು',
+    khataSearchPlaceholder: 'ಗ್ರಾಹಕರ ಹೆಸರು ಅಥವಾ ಫೋನ್ ಹುಡುಕಿ…',
+    khataFilterAll: 'ಎಲ್ಲಾ ಗ್ರಾಹಕರು',
+    khataFilterPendingDue: 'ಬಾಕಿ ಇರುವವರು',
+    khataFilterPendingBags: 'ಬಾಕಿ ಚೀಲಗಳು',
+    khataNoCustomers: 'ಇನ್ನೂ ಯಾವುದೇ ಗ್ರಾಹಕರ ಖಾತಾ ಇಲ್ಲ. ಗ್ರಾಹಕರ ಹೆಸರು ಅಥವಾ ಫೋನ್‌ನೊಂದಿಗೆ ತ್ವರಿತ ಬಿಲ್ ಉಳಿಸಿ.',
+    khataNoMatchingCustomers: 'ನಿಮ್ಮ ಹುಡುಕಾಟಕ್ಕೆ ಯಾವುದೇ ಗ್ರಾಹಕರು ಸಿಗಲಿಲ್ಲ.',
+    khataNoDb: 'ಗ್ರಾಹಕರ ಖಾತಾಕ್ಕೆ ಸ್ಥಳೀಯ ಸಂಗ್ರಹಣೆ ಬೇಕು. ದಯವಿಟ್ಟು ಆ್ಯಪ್ ಮರುತೆರೆಯಿರಿ.',
+    khataSettledBadge: 'ಚುಕ್ತಾ',
+    khataDueBadge: 'ಬಾಕಿ',
+    khataBagsBadge: '{count} ಚೀಲ ಹೊರಗೆ',
+    khataBackToList: 'ಎಲ್ಲಾ ಗ್ರಾಹಕರು',
+    khataRunningBalanceDue: 'ಒಟ್ಟು ಬಾಕಿ ಮೊತ್ತ',
+    khataPendingBagsTitle: 'ಬಾಕಿ ಚೀಲ / ಕ್ರೇಟ್',
+    khataDepositHeldShort: 'ಠೇವಣಿ ಹಿಡಿದಿದ್ದು',
+    khataTotalBilledLabel: 'ಒಟ್ಟು ಬಿಲ್',
+    khataTotalPaidLabel: 'ಒಟ್ಟು ಪಾವತಿ',
+    khataRecordPaymentBtn: 'ಒಟ್ಟಾರೆ ಪಾವತಿ ದಾಖಲಿಸಿ',
+    khataRecordPaymentTitle: 'ಒಟ್ಟಾರೆ ಪಾವತಿ (ಹಳೆಯ ಬಿಲ್‌ಗಳಿಂದ ಮೊದಲು)',
+    khataEnterAmountLabel: 'ಪಡೆದ ಮೊತ್ತ (₹)',
+    khataFullDueBtn: 'ಪೂರ್ಣ ಬಾಕಿ',
+    khataApplyPaymentBtn: 'ಪಾವತಿ ಅನ್ವಯಿಸಿ',
+    khataInvalidAmountError: 'ದಯವಿಟ್ಟು 0 ಗಿಂತ ಹೆಚ್ಚಿನ ಸರಿಯಾದ ಮೊತ್ತ ನಮೂದಿಸಿ.',
+    khataPaymentAppliedToast: '{count} ಬಿಲ್‌ಗಳಿಗೆ {amount} ಅನ್ವಯಿಸಲಾಗಿದೆ. ಉಳಿದ ಬಾಕಿ: {due}.',
+    khataAccountClearedToast: '{amount} ಅನ್ವಯಿಸಲಾಗಿದೆ. ಗ್ರಾಹಕರ ಖಾತಾ ಸಂಪೂರ್ಣ ಚುಕ್ತಾ ಆಗಿದೆ!',
+    khataSendWhatsappBtn: 'WhatsApp ನೆನಪಿಸುವಿಕೆ ಕಳುಹಿಸಿ',
+    khataWhatsappPhonePlaceholder: 'ಗ್ರಾಹಕರ WhatsApp ಸಂಖ್ಯೆ (ಐಚ್ಛಿಕ)',
+    khataExportPdfBtn: 'ಖಾತಾ ವಿವರ PDF ರಫ್ತು',
+    khataGeneratingPdf: 'ಖಾತಾ ವಿವರ PDF ತಯಾರಾಗುತ್ತಿದೆ…',
+    khataPdfDialogTitle: 'ಗ್ರಾಹಕರ ಖಾತಾ ವಿವರ PDF ಹಂಚಿಕೊಳ್ಳಿ',
+    khataPdfReadyToast: 'ಗ್ರಾಹಕರ ಖಾತಾ PDF ಹಂಚಲು ಸಿದ್ಧವಾಗಿದೆ.',
+    khataStatementTitle: 'ಗ್ರಾಹಕರ ಖಾತಾ ವಿವರ',
+    khataBillHistoryHeading: 'ಬಿಲ್ ಇತಿಹಾಸ',
+    khataColBill: 'ಬಿಲ್ ಸಂಖ್ಯೆ',
+    khataColDate: 'ದಿನಾಂಕ',
+    khataColItems: 'ವಸ್ತುಗಳು',
+    khataColTotal: 'ಒಟ್ಟು',
+    khataColPaid: 'ಪಾವತಿ',
+    khataColBalance: 'ಬಾಕಿ',
+    khataTotalDueLabel: 'ಒಟ್ಟು ಬಾಕಿ ಮೊತ್ತ',
+    khataUpiPayLabel: 'UPI ಐಡಿ ಮೂಲಕ ಪಾವತಿಸಿ',
+    khataWaGreeting: 'ನಮಸ್ಕಾರ {customer},',
+    khataWaBodyLine: '{shop} ಕಡೆಯಿಂದ ಬಾಕಿ ಪಾವತಿಯ ನೆನಪಿಸುವಿಕೆ.',
+    khataWaPendingBalanceLine: 'ಬಾಕಿ ಉದ್ರಿ ಮೊತ್ತ: {amount}',
+    khataWaPendingBagsLine: 'ಬಾಕಿ ಗೋಣಿ ಚೀಲ / ಕ್ರೇಟ್: {count} (ಠೇವಣಿ: {deposit})',
+    khataWaPayUpiLine: 'ನೇರವಾಗಿ UPI ಮೂಲಕ ಪಾವತಿಸಿ: {upi}',
+    khataWaClosingLine: 'ನಿಮ್ಮ ಸಹಕಾರಕ್ಕೆ ಧನ್ಯವಾದಗಳು.',
   },
   hi: {
     tagline: 'हर खेत की कहानी, एक ही डायरी में',
@@ -2855,5 +3008,56 @@ export const copy: Record<Language, Copy> = {
     gallaPdfReadyToast: 'क्लोज़िंग PDF शेयर के लिए तैयार है।',
     gallaDateLabel: 'तारीख',
     gallaNoDb: 'गल्ला सारांश के लिए लोकल स्टोरेज चाहिए। कृपया ऐप दोबारा खोलें।',
+    khataBtn: 'ग्राहक खाता',
+    khataTitle: 'ग्राहक खाता',
+    khataSubtitle: 'समूहबद्ध उधार लेजर, एकमुश्त भुगतान और 1-टैप WhatsApp रिमाइंडर।',
+    khataTotalMarketUdhaar: 'कुल बाजार उधार बकाया',
+    khataCustomersWithDue: 'बकाया वाले ग्राहक',
+    khataSearchPlaceholder: 'ग्राहक का नाम या फोन खोजें…',
+    khataFilterAll: 'सभी ग्राहक',
+    khataFilterPendingDue: 'बकाया',
+    khataFilterPendingBags: 'बकाया बोरी',
+    khataNoCustomers: 'अभी कोई ग्राहक खाता नहीं है। ग्राहक के नाम या फोन के साथ क्विक बिल सेव करें।',
+    khataNoMatchingCustomers: 'आपकी खोज या फ़िल्टर से कोई ग्राहक नहीं मिला।',
+    khataNoDb: 'ग्राहक खाता के लिए लोकल स्टोरेज चाहिए। कृपया ऐप दोबारा खोलें।',
+    khataSettledBadge: 'चुक्ता',
+    khataDueBadge: 'बकाया',
+    khataBagsBadge: '{count} बोरी बाहर',
+    khataBackToList: 'सभी ग्राहक',
+    khataRunningBalanceDue: 'कुल बकाया राशि',
+    khataPendingBagsTitle: 'बकाया बोरी / क्रेट',
+    khataDepositHeldShort: 'जमा डिपॉज़िट',
+    khataTotalBilledLabel: 'कुल बिल',
+    khataTotalPaidLabel: 'कुल भुगतान',
+    khataRecordPaymentBtn: 'एकमुश्त भुगतान दर्ज करें',
+    khataRecordPaymentTitle: 'एकमुश्त भुगतान (पुराने बिल पहले)',
+    khataEnterAmountLabel: 'प्राप्त राशि (₹)',
+    khataFullDueBtn: 'पूरा बकाया',
+    khataApplyPaymentBtn: 'भुगतान दर्ज करें',
+    khataInvalidAmountError: 'कृपया 0 से अधिक सही राशि डालें।',
+    khataPaymentAppliedToast: '{count} बिल पर {amount} दर्ज किया गया। शेष बकाया: {due}।',
+    khataAccountClearedToast: '{amount} दर्ज किया गया। ग्राहक का खाता पूरा चुक्ता हो गया!',
+    khataSendWhatsappBtn: 'WhatsApp रिमाइंडर भेजें',
+    khataWhatsappPhonePlaceholder: 'ग्राहक का WhatsApp नंबर (वैकल्पिक)',
+    khataExportPdfBtn: 'खाता स्टेटमेंट PDF',
+    khataGeneratingPdf: 'स्टेटमेंट PDF तैयार हो रहा है…',
+    khataPdfDialogTitle: 'ग्राहक खाता स्टेटमेंट PDF शेयर करें',
+    khataPdfReadyToast: 'ग्राहक स्टेटमेंट PDF शेयर के लिए तैयार है।',
+    khataStatementTitle: 'ग्राहक खाता स्टेटमेंट',
+    khataBillHistoryHeading: 'बिल इतिहास',
+    khataColBill: 'बिल #',
+    khataColDate: 'तारीख',
+    khataColItems: 'आइटम',
+    khataColTotal: 'कुल',
+    khataColPaid: 'जमा',
+    khataColBalance: 'बकाया',
+    khataTotalDueLabel: 'कुल बकाया राशि',
+    khataUpiPayLabel: 'UPI आईडी से भुगतान करें',
+    khataWaGreeting: 'नमस्ते {customer},',
+    khataWaBodyLine: '{shop} की ओर से बकाया भुगतान का विनम्र अनुस्मारक।',
+    khataWaPendingBalanceLine: 'बकाया उधार राशि: {amount}',
+    khataWaPendingBagsLine: 'बकाया बोरी / क्रेट: {count} (डिपॉज़िट: {deposit})',
+    khataWaPayUpiLine: 'तुरंत भुगतान के लिए UPI: {upi}',
+    khataWaClosingLine: 'आपके सहयोग के लिए धन्यवाद।',
   },
 };

@@ -101,7 +101,7 @@ export type Harvest = {
   updatedAt: string;
 } & SyncColumns;
 
-const SCHEMA_VERSION = 12;
+const SCHEMA_VERSION = 13;
 
 // Every syncable table except farm_profile (singleton, no uuid/tombstone needed).
 const SYNCABLE_TABLES = ['plots', 'crops', 'diary_entries', 'finance_entries', 'harvests'] as const;
@@ -542,7 +542,8 @@ async function createFreshV8Schema(database: SQLite.SQLiteDatabase): Promise<voi
       containerReturnedQty INTEGER DEFAULT 0,
       containerRefundedAmount REAL DEFAULT 0,
       paymentMethod TEXT DEFAULT 'cash',
-      pricingTier TEXT DEFAULT 'retail'
+      pricingTier TEXT DEFAULT 'retail',
+      customerPhone TEXT
     );
     CREATE INDEX IF NOT EXISTS idx_customer_bills_workspace_created
       ON customer_bills(workspaceId, createdAt DESC);
@@ -822,6 +823,12 @@ async function migrateToV12(database: SQLite.SQLiteDatabase): Promise<void> {
   await addColumnIfMissing(database, 'customer_bills', 'pricingTier', "pricingTier TEXT DEFAULT 'retail'");
 }
 
+// V13: Persist optional customer WhatsApp phone number on customer_bills for Customer Khata grouping & reminders.
+async function migrateToV13(database: SQLite.SQLiteDatabase): Promise<void> {
+  await ensureCustomerBillsTable(database);
+  await addColumnIfMissing(database, 'customer_bills', 'customerPhone', 'customerPhone TEXT');
+}
+
 function sleep(ms: number): Promise<void> {
   return new Promise(resolve => setTimeout(resolve, ms));
 }
@@ -858,6 +865,10 @@ async function openAndMigrateDatabase(dbName: string): Promise<SQLite.SQLiteData
       const hasPricingTier = await columnExists(database, 'customer_bills', 'pricingTier');
       if (!hasRateBook || !hasPaymentMethod || !hasPricingTier) {
         await migrateToV12(database);
+      }
+      const hasCustomerPhone = await columnExists(database, 'customer_bills', 'customerPhone');
+      if (!hasCustomerPhone) {
+        await migrateToV13(database);
       }
     }
     return database;
@@ -930,6 +941,10 @@ async function openAndMigrateDatabase(dbName: string): Promise<SQLite.SQLiteData
   }
   if (version < 12) {
     await migrateToV12(database);
+    version = 12;
+  }
+  if (version < 13) {
+    await migrateToV13(database);
   }
 
   await database.execAsync(`PRAGMA user_version = ${SCHEMA_VERSION}`);

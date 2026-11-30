@@ -17,6 +17,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import * as SQLite from 'expo-sqlite';
 import { BillQrModal } from '../components/BillQrModal';
+import { CustomerKhataModal } from '../components/CustomerKhataModal';
 import { FormField, VoiceMicButton } from '../components/FormField';
 import { FreshStockShareModal } from '../components/FreshStockShareModal';
 import { GallaSummaryModal } from '../components/GallaSummaryModal';
@@ -159,6 +160,7 @@ export function QuickBillModal({
   const [rateBookItems, setRateBookItems] = useState<RateBookItem[]>([]);
   const [showRateBookModal, setShowRateBookModal] = useState(false);
   const [showGallaModal, setShowGallaModal] = useState(false);
+  const [showKhataModal, setShowKhataModal] = useState(false);
 
   // Status, Recent Bills & Inline Collection/Return Flows
   const [validationError, setValidationError] = useState('');
@@ -457,6 +459,7 @@ export function QuickBillModal({
       const fallbackBill = buildFallbackBill({
         workspaceId,
         customerName: customerName.trim() || null,
+        customerPhone: customerPhone.trim() || null,
         itemsJson: JSON.stringify(items),
         items,
         totalAmount: totalPayableNow,
@@ -489,6 +492,7 @@ export function QuickBillModal({
         db,
         {
           customerName: customerName.trim() || null,
+          customerPhone: customerPhone.trim() || null,
           items,
           totalAmount: totalPayableNow,
           status: 'pending',
@@ -609,7 +613,15 @@ export function QuickBillModal({
   };
 
   const handleCloseModal = () => {
-    if (activeBill || showFreshStockModal || showRateBookModal || showGallaModal) return;
+    if (
+      activeBill ||
+      showFreshStockModal ||
+      showRateBookModal ||
+      showGallaModal ||
+      showKhataModal
+    ) {
+      return;
+    }
     Keyboard.dismiss();
     onClose();
   };
@@ -658,6 +670,14 @@ export function QuickBillModal({
               </Text>
             </View>
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+              <TouchableOpacity
+                onPress={() => setShowKhataModal(true)}
+                style={styles.headerActionPill}
+                accessibilityRole="button"
+                accessibilityLabel={t.khataBtn}
+              >
+                <Ionicons name="book-outline" size={15} color={GREEN} />
+              </TouchableOpacity>
               <TouchableOpacity
                 onPress={() => setShowRateBookModal(true)}
                 style={styles.headerActionPill}
@@ -1579,7 +1599,7 @@ export function QuickBillModal({
                       <View key={bill.id} style={styles.recentBillCard}>
                         <TouchableOpacity
                           onPress={() => {
-                            setActiveBillCustomerPhone('');
+                            setActiveBillCustomerPhone(bill.customerPhone ?? '');
                             setActiveBill(bill);
                           }}
                           style={styles.recentBillTop}
@@ -1899,6 +1919,21 @@ export function QuickBillModal({
         t={t}
         language={language}
         onClose={() => setShowGallaModal(false)}
+        onError={onError}
+      />
+
+      {/* Customer Khata (Grouped Udhaar Ledger) Modal */}
+      <CustomerKhataModal
+        visible={showKhataModal}
+        isMobile={isMobile}
+        db={db}
+        workspaceId={workspaceId}
+        workspaceName={workspaceName}
+        farmProfile={farmProfile}
+        t={t}
+        language={language}
+        onClose={() => setShowKhataModal(false)}
+        onUpdated={loadRecentBills}
         onError={onError}
       />
     </Modal>

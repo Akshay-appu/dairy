@@ -407,6 +407,7 @@ export async function restoreBackup(db: SQLite.SQLiteDatabase, data: BackupData,
       const containerRefundedAmount = Number(bill.containerRefundedAmount) || 0;
       const paymentMethod = normalizePaymentMethod(bill.paymentMethod);
       const pricingTier = normalizePricingTier(bill.pricingTier);
+      const customerPhone = bill.customerPhone?.trim() || null;
 
       await db.runAsync(
         `INSERT INTO customer_bills (
@@ -415,8 +416,8 @@ export async function restoreBackup(db: SQLite.SQLiteDatabase, data: BackupData,
            paymentMode, paidAmount, balanceDue,
            containerType, containerQty, containerDepositPerUnit, containerDepositTotal,
            containerReturnBy, containerReturnedQty, containerRefundedAmount,
-           paymentMethod, pricingTier
-         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+           paymentMethod, pricingTier, customerPhone
+         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
         workspaceId,
         bill.billCode || `BILL-${Date.now()}`,
         bill.customerName ?? null,
@@ -439,7 +440,8 @@ export async function restoreBackup(db: SQLite.SQLiteDatabase, data: BackupData,
         containerReturnedQty,
         containerRefundedAmount,
         paymentMethod,
-        pricingTier
+        pricingTier,
+        customerPhone
       );
     }
 

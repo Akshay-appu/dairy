@@ -10,6 +10,7 @@ import {
 import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
 import * as SQLite from 'expo-sqlite';
 import { PrimaryButton, SecondaryButton } from '../components/Buttons';
+import { CustomerKhataModal } from '../components/CustomerKhataModal';
 import { EmptyState } from '../components/EmptyState';
 import { FreshStockShareModal } from '../components/FreshStockShareModal';
 import { GallaSummaryModal } from '../components/GallaSummaryModal';
@@ -121,6 +122,7 @@ export function MarketScreen({
   const [freshStockVisible, setFreshStockVisible] = useState(false);
   const [rateBookVisible, setRateBookVisible] = useState(false);
   const [gallaVisible, setGallaVisible] = useState(false);
+  const [khataVisible, setKhataVisible] = useState(false);
   const [editingRecord, setEditingRecord] = useState<MarketRecord | null>(null);
   const [busyExportKey, setBusyExportKey] = useState<string | null>(null);
   const [driveStatusMsg, setDriveStatusMsg] = useState('');
@@ -286,6 +288,13 @@ export function MarketScreen({
             />
           </View>
         )}
+        <View style={{ flex: 1, minWidth: 165 }}>
+          <SecondaryButton
+            icon={<Ionicons name="book-outline" size={16} color={GREEN} />}
+            label={t.khataBtn}
+            onPress={() => setKhataVisible(true)}
+          />
+        </View>
         <View style={{ flex: 1, minWidth: 165 }}>
           <SecondaryButton
             icon={<Ionicons name="pricetags-outline" size={16} color={GREEN} />}
@@ -787,6 +796,19 @@ export function MarketScreen({
         t={t}
         language={language}
         onClose={() => setGallaVisible(false)}
+        onError={onError}
+      />
+
+      <CustomerKhataModal
+        visible={khataVisible}
+        isMobile={isMobile}
+        db={db ?? null}
+        workspaceId={workspaceId}
+        workspaceName={workspaceName}
+        farmProfile={farmProfile}
+        t={t}
+        language={language}
+        onClose={() => setKhataVisible(false)}
         onError={onError}
       />
     </View>
