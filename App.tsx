@@ -57,10 +57,66 @@ type Tab = 'Home' | 'Diary' | 'Farm' | 'Records' | 'More';
 // Complete any pending web or native OAuth redirect popup immediately at app startup
 WebBrowser.maybeCompleteAuthSession();
 
+function resolveWebFontUri(source: unknown): string | null {
+  if (typeof source === 'string' && source.trim()) {
+    return source;
+  }
+  if (source && typeof source === 'object') {
+    const obj = source as { uri?: unknown; localUri?: unknown; default?: unknown };
+    if (typeof obj.uri === 'string' && obj.uri.trim()) return obj.uri;
+    if (typeof obj.localUri === 'string' && obj.localUri.trim()) return obj.localUri;
+    if (typeof obj.default === 'string' && obj.default.trim()) return obj.default;
+  }
+  return null;
+}
+
+function injectWebVectorIconFontFaces(): Promise<void> {
+  if (Platform.OS !== 'web' || typeof document === 'undefined') {
+    return Promise.resolve();
+  }
+
+  const fontMap: Record<string, unknown> = {
+    ...Ionicons.font,
+    ...MaterialCommunityIcons.font,
+  };
+
+  const rules: string[] = [];
+  const families: string[] = [];
+
+  for (const [family, source] of Object.entries(fontMap)) {
+    const uri = resolveWebFontUri(source);
+    if (!uri) continue;
+    families.push(family);
+    rules.push(
+      `@font-face{font-family:${JSON.stringify(family)};src:url(${JSON.stringify(uri)}) format("truetype");font-style:normal;font-weight:400;font-display:block;}`
+    );
+  }
+
+  if (rules.length > 0 && document.head) {
+    const styleId = 'bsdiary-vector-icon-fonts';
+    let styleEl = document.getElementById(styleId) as HTMLStyleElement | null;
+    if (!styleEl) {
+      styleEl = document.createElement('style');
+      styleEl.id = styleId;
+      document.head.appendChild(styleEl);
+    }
+    styleEl.textContent = rules.join('\n');
+  }
+
+  const fontSet = (document as Document & { fonts?: FontFaceSet }).fonts;
+  if (fontSet && typeof fontSet.load === 'function' && families.length > 0) {
+    return Promise.allSettled(
+      families.map(family => fontSet.load(`16px ${JSON.stringify(family)}`))
+    ).then(() => undefined);
+  }
+
+  return Promise.resolve();
+}
+
 if (Platform.OS !== 'web') {
   void SplashScreen.preventAutoHideAsync().catch(() => {});
+  void openDatabase().catch(() => {});
 }
-void openDatabase().catch(() => {});
 
 function MainApp() {
   const [db, setDb] = useState<SQLite.SQLiteDatabase | null>(null);
@@ -131,8 +187,11 @@ function MainApp() {
         const database = await openDatabase();
         if (!alive) return;
         setDb(database);
-      } catch {
-        showAlert('Local storage error', 'Could not initialize the diary database. Please restart the app.');
+      } catch (err) {
+        console.error('[DB Init]', err);
+        if (Platform.OS !== 'web') {
+          showAlert('Local storage error', 'Could not initialize the diary database. Please restart the app.');
+        }
       } finally {
         if (alive) setDbReady(true);
       }
@@ -567,6 +626,7 @@ function MainApp() {
         workspaceId={activeWsId}
         workspaceName={workspaceName}
         farmProfile={profile.profile}
+        onRefreshProfile={profile.refresh}
         t={t}
         language={language}
         onClose={() => setShowQuickBill(false)}
@@ -596,15 +656,32 @@ export default function App() {
     ...Ionicons.font,
     ...MaterialCommunityIcons.font,
   });
+  const [webFontsReady, setWebFontsReady] = useState(Platform.OS !== 'web');
   const [fontTimedOut, setFontTimedOut] = useState(false);
 
   useEffect(() => {
-    if (fontsLoaded || fontError) return;
+    if (Platform.OS !== 'web') return;
+    let alive = true;
+    void injectWebVectorIconFontFaces()
+      .catch(() => {})
+      .finally(() => {
+        if (alive) setWebFontsReady(true);
+      });
+    return () => {
+      alive = false;
+    };
+  }, []);
+
+  useEffect(() => {
+    if (fontsLoaded || fontError || (Platform.OS === 'web' && webFontsReady)) return;
     const timer = setTimeout(() => setFontTimedOut(true), 2500);
     return () => clearTimeout(timer);
-  }, [fontsLoaded, fontError]);
+  }, [fontsLoaded, fontError, webFontsReady]);
 
-  const iconsReady = fontsLoaded || Boolean(fontError) || fontTimedOut;
+  const iconsReady =
+    Platform.OS === 'web'
+      ? webFontsReady || fontsLoaded || Boolean(fontError) || fontTimedOut
+      : fontsLoaded || Boolean(fontError) || fontTimedOut;
 
   const handleOpenAppFromReceipt = useCallback(() => {
     if (Platform.OS === 'web' && typeof window !== 'undefined') {

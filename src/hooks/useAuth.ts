@@ -36,6 +36,7 @@ export function authErrorKey(err: unknown): keyof import('../i18n/copy').Copy {
 
 export function useAuth() {
   const [user, setUser] = useState<User | null>(null);
+  const [emailVerified, setEmailVerified] = useState(false);
   const [loading, setLoading] = useState(isFirebaseConfigured);
 
   useEffect(() => {
@@ -43,6 +44,7 @@ export function useAuth() {
     try {
       const unsubscribe = onAuthStateChanged(auth, nextUser => {
         setUser(nextUser);
+        setEmailVerified(Boolean(nextUser?.emailVerified));
         setLoading(false);
       });
       return () => {
@@ -94,6 +96,17 @@ export function useAuth() {
     }
   }, [requireAuth]);
 
+  const reloadUser = useCallback(async (): Promise<boolean> => {
+    const currentUser = requireAuth().currentUser;
+    if (!currentUser) return false;
+    await currentUser.reload();
+    await currentUser.getIdToken(true).catch(() => {});
+    const verified = Boolean(currentUser.emailVerified);
+    setEmailVerified(verified);
+    setUser(currentUser);
+    return verified;
+  }, [requireAuth]);
+
   const signIn = useCallback(async (email: string, password: string) => {
     await signInWithEmailAndPassword(requireAuth(), email, password);
   }, [requireAuth]);
@@ -133,8 +146,8 @@ export function useAuth() {
   }, [requireAuth]);
 
   return {
-    user, loading, isFirebaseConfigured,
-    signUp, signIn, signOutUser, resetPassword, resendEmailVerification,
+    user, emailVerified, loading, isFirebaseConfigured,
+    signUp, signIn, signOutUser, resetPassword, resendEmailVerification, reloadUser,
     signInWithGoogleWeb, signInWithGoogleIdToken,
   };
 }

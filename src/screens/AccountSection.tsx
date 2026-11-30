@@ -45,16 +45,51 @@ const MANDI_ALARM_PRESETS = [
   { hour: 5, minute: 0, hhmm: '05:00' },
 ];
 
+async function convertWebUriToDataUrl(uri: string, fallbackMime: string = 'image/jpeg'): Promise<string> {
+  if (!uri || uri.startsWith('data:')) {
+    return uri;
+  }
+  try {
+    const response = await fetch(uri);
+    const blob = await response.blob();
+    const dataUrl = await new Promise<string>((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onloadend = () => {
+        if (typeof reader.result === 'string' && reader.result.startsWith('data:')) {
+          resolve(reader.result);
+        } else {
+          reject(new Error('Could not encode image as data URL'));
+        }
+      };
+      reader.onerror = () => reject(new Error('Failed to read image blob'));
+      reader.readAsDataURL(blob);
+    });
+    if (dataUrl.startsWith('data:application/octet-stream') && fallbackMime) {
+      return dataUrl.replace('data:application/octet-stream', `data:${fallbackMime}`);
+    }
+    return dataUrl;
+  } catch (err) {
+    console.warn('Could not convert web scanner image to data URL:', err);
+    return uri;
+  }
+}
+
 async function persistPaymentScannerUri(
   slot: 1 | 2 | 3,
   asset: ImagePicker.ImagePickerAsset
 ): Promise<string> {
   if (Platform.OS === 'web') {
+    const mime = asset.mimeType || 'image/jpeg';
     if (asset.base64) {
-      const mime = asset.mimeType || 'image/jpeg';
-      return `data:${mime};base64,${asset.base64}`;
+      const cleanBase64 = asset.base64.startsWith('data:')
+        ? asset.base64
+        : `data:${mime};base64,${asset.base64}`;
+      return cleanBase64;
     }
-    return asset.uri;
+    if (asset.uri.startsWith('data:')) {
+      return asset.uri;
+    }
+    return convertWebUriToDataUrl(asset.uri, mime);
   }
   try {
     const docDir = FileSystem?.documentDirectory;
@@ -123,6 +158,7 @@ export function AccountSection({
   const [previewingTone, setPreviewingTone] = useState(false);
   const [verificationNotice, setVerificationNotice] = useState('');
   const [resendingVerification, setResendingVerification] = useState(false);
+  const [refreshingVerification, setRefreshingVerification] = useState(false);
 
   // Owner Payment, Shop Identity & 3 Scanner Setup state
   const [shopNameDraft, setShopNameDraft] = useState('');
@@ -382,6 +418,21 @@ export function AccountSection({
     }
   };
 
+  const handleRefreshVerificationStatus = async () => {
+    setRefreshingVerification(true);
+    setVerificationNotice('');
+    try {
+      const verified = await auth.reloadUser();
+      setVerificationNotice(
+        verified ? t.emailVerifiedRefreshedMsg : t.emailStillNotVerifiedMsg
+      );
+    } catch {
+      setVerificationNotice(t.authErrorNetwork);
+    } finally {
+      setRefreshingVerification(false);
+    }
+  };
+
   const handleSubmitAuth = useCallback(async () => {
     setError('');
     setInfo('');
@@ -456,6 +507,7 @@ export function AccountSection({
     profile?.profile?.farmerName ||
     (auth.user?.email ? auth.user.email.split('@')[0] : 'Farmer');
 
+  const isEmailVerified = auth.emailVerified || Boolean(auth.user?.emailVerified);
   const locale = language === 'kn' ? 'kn-IN' : language === 'hi' ? 'hi-IN' : 'en-IN';
 
   return (
@@ -499,31 +551,51 @@ export function AccountSection({
                     <View
                       style={[
                         styles.verificationBadge,
-                        auth.user.emailVerified ? styles.verificationBadgeOk : styles.verificationBadgePending,
+                        isEmailVerified ? styles.verificationBadgeOk : styles.verificationBadgePending,
                       ]}
                     >
                       <Ionicons
-                        name={auth.user.emailVerified ? 'checkmark-circle' : 'mail-unread-outline'}
+                        name={isEmailVerified ? 'checkmark-circle' : 'mail-unread-outline'}
                         size={12}
-                        color={auth.user.emailVerified ? '#15803D' : '#B45309'}
+                        color={isEmailVerified ? '#15803D' : '#B45309'}
                       />
                       <Text
                         style={[
                           styles.verificationBadgeText,
-                          auth.user.emailVerified ? styles.verificationBadgeTextOk : styles.verificationBadgeTextPending,
+                          isEmailVerified ? styles.verificationBadgeTextOk : styles.verificationBadgeTextPending,
                         ]}
                       >
-                        {auth.user.emailVerified ? t.emailVerified : t.emailNotVerified}
+                        {isEmailVerified ? t.emailVerified : t.emailNotVerified}
                       </Text>
                     </View>
-                    {!auth.user.emailVerified && (
-                      <TouchableOpacity
-                        onPress={handleResendVerification}
-                        disabled={resendingVerification}
-                        hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
-                      >
-                        <Text style={styles.resendLinkText}>{t.resendVerificationEmail}</Text>
-                      </TouchableOpacity>
+                    {!isEmailVerified && (
+                      <>
+                        <TouchableOpacity
+                          onPress={handleResendVerification}
+                          disabled={resendingVerification || refreshingVerification}
+                          hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
+                        >
+                          <Text style={styles.resendLinkText}>{t.resendVerificationEmail}</Text>
+                        </TouchableOpacity>
+                        <TouchableOpacity
+                          onPress={() => void handleRefreshVerificationStatus()}
+                          disabled={refreshingVerification || resendingVerification}
+                          style={[
+                            styles.refreshStatusPill,
+                            refreshingVerification && styles.btnDisabled,
+                          ]}
+                          hitSlop={{ top: 4, bottom: 4, left: 4, right: 4 }}
+                        >
+                          {refreshingVerification ? (
+                            <ActivityIndicator size="small" color={GREEN} />
+                          ) : (
+                            <Ionicons name="refresh-outline" size={12} color={GREEN} />
+                          )}
+                          <Text style={styles.refreshStatusPillText}>
+                            {t.refreshVerificationStatusBtn}
+                          </Text>
+                        </TouchableOpacity>
+                      </>
                     )}
                   </View>
                 ) : null}
@@ -1208,6 +1280,22 @@ const styles = StyleSheet.create({
   },
   verificationBadgeTextPending: {
     color: '#B45309',
+  },
+  refreshStatusPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    borderRadius: 10,
+    backgroundColor: '#FFFFFF',
+    borderWidth: 1,
+    borderColor: '#A5D6A7',
+  },
+  refreshStatusPillText: {
+    fontSize: 11,
+    fontWeight: '700',
+    color: GREEN,
   },
   resendLinkText: {
     fontSize: 11,

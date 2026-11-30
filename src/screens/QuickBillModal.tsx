@@ -85,6 +85,7 @@ export function QuickBillModal({
   workspaceId,
   workspaceName,
   farmProfile,
+  onRefreshProfile,
   t,
   language,
   onClose,
@@ -96,6 +97,7 @@ export function QuickBillModal({
   workspaceId: string;
   workspaceName: string;
   farmProfile?: FarmProfile | null;
+  onRefreshProfile?: () => void | Promise<void>;
   t: Copy;
   language: Language;
   onClose: () => void;
@@ -163,6 +165,11 @@ export function QuickBillModal({
       console.warn('Failed to load recent customer bills:', err);
     }
   }, [db, workspaceId]);
+
+  useEffect(() => {
+    if (!visible) return;
+    void onRefreshProfile?.();
+  }, [visible, onRefreshProfile]);
 
   useEffect(() => {
     if (!visible || !db) return;

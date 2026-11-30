@@ -87,20 +87,22 @@ export function BillQrModal({
 
   const [activeTab, setActiveTab] = useState<QrTab>('pay');
   const [paySource, setPaySource] = useState<PaySource>(defaultPaySource);
-  const [lastBillId, setLastBillId] = useState<number | null>(null);
+  const [lastOpenedKey, setLastOpenedKey] = useState<string | null>(null);
   const [customerPhone, setCustomerPhone] = useState(initialCustomerPhone);
   const [sharingPdf, setSharingPdf] = useState(false);
   const [shareFeedback, setShareFeedback] = useState('');
   const [shareError, setShareError] = useState('');
 
-  const currentBillId = bill?.id ?? null;
-  if (visible && currentBillId !== lastBillId) {
-    setLastBillId(currentBillId);
-    setActiveTab('pay');
-    setPaySource(defaultPaySource);
-    setCustomerPhone(initialCustomerPhone);
-    setShareFeedback('');
-    setShareError('');
+  const currentOpenedKey = visible && bill ? `${bill.id}` : null;
+  if (currentOpenedKey !== lastOpenedKey) {
+    setLastOpenedKey(currentOpenedKey);
+    if (currentOpenedKey !== null) {
+      setActiveTab('pay');
+      setPaySource(defaultPaySource);
+      setCustomerPhone(initialCustomerPhone);
+      setShareFeedback('');
+      setShareError('');
+    }
   }
 
   // Exact amount to collect via dynamic UPI QR right now:
@@ -158,6 +160,15 @@ export function BillQrModal({
     return buildCustomerBillQrUrl(billPayload);
   }, [billPayload]);
 
+  const effectivePaySource: PaySource = useMemo(() => {
+    if (paySource === 'upi' && upiUri) return 'upi';
+    if (paySource !== 'upi' && scannerSlots.some(s => s.key === paySource)) {
+      return paySource;
+    }
+    if (upiUri) return 'upi';
+    return scannerSlots[0]?.key ?? 'upi';
+  }, [paySource, scannerSlots, upiUri]);
+
   if (!bill || !billPayload) return null;
 
   const normalizedWhatsappDigits = normalizeWhatsAppPhone(customerPhone);
@@ -198,7 +209,7 @@ export function BillQrModal({
     }
   };
 
-  const activeScanner = scannerSlots.find(s => s.key === paySource);
+  const activeScanner = scannerSlots.find(s => s.key === effectivePaySource);
   const formattedTotal = formatINR(bill.totalAmount);
   const formattedCollect = formatINR(upiCollectAmount);
   const payTabLabel = t.billQrTabPayUpi.replace('{amount}', formattedCollect);
@@ -353,18 +364,18 @@ export function BillQrModal({
                         onPress={() => setPaySource('upi')}
                         style={[
                           styles.switcherChip,
-                          paySource === 'upi' && styles.switcherChipActive,
+                          effectivePaySource === 'upi' && styles.switcherChipActive,
                         ]}
                       >
                         <Ionicons
                           name="flash-outline"
                           size={13}
-                          color={paySource === 'upi' ? '#FFFFFF' : GREEN}
+                          color={effectivePaySource === 'upi' ? '#FFFFFF' : GREEN}
                         />
                         <Text
                           style={[
                             styles.switcherChipText,
-                            paySource === 'upi' && styles.switcherChipTextActive,
+                            effectivePaySource === 'upi' && styles.switcherChipTextActive,
                           ]}
                         >
                           {t.billQrDynamicUpiOption}
@@ -373,7 +384,7 @@ export function BillQrModal({
                     )}
 
                     {scannerSlots.map(slot => {
-                      const active = paySource === slot.key;
+                      const active = effectivePaySource === slot.key;
                       return (
                         <TouchableOpacity
                           key={slot.key}
@@ -399,7 +410,7 @@ export function BillQrModal({
                   </View>
                 )}
 
-                {paySource === 'upi' && upiUri ? (
+                {effectivePaySource === 'upi' && upiUri ? (
                   <View style={styles.qrFrame}>
                     <QRCode
                       value={upiUri}

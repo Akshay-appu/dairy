@@ -156,6 +156,9 @@ export type Copy = {
   emailNotVerified: string;
   emailVerified: string;
   resendVerificationEmail: string;
+  refreshVerificationStatusBtn: string;
+  emailVerifiedRefreshedMsg: string;
+  emailStillNotVerifiedMsg: string;
   notificationsTitle: string;
   notificationsSubtitle: string;
   dailyReminder: string;
@@ -818,6 +821,9 @@ export const copy: Record<Language, Copy> = {
     emailNotVerified: 'Email not yet verified',
     emailVerified: 'Verified',
     resendVerificationEmail: 'Resend verification email',
+    refreshVerificationStatusBtn: 'Refresh Status',
+    emailVerifiedRefreshedMsg: 'Email verified! Your account status is updated.',
+    emailStillNotVerifiedMsg: 'Email not verified yet. Open the verification link in your inbox or spam folder, then tap Refresh Status.',
     notificationsTitle: 'Farm Reminders & Notifications',
     notificationsSubtitle: 'Automated morning alerts for crop stages and daily evening diary reminders.',
     dailyReminder: 'Daily 7:00 PM Farm Diary Reminder',
@@ -1466,6 +1472,9 @@ export const copy: Record<Language, Copy> = {
     emailNotVerified: 'ಇಮೇಲ್ ಇನ್ನೂ ದೃಢೀಕರಿಸಿಲ್ಲ',
     emailVerified: 'ದೃಢೀಕರಿಸಲಾಗಿದೆ',
     resendVerificationEmail: 'ದೃಢೀಕರಣ ಇಮೇಲ್ ಮತ್ತೆ ಕಳುಹಿಸಿ',
+    refreshVerificationStatusBtn: 'ಸ್ಥಿತಿ ರಿಫ್ರೆಶ್',
+    emailVerifiedRefreshedMsg: 'ಇಮೇಲ್ ದೃಢೀಕರಿಸಲಾಗಿದೆ! ನಿಮ್ಮ ಖಾತೆ ಸ್ಥಿತಿ ನವೀಕರಿಸಲಾಗಿದೆ.',
+    emailStillNotVerifiedMsg: 'ಇಮೇಲ್ ಇನ್ನೂ ದೃಢೀಕರಿಸಿಲ್ಲ. ನಿಮ್ಮ ಇನ್‌ಬಾಕ್ಸ್ ಅಥವಾ ಸ್ಪ್ಯಾಮ್ ಫೋಲ್ಡರ್‌ನಲ್ಲಿರುವ ಲಿಂಕ್ ತೆರೆದು ನಂತರ ಸ್ಥಿತಿ ರಿಫ್ರೆಶ್ ಒತ್ತಿ.',
     notificationsTitle: 'ಕೃಷಿ ಜ್ಞಾಪನೆಗಳು ಮತ್ತು ಎಚ್ಚರಿಕೆಗಳು',
     notificationsSubtitle: 'ಬೆಳೆ ಬೆಳವಣಿಗೆ ಹಂತದ ಬೆಳಗಿನ ಎಚ್ಚರಿಕೆಗಳು ಮತ್ತು ಪ್ರತಿದಿನ ಸಂಜೆಯ ಡೈರಿ ಜ್ಞಾಪನೆಗಳು.',
     dailyReminder: 'ಪ್ರತಿದಿನ ಸಂಜೆ 7:00 ಗಂಟೆಯ ಡೈರಿ ಜ್ಞಾಪನೆ',
@@ -2114,6 +2123,9 @@ export const copy: Record<Language, Copy> = {
     emailNotVerified: 'ईमेल अभी सत्यापित नहीं है',
     emailVerified: 'सत्यापित',
     resendVerificationEmail: 'सत्यापन ईमेल फिर से भेजें',
+    refreshVerificationStatusBtn: 'स्थिति रिफ़्रेश करें',
+    emailVerifiedRefreshedMsg: 'ईमेल सत्यापित हो गया! आपके खाते की स्थिति अपडेट हो गई है।',
+    emailStillNotVerifiedMsg: 'ईमेल अभी सत्यापित नहीं हुआ है। अपने इनबॉक्स या स्पैम फ़ोल्डर में सत्यापन लिंक खोलें, फिर स्थिति रिफ़्रेश करें दबाएँ।',
     notificationsTitle: 'कृषि अनुस्मारक और सूचनाएं',
     notificationsSubtitle: 'फसल अवस्था की सुबह की सूचनाएं और दैनिक शाम की डायरी याद दिलाने वाले अलर्ट।',
     dailyReminder: 'दैनिक शाम 7:00 बजे डायरी अनुस्मारक',
