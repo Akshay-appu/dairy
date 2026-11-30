@@ -487,6 +487,8 @@ function MainApp() {
             cardWidth={cardWidth}
             section={recordsSection}
             onSectionChange={setRecordsSection}
+            db={db}
+            workspaceId={activeWsId}
             workspaceName={workspaceName}
             farmProfile={profile.profile}
             activitiesCount={activities.entries.length}

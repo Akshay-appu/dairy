@@ -2,6 +2,7 @@ import { Platform } from 'react-native';
 import * as FileSystem from 'expo-file-system/legacy';
 import * as Print from 'expo-print';
 import * as Sharing from 'expo-sharing';
+import type { DailyGallaSummary } from '../db/customerBillsRepo';
 import type { Copy, Language } from '../i18n/copy';
 import {
   formatReturnDeadlineDisplay,
@@ -479,6 +480,199 @@ export async function shareFreshStockPdf(params: {
   await Sharing.shareAsync(finalUri, {
     mimeType: 'application/pdf',
     dialogTitle: params.t.freshStockPdfDialogTitle,
+    UTI: 'com.adobe.pdf',
+  });
+}
+
+
+export function buildDailyGallaHtml(params: {
+  summary: DailyGallaSummary;
+  shopIdentity: ResolvedShopIdentity;
+  dateFormatted: string;
+  t: Copy;
+  language: Language;
+}): string {
+  const { summary, shopIdentity, dateFormatted, t, language } = params;
+
+  const ownerLineParts = [
+    shopIdentity.ownerName ? `${escapeHtml(t.billOwnerLabel)}: ${escapeHtml(shopIdentity.ownerName)}` : '',
+    shopIdentity.shopPhone ? `${escapeHtml(t.billPhoneLabel)}: ${escapeHtml(shopIdentity.shopPhone)}` : '',
+  ].filter(Boolean);
+
+  const containersText = t.gallaContainersLine
+    .replace('{out}', String(summary.containersOut))
+    .replace('{returned}', String(summary.containersReturned));
+
+  const cashBillsText = t.gallaBillsCountLine.replace('{count}', String(summary.cashBillsCount));
+  const upiBillsText = t.gallaBillsCountLine.replace('{count}', String(summary.upiBillsCount));
+  const totalBillsText = t.gallaBillsCountLine.replace('{count}', String(summary.billsCount));
+
+  return `<!DOCTYPE html>
+<html lang="${escapeHtml(language)}">
+<head>
+  <meta charset="utf-8" />
+  <title>${escapeHtml(t.gallaTitle)} - ${escapeHtml(shopIdentity.shopName)} - ${escapeHtml(summary.dateYmd)}</title>
+  <style>
+    @page { size: auto; margin: 14mm; }
+    body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; color: #16241B; margin: 0; padding: 0; }
+    .wrap { max-width: 600px; margin: 0 auto; border: 1.5px solid #CBE0CF; border-radius: 16px; overflow: hidden; }
+    .hdr { background: #1B5E20; color: #FFFFFF; padding: 20px 22px; display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; }
+    .badge { display: inline-block; background: rgba(255,255,255,0.16); border: 1px solid rgba(255,255,255,0.3); border-radius: 8px; padding: 4px 10px; font-size: 11px; font-weight: 800; letter-spacing: 0.4px; margin-bottom: 6px; }
+    .shop { margin: 0; font-size: 22px; font-weight: 800; line-height: 1.25; }
+    .owner { margin: 5px 0 0; font-size: 13px; font-weight: 600; color: #E8F5E9; }
+    .date-pill { background: rgba(255,255,255,0.16); border: 1px solid rgba(255,255,255,0.3); border-radius: 10px; padding: 7px 11px; font-size: 12px; font-weight: 800; white-space: nowrap; text-align: right; }
+    .body { padding: 18px 22px; }
+    .hero { background: #EDF7EE; border: 2px solid #246B3B; border-radius: 14px; padding: 16px 18px; margin-bottom: 16px; }
+    .hero-label { font-size: 12px; font-weight: 800; text-transform: uppercase; letter-spacing: 0.4px; color: #1B5E20; }
+    .hero-val { font-size: 28px; font-weight: 900; color: #16241B; margin: 6px 0 4px; }
+    .hero-sub { font-size: 11px; color: #5C6F62; font-weight: 600; }
+    .sec-title { font-size: 12px; font-weight: 800; text-transform: uppercase; letter-spacing: 0.4px; color: #246B3B; margin: 16px 0 8px; }
+    .grid2 { display: flex; gap: 10px; margin-bottom: 10px; }
+    .card { flex: 1; border: 1px solid #DCE8DE; border-radius: 12px; padding: 12px 14px; background: #FAFDFB; }
+    .card-lbl { font-size: 12px; color: #5C6F62; font-weight: 700; }
+    .card-val { font-size: 18px; font-weight: 800; color: #16241B; margin-top: 4px; }
+    .card-meta { font-size: 11px; color: #66756B; margin-top: 3px; }
+    .tbl { width: 100%; border-collapse: collapse; font-size: 13px; border: 1px solid #DCE8DE; border-radius: 10px; overflow: hidden; }
+    .tbl td { padding: 9px 12px; border-bottom: 1px solid #E5EFE7; }
+    .tbl tr:last-child td { border-bottom: none; }
+    .tbl .val { text-align: right; font-weight: 800; color: #16241B; white-space: nowrap; }
+    .tbl .warn { color: #B45309; }
+    .tbl .green { color: #15803D; }
+    .tbl .blue { color: #1D4ED8; }
+    .ftr { padding: 12px 20px; text-align: center; font-size: 11px; color: #5C6F62; background: #F9FCF9; border-top: 1px solid #E5EFE7; }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <div class="hdr">
+      <div>
+        <div class="badge">${escapeHtml(t.gallaTitle)}</div>
+        <div class="shop">${escapeHtml(shopIdentity.shopName)}</div>
+        ${ownerLineParts.length > 0 ? `<div class="owner">${ownerLineParts.join(' &middot; ')}</div>` : ''}
+      </div>
+      <div class="date-pill">
+        <div>${escapeHtml(t.gallaDateLabel)}: ${escapeHtml(dateFormatted)}</div>
+        <div style="font-size:11px;font-weight:600;margin-top:3px;color:#E8F5E9;">${escapeHtml(totalBillsText)}</div>
+      </div>
+    </div>
+    <div class="body">
+      <div class="hero">
+        <div class="hero-label">${escapeHtml(t.gallaExpectedCash)}</div>
+        <div class="hero-val">${escapeHtml(formatINR(summary.expectedCashInDrawer))}</div>
+        <div class="hero-sub">${escapeHtml(t.gallaExpectedCashFormula)}</div>
+      </div>
+
+      <div class="sec-title">${escapeHtml(t.gallaPaymentsSection)}</div>
+      <div class="grid2">
+        <div class="card">
+          <div class="card-lbl">${escapeHtml(t.gallaCashCollected)}</div>
+          <div class="card-val" style="color:#15803D;">${escapeHtml(formatINR(summary.cashCollected))}</div>
+          <div class="card-meta">${escapeHtml(cashBillsText)}</div>
+        </div>
+        <div class="card">
+          <div class="card-lbl">${escapeHtml(t.gallaUpiCollected)}</div>
+          <div class="card-val" style="color:#1D4ED8;">${escapeHtml(formatINR(summary.upiCollected))}</div>
+          <div class="card-meta">${escapeHtml(upiBillsText)}</div>
+        </div>
+      </div>
+
+      <div class="sec-title">${escapeHtml(t.gallaSalesSection)}</div>
+      <table class="tbl">
+        <tbody>
+          <tr>
+            <td>${escapeHtml(t.gallaTotalSales)}</td>
+            <td class="val">${escapeHtml(formatINR(summary.grossProduceSales))}</td>
+          </tr>
+          <tr>
+            <td>${escapeHtml(t.gallaDiscounts)}</td>
+            <td class="val green">-${escapeHtml(formatINR(summary.discountsGiven))}</td>
+          </tr>
+          <tr>
+            <td>${escapeHtml(t.gallaNetSales)}</td>
+            <td class="val">${escapeHtml(formatINR(summary.netProduceSales))}</td>
+          </tr>
+          <tr>
+            <td>${escapeHtml(t.gallaNewUdhaar)}</td>
+            <td class="val warn">${escapeHtml(formatINR(summary.newUdhaarGiven))}</td>
+          </tr>
+        </tbody>
+      </table>
+
+      <div class="sec-title">${escapeHtml(t.gallaDepositsSection)}</div>
+      <table class="tbl">
+        <tbody>
+          <tr>
+            <td>${escapeHtml(t.gallaDepositsHeld)}</td>
+            <td class="val blue">${escapeHtml(formatINR(summary.depositsHeld))}</td>
+          </tr>
+          <tr>
+            <td>${escapeHtml(t.gallaDepositsRefunded)}</td>
+            <td class="val">${escapeHtml(formatINR(summary.depositsRefunded))}</td>
+          </tr>
+          <tr>
+            <td>${escapeHtml(containersText)}</td>
+            <td class="val">${summary.containersOut} / ${summary.containersReturned}</td>
+          </tr>
+        </tbody>
+      </table>
+
+      <div class="sec-title">${escapeHtml(t.gallaTierBreakdown)}</div>
+      <div class="grid2">
+        <div class="card">
+          <div class="card-lbl">${escapeHtml(t.gallaRetailBills)}</div>
+          <div class="card-val">${summary.retailBillsCount}</div>
+        </div>
+        <div class="card">
+          <div class="card-lbl">${escapeHtml(t.gallaWholesaleBills)}</div>
+          <div class="card-val">${summary.wholesaleBillsCount}</div>
+        </div>
+      </div>
+    </div>
+    <div class="ftr">${escapeHtml(t.webReceiptPoweredBy)}</div>
+  </div>
+</body>
+</html>`;
+}
+
+export async function shareDailyGallaPdf(params: {
+  summary: DailyGallaSummary;
+  shopIdentity: ResolvedShopIdentity;
+  dateFormatted: string;
+  t: Copy;
+  language: Language;
+}): Promise<void> {
+  const html = buildDailyGallaHtml(params);
+
+  if (Platform.OS === 'web') {
+    printHtmlOnWeb(html);
+    return;
+  }
+
+  const { uri } = await Print.printToFileAsync({ html, base64: false });
+  const baseDir = FileSystem.cacheDirectory ?? FileSystem.documentDirectory;
+  let finalUri = uri;
+
+  if (baseDir) {
+    const safeShop = sanitizeFilenamePart(params.shopIdentity.shopName);
+    const safeDate = sanitizeFilenamePart(params.summary.dateYmd);
+    const namedUri = `${baseDir}BhoomiShakti-Galla-${safeShop}-${safeDate}.pdf`;
+    try {
+      await FileSystem.deleteAsync(namedUri, { idempotent: true });
+      await FileSystem.moveAsync({ from: uri, to: namedUri });
+      finalUri = namedUri;
+    } catch {
+      finalUri = uri;
+    }
+  }
+
+  const canShare = await Sharing.isAvailableAsync();
+  if (!canShare) {
+    throw new Error(params.t.exportSharingUnavailable);
+  }
+
+  await Sharing.shareAsync(finalUri, {
+    mimeType: 'application/pdf',
+    dialogTitle: params.t.gallaPdfDialogTitle,
     UTI: 'com.adobe.pdf',
   });
 }

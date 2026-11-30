@@ -8,9 +8,12 @@ import {
   View,
 } from 'react-native';
 import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
+import * as SQLite from 'expo-sqlite';
 import { PrimaryButton, SecondaryButton } from '../components/Buttons';
 import { EmptyState } from '../components/EmptyState';
 import { FreshStockShareModal } from '../components/FreshStockShareModal';
+import { GallaSummaryModal } from '../components/GallaSummaryModal';
+import { RateBookModal } from '../components/RateBookModal';
 import { Stat } from '../components/Stat';
 import {
   formatMarketSlipCode,
@@ -48,6 +51,8 @@ export function MarketScreen({
   isMobile,
   gridColumns,
   cardWidth,
+  db,
+  workspaceId = 'default',
   workspaceName,
   farmProfile,
   marketRecords,
@@ -62,6 +67,8 @@ export function MarketScreen({
   isMobile: boolean;
   gridColumns: number;
   cardWidth: DimensionValue;
+  db?: SQLite.SQLiteDatabase | null;
+  workspaceId?: string;
   workspaceName: string;
   farmProfile?: FarmProfile | null;
   marketRecords: {
@@ -112,6 +119,8 @@ export function MarketScreen({
 
   const [modalVisible, setModalVisible] = useState(false);
   const [freshStockVisible, setFreshStockVisible] = useState(false);
+  const [rateBookVisible, setRateBookVisible] = useState(false);
+  const [gallaVisible, setGallaVisible] = useState(false);
   const [editingRecord, setEditingRecord] = useState<MarketRecord | null>(null);
   const [busyExportKey, setBusyExportKey] = useState<string | null>(null);
   const [driveStatusMsg, setDriveStatusMsg] = useState('');
@@ -277,6 +286,20 @@ export function MarketScreen({
             />
           </View>
         )}
+        <View style={{ flex: 1, minWidth: 165 }}>
+          <SecondaryButton
+            icon={<Ionicons name="pricetags-outline" size={16} color={GREEN} />}
+            label={t.rateBookBtn}
+            onPress={() => setRateBookVisible(true)}
+          />
+        </View>
+        <View style={{ flex: 1, minWidth: 165 }}>
+          <SecondaryButton
+            icon={<Ionicons name="cash-outline" size={16} color={GREEN} />}
+            label={t.gallaBtn}
+            onPress={() => setGallaVisible(true)}
+          />
+        </View>
         <View style={{ flex: 1, minWidth: 165 }}>
           <SecondaryButton
             icon={<Ionicons name="leaf-outline" size={16} color={GREEN} />}
@@ -740,6 +763,30 @@ export function MarketScreen({
         t={t}
         language={language}
         onClose={() => setFreshStockVisible(false)}
+        onError={onError}
+      />
+
+      <RateBookModal
+        visible={rateBookVisible}
+        isMobile={isMobile}
+        db={db ?? null}
+        workspaceId={workspaceId}
+        t={t}
+        language={language}
+        onClose={() => setRateBookVisible(false)}
+        onError={onError}
+      />
+
+      <GallaSummaryModal
+        visible={gallaVisible}
+        isMobile={isMobile}
+        db={db ?? null}
+        workspaceId={workspaceId}
+        workspaceName={workspaceName}
+        farmProfile={farmProfile}
+        t={t}
+        language={language}
+        onClose={() => setGallaVisible(false)}
         onError={onError}
       />
     </View>

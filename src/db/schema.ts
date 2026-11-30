@@ -5,6 +5,7 @@ export * from './cropSchedulesRepo';
 export * from './vaultRepo';
 export * from './marketRecordsRepo';
 export * from './customerBillsRepo';
+export * from './rateBookRepo';
 
 // Sync bookkeeping columns shared by every syncable table:
 //   uuid         - stable cross-device identity; also the Firestore doc id
@@ -100,7 +101,7 @@ export type Harvest = {
   updatedAt: string;
 } & SyncColumns;
 
-const SCHEMA_VERSION = 11;
+const SCHEMA_VERSION = 12;
 
 // Every syncable table except farm_profile (singleton, no uuid/tombstone needed).
 const SYNCABLE_TABLES = ['plots', 'crops', 'diary_entries', 'finance_entries', 'harvests'] as const;
@@ -539,10 +540,24 @@ async function createFreshV8Schema(database: SQLite.SQLiteDatabase): Promise<voi
       containerDepositTotal REAL DEFAULT 0,
       containerReturnBy TEXT,
       containerReturnedQty INTEGER DEFAULT 0,
-      containerRefundedAmount REAL DEFAULT 0
+      containerRefundedAmount REAL DEFAULT 0,
+      paymentMethod TEXT DEFAULT 'cash',
+      pricingTier TEXT DEFAULT 'retail'
     );
     CREATE INDEX IF NOT EXISTS idx_customer_bills_workspace_created
       ON customer_bills(workspaceId, createdAt DESC);
+
+    CREATE TABLE IF NOT EXISTS rate_book_items (
+      id TEXT PRIMARY KEY,
+      workspaceId TEXT NOT NULL,
+      name TEXT NOT NULL,
+      unit TEXT DEFAULT 'kg',
+      retailPrice REAL DEFAULT 0,
+      wholesalePrice REAL DEFAULT 0,
+      createdAt TEXT,
+      updatedAt TEXT
+    );
+    CREATE INDEX IF NOT EXISTS idx_rate_book_items_workspace ON rate_book_items(workspaceId);
   `);
 
   const now = new Date().toISOString();
@@ -786,6 +801,27 @@ async function migrateToV11(database: SQLite.SQLiteDatabase): Promise<void> {
   await addColumnIfMissing(database, 'farm_profile', 'shopPhone', 'shopPhone TEXT');
 }
 
+// V12: Saved Rate Book (retail / wholesale price list) + Cash/UPI payment method and
+// pricing tier on customer bills. Purely additive and idempotent (safe to re-run on web).
+async function migrateToV12(database: SQLite.SQLiteDatabase): Promise<void> {
+  await database.execAsync(`
+    CREATE TABLE IF NOT EXISTS rate_book_items (
+      id TEXT PRIMARY KEY,
+      workspaceId TEXT NOT NULL,
+      name TEXT NOT NULL,
+      unit TEXT DEFAULT 'kg',
+      retailPrice REAL DEFAULT 0,
+      wholesalePrice REAL DEFAULT 0,
+      createdAt TEXT,
+      updatedAt TEXT
+    );
+    CREATE INDEX IF NOT EXISTS idx_rate_book_items_workspace ON rate_book_items(workspaceId);
+  `);
+  await ensureCustomerBillsTable(database);
+  await addColumnIfMissing(database, 'customer_bills', 'paymentMethod', "paymentMethod TEXT DEFAULT 'cash'");
+  await addColumnIfMissing(database, 'customer_bills', 'pricingTier', "pricingTier TEXT DEFAULT 'retail'");
+}
+
 function sleep(ms: number): Promise<void> {
   return new Promise(resolve => setTimeout(resolve, ms));
 }
@@ -808,7 +844,7 @@ async function openAndMigrateDatabase(dbName: string): Promise<SQLite.SQLiteData
 
   // Fast path: schema already at current version
   if (version >= SCHEMA_VERSION) {
-    // On web, guard against stale/partially migrated browser caches by verifying key V9-V11 pieces idempotently
+    // On web, guard against stale/partially migrated browser caches by verifying key V9-V12 pieces idempotently
     if (Platform.OS === 'web') {
       const hasShopName = await columnExists(database, 'farm_profile', 'shopName');
       const hasBills = await tableExists(database, 'customer_bills');
@@ -816,6 +852,12 @@ async function openAndMigrateDatabase(dbName: string): Promise<SQLite.SQLiteData
         await migrateToV9(database);
         await migrateToV10(database);
         await migrateToV11(database);
+      }
+      const hasRateBook = await tableExists(database, 'rate_book_items');
+      const hasPaymentMethod = await columnExists(database, 'customer_bills', 'paymentMethod');
+      const hasPricingTier = await columnExists(database, 'customer_bills', 'pricingTier');
+      if (!hasRateBook || !hasPaymentMethod || !hasPricingTier) {
+        await migrateToV12(database);
       }
     }
     return database;
@@ -884,6 +926,10 @@ async function openAndMigrateDatabase(dbName: string): Promise<SQLite.SQLiteData
   }
   if (version < 11) {
     await migrateToV11(database);
+    version = 11;
+  }
+  if (version < 12) {
+    await migrateToV12(database);
   }
 
   await database.execAsync(`PRAGMA user_version = ${SCHEMA_VERSION}`);

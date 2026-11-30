@@ -12,14 +12,19 @@ import {
   VaultDocument,
 } from './schema';
 import { listCropSchedules } from './cropSchedulesRepo';
-import { listCustomerBills } from './customerBillsRepo';
+import {
+  listCustomerBills,
+  normalizePaymentMethod,
+  normalizePricingTier,
+} from './customerBillsRepo';
 import { listMarketRecords } from './marketRecordsRepo';
 import { getProfile } from './profileRepo';
+import { listRateBookItems, normalizeRateBookUnit, type RateBookItem } from './rateBookRepo';
 import { listVaultDocuments } from './vaultRepo';
 import { uuidv4 } from '../utils/uuid';
 
 export const BACKUP_FORMAT = 'bhoomishakti-backup';
-export const BACKUP_VERSION = 3;
+export const BACKUP_VERSION = 4;
 
 export type BackupData = {
   format: typeof BACKUP_FORMAT;
@@ -35,6 +40,7 @@ export type BackupData = {
   cropSchedules: CropSchedule[];
   vaultDocuments: VaultDocument[];
   customerBills: CustomerBill[];
+  rateBookItems: RateBookItem[];
 };
 
 export type BackupCounts = {
@@ -48,6 +54,7 @@ export type BackupCounts = {
   cropSchedules: number;
   vaultDocuments: number;
   customerBills: number;
+  rateBookItems: number;
 };
 
 export function countBackup(data: BackupData): BackupCounts {
@@ -62,6 +69,7 @@ export function countBackup(data: BackupData): BackupCounts {
     cropSchedules: (data.cropSchedules ?? []).length,
     vaultDocuments: (data.vaultDocuments ?? []).length,
     customerBills: (data.customerBills ?? []).length,
+    rateBookItems: (data.rateBookItems ?? []).length,
   };
 }
 
@@ -79,6 +87,7 @@ export async function buildBackup(db: SQLite.SQLiteDatabase, ownerId: string | n
     cropSchedules,
     vaultDocuments,
     customerBills,
+    rateBookItems,
   ] = await Promise.all([
     getProfile(db, ownerId, workspaceId),
     db.getAllAsync<Plot>('SELECT * FROM plots WHERE deletedAt IS NULL AND (userId IS ?) AND workspaceId = ?', ownerId, workspaceId),
@@ -90,6 +99,7 @@ export async function buildBackup(db: SQLite.SQLiteDatabase, ownerId: string | n
     listCropSchedules(db, workspaceId),
     listVaultDocuments(db, workspaceId),
     listCustomerBills(db, workspaceId),
+    listRateBookItems(db, workspaceId),
   ]);
   return {
     format: BACKUP_FORMAT,
@@ -105,11 +115,12 @@ export async function buildBackup(db: SQLite.SQLiteDatabase, ownerId: string | n
     cropSchedules,
     vaultDocuments,
     customerBills,
+    rateBookItems,
   };
 }
 
 // Validates shape only (not exhaustively) before anything touches the DB.
-// Backward-compatible with v1/v2 backups where newer collections were absent.
+// Backward-compatible with v1/v2/v3 backups where newer collections were absent.
 export function parseBackup(text: string): BackupData {
   let json: unknown;
   try {
@@ -129,7 +140,8 @@ export function parseBackup(text: string): BackupData {
     (obj.marketRecords !== undefined && !Array.isArray(obj.marketRecords)) ||
     (obj.cropSchedules !== undefined && !Array.isArray(obj.cropSchedules)) ||
     (obj.vaultDocuments !== undefined && !Array.isArray(obj.vaultDocuments)) ||
-    (obj.customerBills !== undefined && !Array.isArray(obj.customerBills))
+    (obj.customerBills !== undefined && !Array.isArray(obj.customerBills)) ||
+    (obj.rateBookItems !== undefined && !Array.isArray(obj.rateBookItems))
   ) {
     throw new Error('invalid-shape');
   }
@@ -139,6 +151,7 @@ export function parseBackup(text: string): BackupData {
     cropSchedules: Array.isArray(obj.cropSchedules) ? (obj.cropSchedules as CropSchedule[]) : [],
     vaultDocuments: Array.isArray(obj.vaultDocuments) ? (obj.vaultDocuments as VaultDocument[]) : [],
     customerBills: Array.isArray(obj.customerBills) ? (obj.customerBills as CustomerBill[]) : [],
+    rateBookItems: Array.isArray(obj.rateBookItems) ? (obj.rateBookItems as RateBookItem[]) : [],
   };
 }
 
@@ -156,6 +169,7 @@ export async function restoreBackup(db: SQLite.SQLiteDatabase, data: BackupData,
     );
     await db.runAsync('DELETE FROM market_records WHERE (userId IS ?) AND workspaceId = ?', ownerId, workspaceId);
     await db.runAsync('DELETE FROM customer_bills WHERE workspaceId = ?', workspaceId);
+    await db.runAsync('DELETE FROM rate_book_items WHERE workspaceId = ?', workspaceId);
     await db.runAsync('DELETE FROM crop_schedules WHERE workspaceId = ?', workspaceId);
     await db.runAsync('DELETE FROM vault_documents WHERE workspaceId = ?', workspaceId);
     await db.runAsync('DELETE FROM harvests WHERE (userId IS ?) AND workspaceId = ?', ownerId, workspaceId);
@@ -391,6 +405,8 @@ export async function restoreBackup(db: SQLite.SQLiteDatabase, data: BackupData,
       const containerReturnBy = bill.containerReturnBy ?? null;
       const containerReturnedQty = Math.max(0, Math.floor(Number(bill.containerReturnedQty) || 0));
       const containerRefundedAmount = Number(bill.containerRefundedAmount) || 0;
+      const paymentMethod = normalizePaymentMethod(bill.paymentMethod);
+      const pricingTier = normalizePricingTier(bill.pricingTier);
 
       await db.runAsync(
         `INSERT INTO customer_bills (
@@ -398,8 +414,9 @@ export async function restoreBackup(db: SQLite.SQLiteDatabase, data: BackupData,
            subtotalAmount, discountType, discountValue, discountAmount,
            paymentMode, paidAmount, balanceDue,
            containerType, containerQty, containerDepositPerUnit, containerDepositTotal,
-           containerReturnBy, containerReturnedQty, containerRefundedAmount
-         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+           containerReturnBy, containerReturnedQty, containerRefundedAmount,
+           paymentMethod, pricingTier
+         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
         workspaceId,
         bill.billCode || `BILL-${Date.now()}`,
         bill.customerName ?? null,
@@ -420,7 +437,29 @@ export async function restoreBackup(db: SQLite.SQLiteDatabase, data: BackupData,
         containerDepositTotal,
         containerReturnBy,
         containerReturnedQty,
-        containerRefundedAmount
+        containerRefundedAmount,
+        paymentMethod,
+        pricingTier
+      );
+    }
+
+    for (const item of data.rateBookItems ?? []) {
+      const name = String(item?.name ?? '').trim();
+      if (!name) continue;
+      const retail = Number(item.retailPrice);
+      const wholesale = Number(item.wholesalePrice);
+      await db.runAsync(
+        `INSERT OR REPLACE INTO rate_book_items (
+           id, workspaceId, name, unit, retailPrice, wholesalePrice, createdAt, updatedAt
+         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+        item.id || uuidv4(),
+        workspaceId,
+        name,
+        normalizeRateBookUnit(item.unit),
+        Number.isFinite(retail) && retail > 0 ? retail : 0,
+        Number.isFinite(wholesale) && wholesale > 0 ? wholesale : 0,
+        item.createdAt || now,
+        item.updatedAt || item.createdAt || now
       );
     }
   });

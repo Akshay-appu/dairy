@@ -19,6 +19,8 @@ import * as SQLite from 'expo-sqlite';
 import { BillQrModal } from '../components/BillQrModal';
 import { FormField, VoiceMicButton } from '../components/FormField';
 import { FreshStockShareModal } from '../components/FreshStockShareModal';
+import { GallaSummaryModal } from '../components/GallaSummaryModal';
+import { getRateBookUnitLabel, RateBookModal } from '../components/RateBookModal';
 import {
   createCustomerBill,
   listCustomerBills,
@@ -27,9 +29,17 @@ import {
   updateCustomerBillStatus,
   type BillContainerType,
   type BillDiscountType,
+  type BillPaymentMethod,
   type BillPaymentMode,
+  type BillPricingTier,
   type CustomerBill,
 } from '../db/customerBillsRepo';
+import {
+  listRateBookItems,
+  rateForTier,
+  type RateBookItem,
+  type RateBookUnit,
+} from '../db/rateBookRepo';
 import type { FarmProfile } from '../db/schema';
 import type { Copy, Language } from '../i18n/copy';
 import { quickVegetableNames } from '../i18n/vocab';
@@ -49,7 +59,11 @@ import { uuidv4 } from '../utils/uuid';
 type BillRowDraft = {
   key: string;
   name: string;
+  qtyText: string;
   priceText: string;
+  rateBookItemId?: string | null;
+  unitRate?: number | null;
+  unit?: RateBookUnit | null;
 };
 
 type RecentBillsTab = 'all' | 'dues' | 'bags';
@@ -58,7 +72,11 @@ function makeEmptyRow(name: string = ''): BillRowDraft {
   return {
     key: uuidv4(),
     name,
+    qtyText: '1',
     priceText: '',
+    rateBookItemId: null,
+    unitRate: null,
+    unit: null,
   };
 }
 
@@ -131,9 +149,16 @@ export function QuickBillModal({
     formatReturnDeadlinePreset('tomorrow')
   );
 
-  // Payment Mode (Full Paid / Partial Pay / Full Udhaar)
+  // Payment Mode (Full Paid / Partial Pay / Full Udhaar) & Method (Cash / UPI)
   const [paymentMode, setPaymentMode] = useState<BillPaymentMode>('paid');
+  const [paymentMethod, setPaymentMethod] = useState<BillPaymentMethod>('cash');
   const [paidNowText, setPaidNowText] = useState('');
+
+  // Pricing Tier (Retail / Wholesale) & Saved Rate Book
+  const [pricingTier, setPricingTier] = useState<BillPricingTier>('retail');
+  const [rateBookItems, setRateBookItems] = useState<RateBookItem[]>([]);
+  const [showRateBookModal, setShowRateBookModal] = useState(false);
+  const [showGallaModal, setShowGallaModal] = useState(false);
 
   // Status, Recent Bills & Inline Collection/Return Flows
   const [validationError, setValidationError] = useState('');
@@ -176,12 +201,16 @@ export function QuickBillModal({
     let alive = true;
     (async () => {
       try {
-        const list = await listCustomerBills(db, workspaceId, 40);
+        const [billsList, rateList] = await Promise.all([
+          listCustomerBills(db, workspaceId, 40),
+          listRateBookItems(db, workspaceId),
+        ]);
         if (alive) {
-          setRecentBills(list);
+          setRecentBills(billsList);
+          setRateBookItems(rateList);
         }
       } catch (err) {
-        console.warn('Failed to load recent customer bills:', err);
+        console.warn('Failed to load Quick Bill data:', err);
       }
     })();
     return () => {
@@ -260,12 +289,110 @@ export function QuickBillModal({
     setDepositExpanded(false);
     setContainerQtyText('');
     setPaymentMode('paid');
+    setPaymentMethod('cash');
     setPaidNowText('');
     setValidationError('');
   };
 
   const updateRow = (key: string, patch: Partial<BillRowDraft>) => {
     setRows(prev => prev.map(r => (r.key === key ? { ...r, ...patch } : r)));
+    if (validationError) setValidationError('');
+    if (toastMessage) setToastMessage('');
+  };
+
+  const handleRowQtyChange = (key: string, rawQty: string) => {
+    const cleanQty = sanitizeTypedPrice(rawQty);
+    setRows(prev =>
+      prev.map(r => {
+        if (r.key !== key) return r;
+        if (r.unitRate != null && r.unitRate > 0) {
+          const parsed = parseAmount(cleanQty);
+          const effectiveQty = cleanQty.trim() === '' ? 1 : (parsed ?? 0);
+          const lineTotal = round2(effectiveQty * r.unitRate);
+          return {
+            ...r,
+            qtyText: cleanQty,
+            priceText: lineTotal > 0 ? String(lineTotal) : '',
+          };
+        }
+        return { ...r, qtyText: cleanQty };
+      })
+    );
+    if (validationError) setValidationError('');
+    if (toastMessage) setToastMessage('');
+  };
+
+  const handleSwitchPricingTier = (nextTier: BillPricingTier) => {
+    if (nextTier === pricingTier) return;
+    setPricingTier(nextTier);
+    if (rateBookItems.length === 0) return;
+    const itemMap = new Map(rateBookItems.map(item => [item.id, item]));
+    setRows(prev =>
+      prev.map(row => {
+        if (!row.rateBookItemId) return row;
+        const item = itemMap.get(row.rateBookItemId);
+        if (!item) return row;
+        const nextRate = rateForTier(item, nextTier);
+        const parsedQty = parseAmount(row.qtyText);
+        const effectiveQty = row.qtyText.trim() === '' ? 1 : (parsedQty ?? 1);
+        const lineTotal = round2(effectiveQty * nextRate);
+        return {
+          ...row,
+          unitRate: nextRate,
+          unit: item.unit,
+          priceText: lineTotal > 0 ? String(lineTotal) : '',
+        };
+      })
+    );
+  };
+
+  const handleRateBookItemsChanged = useCallback(
+    (nextItems: RateBookItem[]) => {
+      setRateBookItems(nextItems);
+      const itemMap = new Map(nextItems.map(item => [item.id, item]));
+      setRows(prev =>
+        prev.map(row => {
+          if (!row.rateBookItemId) return row;
+          const updated = itemMap.get(row.rateBookItemId);
+          if (!updated) return row;
+          const nextRate = rateForTier(updated, pricingTier);
+          const parsedQty = parseAmount(row.qtyText);
+          const effectiveQty = row.qtyText.trim() === '' ? 1 : (parsedQty ?? 1);
+          const lineTotal = round2(effectiveQty * nextRate);
+          return {
+            ...row,
+            name: updated.name,
+            unitRate: nextRate,
+            unit: updated.unit,
+            priceText: lineTotal > 0 ? String(lineTotal) : '',
+          };
+        })
+      );
+    },
+    [pricingTier]
+  );
+
+  const handleRateBookChip = (item: RateBookItem) => {
+    const unitRate = rateForTier(item, pricingTier);
+    const lineTotal = round2(unitRate);
+    const nextDraft: BillRowDraft = {
+      key: uuidv4(),
+      name: item.name,
+      qtyText: '1',
+      priceText: lineTotal > 0 ? String(lineTotal) : '',
+      rateBookItemId: item.id,
+      unitRate,
+      unit: item.unit,
+    };
+    setRows(prev => {
+      const last = prev[prev.length - 1];
+      if (last && !last.name.trim() && !last.priceText.trim()) {
+        return prev.map((r, idx) =>
+          idx === prev.length - 1 ? { ...nextDraft, key: r.key } : r
+        );
+      }
+      return [...prev, nextDraft];
+    });
     if (validationError) setValidationError('');
     if (toastMessage) setToastMessage('');
   };
@@ -303,11 +430,14 @@ export function QuickBillModal({
       return;
     }
 
-    const items = filledRows.map((r, idx) => ({
-      name: r.name.trim() || `${t.billItemsHeading} #${idx + 1}`,
-      qty: 1,
-      price: parseAmount(r.priceText) ?? 0,
-    }));
+    const items = filledRows.map((r, idx) => {
+      const parsedQty = parseAmount(r.qtyText);
+      return {
+        name: r.name.trim() || `${t.billItemsHeading} #${idx + 1}`,
+        qty: parsedQty !== null && parsedQty > 0 ? parsedQty : 1,
+        price: parseAmount(r.priceText) ?? 0,
+      };
+    });
 
     if (totalPayableNow <= 0) {
       setValidationError(t.billInvalidPriceError);
@@ -345,6 +475,8 @@ export function QuickBillModal({
         containerReturnBy: containerQty > 0 ? containerReturnBy.trim() || null : null,
         containerReturnedQty: 0,
         containerRefundedAmount: 0,
+        paymentMethod,
+        pricingTier,
       });
       setActiveBillCustomerPhone(customerPhone.trim());
       setActiveBill(fallbackBill);
@@ -372,6 +504,8 @@ export function QuickBillModal({
           containerDepositPerUnit,
           containerDepositTotal,
           containerReturnBy: containerQty > 0 ? containerReturnBy.trim() || null : null,
+          paymentMethod,
+          pricingTier,
         },
         workspaceId
       );
@@ -475,7 +609,7 @@ export function QuickBillModal({
   };
 
   const handleCloseModal = () => {
-    if (activeBill || showFreshStockModal) return;
+    if (activeBill || showFreshStockModal || showRateBookModal || showGallaModal) return;
     Keyboard.dismiss();
     onClose();
   };
@@ -524,6 +658,22 @@ export function QuickBillModal({
               </Text>
             </View>
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+              <TouchableOpacity
+                onPress={() => setShowRateBookModal(true)}
+                style={styles.headerActionPill}
+                accessibilityRole="button"
+                accessibilityLabel={t.rateBookBtn}
+              >
+                <Ionicons name="pricetags-outline" size={15} color={GREEN} />
+              </TouchableOpacity>
+              <TouchableOpacity
+                onPress={() => setShowGallaModal(true)}
+                style={styles.headerActionPill}
+                accessibilityRole="button"
+                accessibilityLabel={t.gallaBtn}
+              >
+                <Ionicons name="cash-outline" size={15} color={GREEN} />
+              </TouchableOpacity>
               <TouchableOpacity
                 onPress={() => setShowFreshStockModal(true)}
                 style={styles.headerActionPill}
@@ -589,6 +739,62 @@ export function QuickBillModal({
               </View>
             </View>
 
+            {/* Retail / Wholesale Pricing Tier Toggle */}
+            <View style={styles.tierToggleCard}>
+              <View style={styles.tierLabelRow}>
+                <Ionicons name="pricetags-outline" size={14} color={GREEN} />
+                <Text style={styles.tierLabelText}>{t.pricingTierLabel}</Text>
+              </View>
+              <View style={styles.tierSegmented}>
+                <TouchableOpacity
+                  onPress={() => handleSwitchPricingTier('retail')}
+                  style={[
+                    styles.tierSegBtn,
+                    pricingTier === 'retail' && styles.tierSegBtnActive,
+                  ]}
+                  accessibilityRole="tab"
+                  accessibilityState={{ selected: pricingTier === 'retail' }}
+                >
+                  <Ionicons
+                    name="basket-outline"
+                    size={14}
+                    color={pricingTier === 'retail' ? '#FFFFFF' : GREEN}
+                  />
+                  <Text
+                    style={[
+                      styles.tierSegText,
+                      pricingTier === 'retail' && styles.tierSegTextActive,
+                    ]}
+                  >
+                    {t.pricingTierRetail}
+                  </Text>
+                </TouchableOpacity>
+                <TouchableOpacity
+                  onPress={() => handleSwitchPricingTier('wholesale')}
+                  style={[
+                    styles.tierSegBtn,
+                    pricingTier === 'wholesale' && styles.tierSegBtnWholesale,
+                  ]}
+                  accessibilityRole="tab"
+                  accessibilityState={{ selected: pricingTier === 'wholesale' }}
+                >
+                  <Ionicons
+                    name="cube-outline"
+                    size={14}
+                    color={pricingTier === 'wholesale' ? '#FFFFFF' : '#1D4ED8'}
+                  />
+                  <Text
+                    style={[
+                      styles.tierSegText,
+                      pricingTier === 'wholesale' && styles.tierSegTextActive,
+                    ]}
+                  >
+                    {t.pricingTierWholesale}
+                  </Text>
+                </TouchableOpacity>
+              </View>
+            </View>
+
             {/* Optional Customer Name & WhatsApp Number */}
             <View style={styles.card}>
               <FormField
@@ -627,6 +833,61 @@ export function QuickBillModal({
                 </View>
               </View>
 
+              {/* Saved Rate Book Chips */}
+              <View style={styles.rateBookStripHeader}>
+                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 5 }}>
+                  <Ionicons name="pricetags-outline" size={13} color={GREEN} />
+                  <Text style={styles.rateBookStripTitle}>{t.rateBookChipsHeading}</Text>
+                </View>
+                <TouchableOpacity
+                  onPress={() => setShowRateBookModal(true)}
+                  style={styles.rateBookManageLink}
+                >
+                  <Ionicons name="settings-outline" size={12} color={GREEN} />
+                  <Text style={styles.rateBookManageText}>{t.rateBookManageBtn}</Text>
+                </TouchableOpacity>
+              </View>
+              {rateBookItems.length > 0 && (
+                <ScrollView
+                  horizontal
+                  showsHorizontalScrollIndicator={false}
+                  contentContainerStyle={styles.quickChipsRow}
+                >
+                  {rateBookItems.map(item => {
+                    const activeRate = rateForTier(item, pricingTier);
+                    const unitLbl = getRateBookUnitLabel(item.unit, t);
+                    return (
+                      <TouchableOpacity
+                        key={item.id}
+                        onPress={() => handleRateBookChip(item)}
+                        style={[
+                          styles.rateBookChip,
+                          pricingTier === 'wholesale' && styles.rateBookChipWholesale,
+                        ]}
+                      >
+                        <Ionicons
+                          name="add"
+                          size={13}
+                          color={pricingTier === 'wholesale' ? '#1D4ED8' : GREEN}
+                        />
+                        <Text style={styles.rateBookChipName}>{item.name}</Text>
+                        {activeRate > 0 && (
+                          <Text
+                            style={[
+                              styles.rateBookChipPrice,
+                              pricingTier === 'wholesale' && { color: '#1D4ED8' },
+                            ]}
+                          >
+                            ₹{activeRate}
+                            {unitLbl}
+                          </Text>
+                        )}
+                      </TouchableOpacity>
+                    );
+                  })}
+                </ScrollView>
+              )}
+
               {/* Quick Vegetable Chips */}
               <ScrollView
                 horizontal
@@ -661,71 +922,119 @@ export function QuickBillModal({
 
               {/* Item Rows */}
               <View style={styles.rowsContainer}>
-                {rows.map((row, idx) => (
-                  <View key={row.key} style={styles.itemRowCard}>
-                    <View style={styles.indexPill}>
-                      <Text style={styles.indexPillText}>{idx + 1}</Text>
-                    </View>
+                {rows.map((row, idx) => {
+                  const hasRateBookRate = row.unitRate != null && row.unitRate > 0;
+                  const unitLbl = row.unit ? getRateBookUnitLabel(row.unit, t) : '';
+                  const currentQtyNum = parseAmount(row.qtyText) ?? 1;
+                  return (
+                    <View key={row.key} style={styles.itemRowWrap}>
+                      <View style={styles.itemRowCard}>
+                        <View style={styles.indexPill}>
+                          <Text style={styles.indexPillText}>{idx + 1}</Text>
+                        </View>
 
-                    {/* Item Name + Voice Mic */}
-                    <View style={styles.itemNameBox}>
-                      <TextInput
-                        value={row.name}
-                        onChangeText={v => updateRow(row.key, { name: v })}
-                        placeholder={t.billItemNamePlaceholder}
-                        placeholderTextColor="#94A3B8"
-                        style={styles.rowTextInput}
-                        maxLength={80}
-                      />
-                      <VoiceMicButton
-                        value={row.name}
-                        onChangeText={v => updateRow(row.key, { name: v })}
-                        language={language}
-                        compact
-                        onStatusChange={setRowVoiceStatus}
-                      />
-                    </View>
+                        {/* Item Name + Voice Mic */}
+                        <View style={styles.itemNameBox}>
+                          <TextInput
+                            value={row.name}
+                            onChangeText={v => updateRow(row.key, { name: v })}
+                            placeholder={t.billItemNamePlaceholder}
+                            placeholderTextColor="#94A3B8"
+                            style={styles.rowTextInput}
+                            maxLength={80}
+                          />
+                          <VoiceMicButton
+                            value={row.name}
+                            onChangeText={v => updateRow(row.key, { name: v })}
+                            language={language}
+                            compact
+                            onStatusChange={setRowVoiceStatus}
+                          />
+                        </View>
 
-                    {/* Price ₹ + Voice Number Extractor Mic */}
-                    <View style={styles.itemPriceBox}>
-                      <Text style={styles.rupeePrefix}>₹</Text>
-                      <TextInput
-                        value={row.priceText}
-                        onChangeText={v =>
-                          updateRow(row.key, { priceText: sanitizeTypedPrice(v) })
-                        }
-                        placeholder="0"
-                        placeholderTextColor="#94A3B8"
-                        keyboardType="decimal-pad"
-                        style={styles.priceTextInput}
-                        maxLength={10}
-                      />
-                      <VoiceMicButton
-                        value=""
-                        onChangeText={spoken => {
-                          const extracted = extractSpokenPrice(spoken);
-                          if (extracted) {
-                            updateRow(row.key, { priceText: extracted });
-                          }
-                        }}
-                        language={language}
-                        compact
-                        onStatusChange={setRowVoiceStatus}
-                      />
-                    </View>
+                        {/* Price ₹ + Voice Number Extractor Mic */}
+                        <View style={styles.itemPriceBox}>
+                          <Text style={styles.rupeePrefix}>₹</Text>
+                          <TextInput
+                            value={row.priceText}
+                            onChangeText={v =>
+                              updateRow(row.key, { priceText: sanitizeTypedPrice(v) })
+                            }
+                            placeholder="0"
+                            placeholderTextColor="#94A3B8"
+                            keyboardType="decimal-pad"
+                            style={styles.priceTextInput}
+                            maxLength={10}
+                          />
+                          <VoiceMicButton
+                            value=""
+                            onChangeText={spoken => {
+                              const extracted = extractSpokenPrice(spoken);
+                              if (extracted) {
+                                updateRow(row.key, { priceText: extracted });
+                              }
+                            }}
+                            language={language}
+                            compact
+                            onStatusChange={setRowVoiceStatus}
+                          />
+                        </View>
 
-                    {/* Remove Row Icon */}
-                    <TouchableOpacity
-                      onPress={() => handleRemoveRow(row.key)}
-                      style={styles.removeRowBtn}
-                      hitSlop={6}
-                      accessibilityRole="button"
-                      accessibilityLabel={t.delete}
-                    >
-                      <Ionicons name="trash-outline" size={17} color={DANGER} />
-                    </TouchableOpacity>
-                  </View>
-                ))}
+                        {/* Remove Row Icon */}
+                        <TouchableOpacity
+                          onPress={() => handleRemoveRow(row.key)}
+                          style={styles.removeRowBtn}
+                          hitSlop={6}
+                          accessibilityRole="button"
+                          accessibilityLabel={t.delete}
+                        >
+                          <Ionicons name="trash-outline" size={17} color={DANGER} />
+                        </TouchableOpacity>
+                      </View>
+
+                      {hasRateBookRate && (
+                        <View style={styles.rateQtyStrip}>
+                          <Text style={styles.rateQtyLabel}>{t.rateBookQtyLabel}</Text>
+                          <View style={styles.qtyStepper}>
+                            <TouchableOpacity
+                              onPress={() => {
+                                const next = Math.max(0.5, round2(currentQtyNum - 1));
+                                handleRowQtyChange(row.key, String(next));
+                              }}
+                              style={styles.qtyStepBtn}
+                              hitSlop={4}
+                            >
+                              <Ionicons name="remove" size={13} color={GREEN} />
+                            </TouchableOpacity>
+                            <TextInput
+                              value={row.qtyText}
+                              onChangeText={v => handleRowQtyChange(row.key, v)}
+                              placeholder="1"
+                              placeholderTextColor="#94A3B8"
+                              keyboardType="decimal-pad"
+                              style={styles.qtyInput}
+                              maxLength={6}
+                            />
+                            <TouchableOpacity
+                              onPress={() => {
+                                const next = round2(currentQtyNum + 1);
+                                handleRowQtyChange(row.key, String(next));
+                              }}
+                              style={styles.qtyStepBtn}
+                              hitSlop={4}
+                            >
+                              <Ionicons name="add" size={13} color={GREEN} />
+                            </TouchableOpacity>
+                          </View>
+                          <Text style={styles.rateCalcHint} numberOfLines={1}>
+                            × ₹{row.unitRate}
+                            {unitLbl}
+                          </Text>
+                        </View>
+                      )}
+                    </View>
+                  );
+                })}
               </View>
 
               {!!validationError && (
@@ -1075,6 +1384,56 @@ export function QuickBillModal({
                 </TouchableOpacity>
               </View>
 
+              {(paymentMode === 'paid' || paymentMode === 'partial') && (
+                <View style={styles.paymentMethodRow}>
+                  <Text style={styles.paymentMethodLabel}>{t.billPaymentMethodLabel}:</Text>
+                  <View style={styles.paymentMethodChips}>
+                    <TouchableOpacity
+                      onPress={() => setPaymentMethod('cash')}
+                      style={[
+                        styles.methodChip,
+                        paymentMethod === 'cash' && styles.methodChipCashActive,
+                      ]}
+                    >
+                      <Ionicons
+                        name="cash-outline"
+                        size={14}
+                        color={paymentMethod === 'cash' ? '#FFFFFF' : GREEN}
+                      />
+                      <Text
+                        style={[
+                          styles.methodChipText,
+                          paymentMethod === 'cash' && styles.modeChipTextActive,
+                        ]}
+                      >
+                        {t.billPaymentMethodCash}
+                      </Text>
+                    </TouchableOpacity>
+                    <TouchableOpacity
+                      onPress={() => setPaymentMethod('upi')}
+                      style={[
+                        styles.methodChip,
+                        paymentMethod === 'upi' && styles.methodChipUpiActive,
+                      ]}
+                    >
+                      <Ionicons
+                        name="qr-code-outline"
+                        size={14}
+                        color={paymentMethod === 'upi' ? '#FFFFFF' : '#1D4ED8'}
+                      />
+                      <Text
+                        style={[
+                          styles.methodChipText,
+                          paymentMethod === 'upi' && styles.modeChipTextActive,
+                        ]}
+                      >
+                        {t.billPaymentMethodUpi}
+                      </Text>
+                    </TouchableOpacity>
+                  </View>
+                </View>
+              )}
+
               {paymentMode === 'partial' && (
                 <View style={[styles.twoColRow, { marginTop: 10 }]}>
                   <View style={{ flex: 1 }}>
@@ -1249,6 +1608,22 @@ export function QuickBillModal({
                                 <View style={styles.overduePill}>
                                   <Text style={styles.overduePillText}>
                                     {t.billOverdueBadge}
+                                  </Text>
+                                </View>
+                              )}
+                              {bill.paidAmount > 0 && (
+                                <View style={styles.metaBadgePill}>
+                                  <Text style={styles.metaBadgeText}>
+                                    {bill.paymentMethod === 'upi'
+                                      ? t.billPaymentMethodUpi
+                                      : t.billPaymentMethodCash}
+                                  </Text>
+                                </View>
+                              )}
+                              {bill.pricingTier === 'wholesale' && (
+                                <View style={[styles.metaBadgePill, { backgroundColor: '#EFF6FF' }]}>
+                                  <Text style={[styles.metaBadgeText, { color: '#1D4ED8' }]}>
+                                    {t.pricingTierWholesale}
                                   </Text>
                                 </View>
                               )}
@@ -1497,6 +1872,33 @@ export function QuickBillModal({
         t={t}
         language={language}
         onClose={() => setShowFreshStockModal(false)}
+        onError={onError}
+      />
+
+      {/* Saved Rate Book Modal */}
+      <RateBookModal
+        visible={showRateBookModal}
+        isMobile={isMobile}
+        db={db}
+        workspaceId={workspaceId}
+        t={t}
+        language={language}
+        onClose={() => setShowRateBookModal(false)}
+        onChanged={handleRateBookItemsChanged}
+        onError={onError}
+      />
+
+      {/* End-of-Day Galla Cash Drawer Summary Modal */}
+      <GallaSummaryModal
+        visible={showGallaModal}
+        isMobile={isMobile}
+        db={db}
+        workspaceId={workspaceId}
+        workspaceName={workspaceName}
+        farmProfile={farmProfile}
+        t={t}
+        language={language}
+        onClose={() => setShowGallaModal(false)}
         onError={onError}
       />
     </Modal>
@@ -2264,5 +2666,214 @@ const styles = StyleSheet.create({
     color: '#FFFFFF',
     fontSize: 15,
     fontWeight: '800',
+  },
+  tierToggleCard: {
+    backgroundColor: '#FFFFFF',
+    borderRadius: 14,
+    padding: 10,
+    borderWidth: 1,
+    borderColor: '#DCE8DE',
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 10,
+  },
+  tierLabelRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+  },
+  tierLabelText: {
+    fontSize: 12,
+    fontWeight: '800',
+    color: INK,
+  },
+  tierSegmented: {
+    flex: 1,
+    flexDirection: 'row',
+    backgroundColor: '#F1F6F2',
+    borderRadius: 11,
+    padding: 3,
+    gap: 4,
+    maxWidth: 260,
+  },
+  tierSegBtn: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 5,
+    paddingVertical: 7,
+    paddingHorizontal: 8,
+    borderRadius: 9,
+  },
+  tierSegBtnActive: {
+    backgroundColor: GREEN,
+  },
+  tierSegBtnWholesale: {
+    backgroundColor: '#1D4ED8',
+  },
+  tierSegText: {
+    fontSize: 12,
+    fontWeight: '800',
+    color: INK,
+  },
+  tierSegTextActive: {
+    color: '#FFFFFF',
+  },
+  rateBookStripHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginBottom: 6,
+  },
+  rateBookStripTitle: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: MUTED,
+  },
+  rateBookManageLink: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    borderRadius: 8,
+    backgroundColor: LIGHT_GREEN,
+  },
+  rateBookManageText: {
+    fontSize: 11,
+    fontWeight: '800',
+    color: GREEN,
+  },
+  rateBookChip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    backgroundColor: '#ECFDF5',
+    borderWidth: 1,
+    borderColor: '#86EFAC',
+    borderRadius: 16,
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+  },
+  rateBookChipWholesale: {
+    backgroundColor: '#EFF6FF',
+    borderColor: '#93C5FD',
+  },
+  rateBookChipName: {
+    fontSize: 12,
+    fontWeight: '800',
+    color: INK,
+  },
+  rateBookChipPrice: {
+    fontSize: 11,
+    fontWeight: '800',
+    color: GREEN,
+  },
+  itemRowWrap: {
+    gap: 4,
+  },
+  rateQtyStrip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    backgroundColor: '#F1F8F2',
+    borderRadius: 9,
+    borderWidth: 1,
+    borderColor: '#DCE8DE',
+  },
+  rateQtyLabel: {
+    fontSize: 11,
+    fontWeight: '700',
+    color: MUTED,
+  },
+  qtyStepper: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: '#FFFFFF',
+    borderWidth: 1,
+    borderColor: '#CBE0CF',
+    borderRadius: 8,
+    overflow: 'hidden',
+  },
+  qtyStepBtn: {
+    width: 26,
+    height: 26,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: '#F4FAF5',
+  },
+  qtyInput: {
+    minWidth: 38,
+    maxWidth: 52,
+    textAlign: 'center',
+    fontSize: 12,
+    fontWeight: '800',
+    color: INK,
+    paddingVertical: 2,
+    paddingHorizontal: 4,
+  },
+  rateCalcHint: {
+    flex: 1,
+    fontSize: 12,
+    fontWeight: '700',
+    color: GREEN,
+  },
+  paymentMethodRow: {
+    marginTop: 10,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 8,
+    paddingTop: 10,
+    borderTopWidth: 1,
+    borderTopColor: '#EDF3EE',
+  },
+  paymentMethodLabel: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: MUTED,
+  },
+  paymentMethodChips: {
+    flexDirection: 'row',
+    gap: 8,
+  },
+  methodChip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    paddingHorizontal: 12,
+    paddingVertical: 7,
+    borderRadius: 10,
+    borderWidth: 1,
+    borderColor: '#CBE0CF',
+    backgroundColor: '#F4FAF5',
+  },
+  methodChipCashActive: {
+    backgroundColor: GREEN,
+    borderColor: GREEN,
+  },
+  methodChipUpiActive: {
+    backgroundColor: '#1D4ED8',
+    borderColor: '#1D4ED8',
+  },
+  methodChipText: {
+    fontSize: 12,
+    fontWeight: '800',
+    color: INK,
+  },
+  metaBadgePill: {
+    paddingHorizontal: 6,
+    paddingVertical: 2,
+    borderRadius: 6,
+    backgroundColor: '#F1F5F9',
+  },
+  metaBadgeText: {
+    fontSize: 10,
+    fontWeight: '800',
+    color: MUTED,
   },
 });

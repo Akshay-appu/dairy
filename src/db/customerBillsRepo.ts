@@ -1,10 +1,13 @@
 import * as SQLite from 'expo-sqlite';
 import { todayDateString } from '../utils/format';
+import type { PricingTier } from './rateBookRepo';
 
 export type CustomerBillStatus = 'pending' | 'paid' | 'cancelled';
 export type BillDiscountType = 'none' | 'percent' | 'flat';
 export type BillPaymentMode = 'paid' | 'partial' | 'udhaar';
 export type BillContainerType = 'gunny_bag' | 'crate';
+export type BillPaymentMethod = 'cash' | 'upi';
+export type BillPricingTier = PricingTier;
 
 export type CustomerBillItem = {
   name: string;
@@ -35,6 +38,8 @@ type CustomerBillRow = {
   containerReturnBy?: string | null;
   containerReturnedQty?: number | null;
   containerRefundedAmount?: number | null;
+  paymentMethod?: string | null;
+  pricingTier?: string | null;
 };
 
 export type CustomerBill = {
@@ -64,6 +69,9 @@ export type CustomerBill = {
   containerReturnBy: string | null;
   containerReturnedQty: number;
   containerRefundedAmount: number;
+  // Cash vs UPI collection & Retail vs Wholesale pricing tier (V12)
+  paymentMethod: BillPaymentMethod;
+  pricingTier: BillPricingTier;
 };
 
 export type CustomerBillInput = {
@@ -85,10 +93,20 @@ export type CustomerBillInput = {
   containerReturnBy?: string | null;
   containerReturnedQty?: number;
   containerRefundedAmount?: number;
+  paymentMethod?: BillPaymentMethod;
+  pricingTier?: BillPricingTier;
 };
 
 function round2(val: number): number {
   return Math.round(val * 100) / 100;
+}
+
+export function normalizePaymentMethod(raw: unknown): BillPaymentMethod {
+  return raw === 'upi' ? 'upi' : 'cash';
+}
+
+export function normalizePricingTier(raw: unknown): BillPricingTier {
+  return raw === 'wholesale' ? 'wholesale' : 'retail';
 }
 
 export function parseBillItemsJson(itemsJson: string | null | undefined): CustomerBillItem[] {
@@ -178,6 +196,8 @@ function hydrateRow(row: CustomerBillRow): CustomerBill {
     containerReturnBy: row.containerReturnBy?.trim() || null,
     containerReturnedQty,
     containerRefundedAmount,
+    paymentMethod: normalizePaymentMethod(row.paymentMethod),
+    pricingTier: normalizePricingTier(row.pricingTier),
   };
 }
 
@@ -253,6 +273,8 @@ export async function createCustomerBill(
     input.balanceDue != null
       ? round2(Math.max(0, input.balanceDue))
       : round2(Math.max(0, totalAmount - paidAmount));
+  const paymentMethod = normalizePaymentMethod(input.paymentMethod);
+  const pricingTier = normalizePricingTier(input.pricingTier);
 
   const result = await db.runAsync(
     `INSERT INTO customer_bills (
@@ -260,8 +282,9 @@ export async function createCustomerBill(
        subtotalAmount, discountType, discountValue, discountAmount,
        paymentMode, paidAmount, balanceDue,
        containerType, containerQty, containerDepositPerUnit, containerDepositTotal,
-       containerReturnBy, containerReturnedQty, containerRefundedAmount
-     ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+       containerReturnBy, containerReturnedQty, containerRefundedAmount,
+       paymentMethod, pricingTier
+     ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     workspaceId,
     billCode,
     cleanCustomer,
@@ -282,7 +305,9 @@ export async function createCustomerBill(
     containerDepositTotal,
     containerReturnBy,
     containerReturnedQty,
-    containerRefundedAmount
+    containerRefundedAmount,
+    paymentMethod,
+    pricingTier
   );
 
   return {
@@ -309,6 +334,8 @@ export async function createCustomerBill(
     containerReturnBy,
     containerReturnedQty,
     containerRefundedAmount,
+    paymentMethod,
+    pricingTier,
   };
 }
 
@@ -480,4 +507,152 @@ export async function deleteCustomerBill(
     billId,
     workspaceId
   );
+}
+
+
+export type DailyGallaSummary = {
+  dateYmd: string;
+  billsCount: number;
+  retailBillsCount: number;
+  wholesaleBillsCount: number;
+  /** Produce sales before clearance discounts (sum of subtotals). */
+  grossProduceSales: number;
+  /** Evening clearance / quick discounts given. */
+  discountsGiven: number;
+  /** Produce sales after discounts. */
+  netProduceSales: number;
+  /** Produce money actually collected via cash (excludes container deposits). */
+  cashCollected: number;
+  /** Produce money actually collected via UPI (excludes container deposits). */
+  upiCollected: number;
+  cashBillsCount: number;
+  upiBillsCount: number;
+  /** Outstanding Udhaar (balanceDue) on bills created that day. */
+  newUdhaarGiven: number;
+  udhaarBillsCount: number;
+  /** Total gunny bag / crate deposits charged on that day's bills. */
+  depositsHeld: number;
+  /** Portion of deposits that were actually collected in cash (enters the drawer). */
+  cashDepositsHeld: number;
+  /** Deposit amounts refunded (handed back in cash) on that day's bills. */
+  depositsRefunded: number;
+  containersOut: number;
+  containersReturned: number;
+  /** Cash Collected + Cash Deposits Held - Cash Deposits Refunded */
+  expectedCashInDrawer: number;
+};
+
+function localDayIsoBounds(dateYmd: string): { startIso: string; endIso: string } {
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(dateYmd.trim());
+  const base = match
+    ? new Date(Number(match[1]), Number(match[2]) - 1, Number(match[3]))
+    : new Date();
+  base.setHours(0, 0, 0, 0);
+  const next = new Date(base);
+  next.setDate(next.getDate() + 1);
+  return { startIso: base.toISOString(), endIso: next.toISOString() };
+}
+
+/**
+ * Builds the End-of-Day "Galla" cash drawer summary for one local calendar date.
+ * Deposits are treated as collected first out of paidAmount, so produce sales
+ * collections (Cash / UPI) never double count returnable container deposits.
+ */
+export async function getDailyGallaSummary(
+  db: SQLite.SQLiteDatabase,
+  workspaceId: string = 'default',
+  dateYmd: string = todayDateString()
+): Promise<DailyGallaSummary> {
+  const { startIso, endIso } = localDayIsoBounds(dateYmd);
+  const rows = await db.getAllAsync<CustomerBillRow>(
+    `SELECT * FROM customer_bills
+     WHERE workspaceId = ? AND createdAt >= ? AND createdAt < ? AND status != 'cancelled'
+     ORDER BY createdAt ASC, id ASC`,
+    workspaceId,
+    startIso,
+    endIso
+  );
+  const bills = rows.map(hydrateRow);
+
+  const summary: DailyGallaSummary = {
+    dateYmd,
+    billsCount: bills.length,
+    retailBillsCount: 0,
+    wholesaleBillsCount: 0,
+    grossProduceSales: 0,
+    discountsGiven: 0,
+    netProduceSales: 0,
+    cashCollected: 0,
+    upiCollected: 0,
+    cashBillsCount: 0,
+    upiBillsCount: 0,
+    newUdhaarGiven: 0,
+    udhaarBillsCount: 0,
+    depositsHeld: 0,
+    cashDepositsHeld: 0,
+    depositsRefunded: 0,
+    containersOut: 0,
+    containersReturned: 0,
+    expectedCashInDrawer: 0,
+  };
+
+  for (const bill of bills) {
+    if (bill.pricingTier === 'wholesale') summary.wholesaleBillsCount += 1;
+    else summary.retailBillsCount += 1;
+
+    summary.grossProduceSales += bill.subtotalAmount;
+    summary.discountsGiven += bill.discountAmount;
+    summary.netProduceSales += Math.max(0, bill.subtotalAmount - bill.discountAmount);
+
+    const depositCollected = Math.min(bill.paidAmount, bill.containerDepositTotal);
+    const produceCollected = Math.max(0, bill.paidAmount - depositCollected);
+
+    if (bill.paidAmount > 0) {
+      if (bill.paymentMethod === 'upi') {
+        summary.upiCollected += produceCollected;
+        summary.upiBillsCount += 1;
+      } else {
+        summary.cashCollected += produceCollected;
+        summary.cashBillsCount += 1;
+        summary.cashDepositsHeld += depositCollected;
+      }
+    }
+
+    if (bill.balanceDue > 0) {
+      summary.newUdhaarGiven += bill.balanceDue;
+      summary.udhaarBillsCount += 1;
+    }
+
+    summary.depositsHeld += bill.containerDepositTotal;
+    summary.depositsRefunded += bill.containerRefundedAmount;
+    summary.containersOut += bill.containerQty;
+    summary.containersReturned += bill.containerReturnedQty;
+  }
+
+  summary.grossProduceSales = round2(summary.grossProduceSales);
+  summary.discountsGiven = round2(summary.discountsGiven);
+  summary.netProduceSales = round2(summary.netProduceSales);
+  summary.cashCollected = round2(summary.cashCollected);
+  summary.upiCollected = round2(summary.upiCollected);
+  summary.newUdhaarGiven = round2(summary.newUdhaarGiven);
+  summary.depositsHeld = round2(summary.depositsHeld);
+  summary.cashDepositsHeld = round2(summary.cashDepositsHeld);
+  summary.depositsRefunded = round2(summary.depositsRefunded);
+  summary.expectedCashInDrawer = round2(
+    summary.cashCollected + summary.cashDepositsHeld - summary.depositsRefunded
+  );
+  return summary;
+}
+
+/** Shifts a YYYY-MM-DD local date string by whole days. */
+export function shiftDateYmd(dateYmd: string, days: number): string {
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(dateYmd.trim());
+  const d = match
+    ? new Date(Number(match[1]), Number(match[2]) - 1, Number(match[3]))
+    : new Date();
+  d.setDate(d.getDate() + days);
+  const y = d.getFullYear();
+  const m = String(d.getMonth() + 1).padStart(2, '0');
+  const day = String(d.getDate()).padStart(2, '0');
+  return `${y}-${m}-${day}`;
 }

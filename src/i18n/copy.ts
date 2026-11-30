@@ -632,6 +632,73 @@ export type Copy = {
   freshStockItemCol: string;
   freshStockRateCol: string;
   freshStockRateOnRequest: string;
+  rateBookBtn: string;
+  rateBookTitle: string;
+  rateBookSubtitle: string;
+  rateBookItemNameLabel: string;
+  rateBookItemNamePlaceholder: string;
+  rateBookUnitLabel: string;
+  rateBookUnitKg: string;
+  rateBookUnitBox: string;
+  rateBookUnitCrate: string;
+  rateBookUnitBundle: string;
+  rateBookUnitPcs: string;
+  rateBookRetailRateLabel: string;
+  rateBookWholesaleRateLabel: string;
+  rateBookAddBtn: string;
+  rateBookUpdateBtn: string;
+  rateBookCancelEditBtn: string;
+  rateBookEditingLabel: string;
+  rateBookSavedItemsHeading: string;
+  rateBookEmpty: string;
+  rateBookNameRequired: string;
+  rateBookRateRequired: string;
+  rateBookSavedToast: string;
+  rateBookDeletedToast: string;
+  rateBookDeleteConfirm: string;
+  rateBookChipsHeading: string;
+  rateBookManageBtn: string;
+  rateBookQtyLabel: string;
+  rateBookNoDb: string;
+  pricingTierLabel: string;
+  pricingTierRetail: string;
+  pricingTierWholesale: string;
+  billPaymentMethodLabel: string;
+  billPaymentMethodCash: string;
+  billPaymentMethodUpi: string;
+  gallaBtn: string;
+  gallaTitle: string;
+  gallaSubtitle: string;
+  gallaToday: string;
+  gallaYesterday: string;
+  gallaPrevDay: string;
+  gallaNextDay: string;
+  gallaExpectedCash: string;
+  gallaExpectedCashFormula: string;
+  gallaCashCollected: string;
+  gallaUpiCollected: string;
+  gallaTotalSales: string;
+  gallaDiscounts: string;
+  gallaNetSales: string;
+  gallaNewUdhaar: string;
+  gallaDepositsHeld: string;
+  gallaDepositsRefunded: string;
+  gallaContainersLine: string;
+  gallaBillsCount: string;
+  gallaBillsCountLine: string;
+  gallaRetailBills: string;
+  gallaWholesaleBills: string;
+  gallaTierBreakdown: string;
+  gallaPaymentsSection: string;
+  gallaSalesSection: string;
+  gallaDepositsSection: string;
+  gallaNoBills: string;
+  gallaExportBtn: string;
+  gallaGeneratingPdf: string;
+  gallaPdfDialogTitle: string;
+  gallaPdfReadyToast: string;
+  gallaDateLabel: string;
+  gallaNoDb: string;
 };
 
 export const copy: Record<Language, Copy> = {
@@ -1285,6 +1352,73 @@ export const copy: Record<Language, Copy> = {
     freshStockItemCol: 'Fresh Produce',
     freshStockRateCol: 'Rate / Unit',
     freshStockRateOnRequest: 'Ask for rate',
+    rateBookBtn: 'Rate Book',
+    rateBookTitle: 'Saved Rate Book',
+    rateBookSubtitle: 'Save your daily items once with Retail and Wholesale rates. Tap them in Quick Bill to auto-fill prices.',
+    rateBookItemNameLabel: 'Item Name',
+    rateBookItemNamePlaceholder: 'e.g. Tomato',
+    rateBookUnitLabel: 'Unit',
+    rateBookUnitKg: '/kg',
+    rateBookUnitBox: '/box',
+    rateBookUnitCrate: '/crate',
+    rateBookUnitBundle: '/bundle',
+    rateBookUnitPcs: '/pcs',
+    rateBookRetailRateLabel: 'Retail Rate (₹)',
+    rateBookWholesaleRateLabel: 'Wholesale Rate (₹)',
+    rateBookAddBtn: 'Save to Rate Book',
+    rateBookUpdateBtn: 'Update Item',
+    rateBookCancelEditBtn: 'Cancel Edit',
+    rateBookEditingLabel: 'Editing saved item',
+    rateBookSavedItemsHeading: 'Saved Items',
+    rateBookEmpty: 'No saved items yet. Add your first item above.',
+    rateBookNameRequired: 'Please enter an item name.',
+    rateBookRateRequired: 'Enter at least a Retail or Wholesale rate.',
+    rateBookSavedToast: 'Saved to Rate Book.',
+    rateBookDeletedToast: 'Item removed from Rate Book.',
+    rateBookDeleteConfirm: 'Delete this item?',
+    rateBookChipsHeading: 'From Rate Book',
+    rateBookManageBtn: 'Manage',
+    rateBookQtyLabel: 'Qty',
+    rateBookNoDb: 'Rate Book needs local storage. Please reopen the app.',
+    pricingTierLabel: 'Pricing',
+    pricingTierRetail: 'Retail',
+    pricingTierWholesale: 'Wholesale',
+    billPaymentMethodLabel: 'Received via',
+    billPaymentMethodCash: 'Cash',
+    billPaymentMethodUpi: 'UPI',
+    gallaBtn: "Today's Galla / Closing",
+    gallaTitle: 'Galla Closing Summary',
+    gallaSubtitle: 'End-of-day cash drawer check from your Quick Bills.',
+    gallaToday: 'Today',
+    gallaYesterday: 'Yesterday',
+    gallaPrevDay: 'Previous day',
+    gallaNextDay: 'Next day',
+    gallaExpectedCash: 'Expected Cash in Drawer',
+    gallaExpectedCashFormula: 'Cash Collected + Cash Deposits Held - Deposits Refunded',
+    gallaCashCollected: 'Cash Collected',
+    gallaUpiCollected: 'UPI Collected',
+    gallaTotalSales: 'Total Produce Sales',
+    gallaDiscounts: 'Clearance Discounts Given',
+    gallaNetSales: 'Net Sales after discount',
+    gallaNewUdhaar: 'New Udhaar Given',
+    gallaDepositsHeld: 'Bag / Crate Deposits Held',
+    gallaDepositsRefunded: 'Deposits Refunded',
+    gallaContainersLine: '{out} out · {returned} returned',
+    gallaBillsCount: 'Bills',
+    gallaBillsCountLine: '{count} bills',
+    gallaRetailBills: 'Retail Bills',
+    gallaWholesaleBills: 'Wholesale Bills',
+    gallaTierBreakdown: 'Retail vs Wholesale',
+    gallaPaymentsSection: 'Collections',
+    gallaSalesSection: 'Sales & Udhaar',
+    gallaDepositsSection: 'Gunny Bag / Crate Deposits',
+    gallaNoBills: 'No bills recorded on this date.',
+    gallaExportBtn: 'Export / Share Closing PDF',
+    gallaGeneratingPdf: 'Preparing Closing PDF…',
+    gallaPdfDialogTitle: 'Share Galla Closing PDF',
+    gallaPdfReadyToast: 'Closing PDF ready to share.',
+    gallaDateLabel: 'Date',
+    gallaNoDb: 'Galla summary needs local storage. Please reopen the app.',
   },
   kn: {
     tagline: 'ಪ್ರತಿ ಹೊಲದ ಕಥೆ, ಒಂದೇ ಡೈರಿಯಲ್ಲಿ',
@@ -1936,6 +2070,73 @@ export const copy: Record<Language, Copy> = {
     freshStockItemCol: 'ತಾಜಾ ಉತ್ಪನ್ನ',
     freshStockRateCol: 'ದರ / ಘಟಕ',
     freshStockRateOnRequest: 'ದರಕ್ಕಾಗಿ ಕೇಳಿ',
+    rateBookBtn: 'ದರ ಪುಸ್ತಕ',
+    rateBookTitle: 'ಉಳಿಸಿದ ದರ ಪುಸ್ತಕ',
+    rateBookSubtitle: 'ನಿಮ್ಮ ದಿನನಿತ್ಯದ ವಸ್ತುಗಳನ್ನು ಚಿಲ್ಲರೆ ಮತ್ತು ಸಗಟು ದರಗಳೊಂದಿಗೆ ಒಮ್ಮೆ ಉಳಿಸಿ. ತ್ವರಿತ ಬಿಲ್‌ನಲ್ಲಿ ಟ್ಯಾಪ್ ಮಾಡಿದರೆ ದರ ತಾನಾಗಿ ತುಂಬುತ್ತದೆ.',
+    rateBookItemNameLabel: 'ವಸ್ತುವಿನ ಹೆಸರು',
+    rateBookItemNamePlaceholder: 'ಉದಾ: ಟೊಮೇಟೊ',
+    rateBookUnitLabel: 'ಘಟಕ',
+    rateBookUnitKg: '/ಕೆಜಿ',
+    rateBookUnitBox: '/ಬಾಕ್ಸ್',
+    rateBookUnitCrate: '/ಕ್ರೇಟ್',
+    rateBookUnitBundle: '/ಕಟ್ಟು',
+    rateBookUnitPcs: '/ಪೀಸ್',
+    rateBookRetailRateLabel: 'ಚಿಲ್ಲರೆ ದರ (₹)',
+    rateBookWholesaleRateLabel: 'ಸಗಟು ದರ (₹)',
+    rateBookAddBtn: 'ದರ ಪುಸ್ತಕಕ್ಕೆ ಉಳಿಸಿ',
+    rateBookUpdateBtn: 'ವಸ್ತು ನವೀಕರಿಸಿ',
+    rateBookCancelEditBtn: 'ತಿದ್ದುಪಡಿ ರದ್ದು',
+    rateBookEditingLabel: 'ಉಳಿಸಿದ ವಸ್ತು ತಿದ್ದಲಾಗುತ್ತಿದೆ',
+    rateBookSavedItemsHeading: 'ಉಳಿಸಿದ ವಸ್ತುಗಳು',
+    rateBookEmpty: 'ಇನ್ನೂ ಯಾವುದೇ ವಸ್ತು ಉಳಿಸಿಲ್ಲ. ಮೇಲೆ ಮೊದಲ ವಸ್ತು ಸೇರಿಸಿ.',
+    rateBookNameRequired: 'ದಯವಿಟ್ಟು ವಸ್ತುವಿನ ಹೆಸರು ನಮೂದಿಸಿ.',
+    rateBookRateRequired: 'ಕನಿಷ್ಠ ಚಿಲ್ಲರೆ ಅಥವಾ ಸಗಟು ದರ ನಮೂದಿಸಿ.',
+    rateBookSavedToast: 'ದರ ಪುಸ್ತಕಕ್ಕೆ ಉಳಿಸಲಾಗಿದೆ.',
+    rateBookDeletedToast: 'ದರ ಪುಸ್ತಕದಿಂದ ವಸ್ತು ತೆಗೆದುಹಾಕಲಾಗಿದೆ.',
+    rateBookDeleteConfirm: 'ಈ ವಸ್ತು ಅಳಿಸಬೇಕೆ?',
+    rateBookChipsHeading: 'ದರ ಪುಸ್ತಕದಿಂದ',
+    rateBookManageBtn: 'ನಿರ್ವಹಿಸಿ',
+    rateBookQtyLabel: 'ಪ್ರಮಾಣ',
+    rateBookNoDb: 'ದರ ಪುಸ್ತಕಕ್ಕೆ ಸ್ಥಳೀಯ ಸಂಗ್ರಹಣೆ ಬೇಕು. ದಯವಿಟ್ಟು ಆ್ಯಪ್ ಮರುತೆರೆಯಿರಿ.',
+    pricingTierLabel: 'ದರ ವಿಧ',
+    pricingTierRetail: 'ಚಿಲ್ಲರೆ',
+    pricingTierWholesale: 'ಸಗಟು',
+    billPaymentMethodLabel: 'ಪಾವತಿ ವಿಧಾನ',
+    billPaymentMethodCash: 'ನಗದು',
+    billPaymentMethodUpi: 'UPI',
+    gallaBtn: 'ಇಂದಿನ ಗಲ್ಲಾ / ಮುಕ್ತಾಯ',
+    gallaTitle: 'ಗಲ್ಲಾ ಮುಕ್ತಾಯ ಸಾರಾಂಶ',
+    gallaSubtitle: 'ನಿಮ್ಮ ತ್ವರಿತ ಬಿಲ್‌ಗಳಿಂದ ದಿನದ ಕೊನೆಯ ನಗದು ಪೆಟ್ಟಿಗೆ ಲೆಕ್ಕ.',
+    gallaToday: 'ಇಂದು',
+    gallaYesterday: 'ನಿನ್ನೆ',
+    gallaPrevDay: 'ಹಿಂದಿನ ದಿನ',
+    gallaNextDay: 'ಮುಂದಿನ ದಿನ',
+    gallaExpectedCash: 'ಪೆಟ್ಟಿಗೆಯಲ್ಲಿ ಇರಬೇಕಾದ ನಗದು',
+    gallaExpectedCashFormula: 'ಸಂಗ್ರಹಿಸಿದ ನಗದು + ನಗದು ಠೇವಣಿ - ಹಿಂತಿರುಗಿಸಿದ ಠೇವಣಿ',
+    gallaCashCollected: 'ಸಂಗ್ರಹಿಸಿದ ನಗದು',
+    gallaUpiCollected: 'UPI ಮೂಲಕ ಸಂಗ್ರಹ',
+    gallaTotalSales: 'ಒಟ್ಟು ಉತ್ಪನ್ನ ಮಾರಾಟ',
+    gallaDiscounts: 'ನೀಡಿದ ಕ್ಲಿಯರೆನ್ಸ್ ರಿಯಾಯಿತಿ',
+    gallaNetSales: 'ರಿಯಾಯಿತಿ ನಂತರ ನಿವ್ವಳ ಮಾರಾಟ',
+    gallaNewUdhaar: 'ಹೊಸ ಉದ್ರಿ ನೀಡಿದ್ದು',
+    gallaDepositsHeld: 'ಚೀಲ / ಕ್ರೇಟ್ ಠೇವಣಿ ಹಿಡಿದಿದ್ದು',
+    gallaDepositsRefunded: 'ಹಿಂತಿರುಗಿಸಿದ ಠೇವಣಿ',
+    gallaContainersLine: '{out} ಹೊರಗೆ · {returned} ಹಿಂತಿರುಗಿದೆ',
+    gallaBillsCount: 'ಬಿಲ್‌ಗಳು',
+    gallaBillsCountLine: '{count} ಬಿಲ್‌ಗಳು',
+    gallaRetailBills: 'ಚಿಲ್ಲರೆ ಬಿಲ್‌ಗಳು',
+    gallaWholesaleBills: 'ಸಗಟು ಬಿಲ್‌ಗಳು',
+    gallaTierBreakdown: 'ಚಿಲ್ಲರೆ vs ಸಗಟು',
+    gallaPaymentsSection: 'ಸಂಗ್ರಹಗಳು',
+    gallaSalesSection: 'ಮಾರಾಟ ಮತ್ತು ಉದ್ರಿ',
+    gallaDepositsSection: 'ಗೋಣಿ ಚೀಲ / ಕ್ರೇಟ್ ಠೇವಣಿ',
+    gallaNoBills: 'ಈ ದಿನಾಂಕದಲ್ಲಿ ಯಾವುದೇ ಬಿಲ್ ಇಲ್ಲ.',
+    gallaExportBtn: 'ಮುಕ್ತಾಯ PDF ರಫ್ತು / ಹಂಚಿಕೊಳ್ಳಿ',
+    gallaGeneratingPdf: 'ಮುಕ್ತಾಯ PDF ಸಿದ್ಧವಾಗುತ್ತಿದೆ…',
+    gallaPdfDialogTitle: 'ಗಲ್ಲಾ ಮುಕ್ತಾಯ PDF ಹಂಚಿಕೊಳ್ಳಿ',
+    gallaPdfReadyToast: 'ಮುಕ್ತಾಯ PDF ಹಂಚಿಕೊಳ್ಳಲು ಸಿದ್ಧ.',
+    gallaDateLabel: 'ದಿನಾಂಕ',
+    gallaNoDb: 'ಗಲ್ಲಾ ಸಾರಾಂಶಕ್ಕೆ ಸ್ಥಳೀಯ ಸಂಗ್ರಹಣೆ ಬೇಕು. ದಯವಿಟ್ಟು ಆ್ಯಪ್ ಮರುತೆರೆಯಿರಿ.',
   },
   hi: {
     tagline: 'हर खेत की कहानी, एक ही डायरी में',
@@ -2587,5 +2788,72 @@ export const copy: Record<Language, Copy> = {
     freshStockItemCol: 'ताज़ा उपज',
     freshStockRateCol: 'दर / इकाई',
     freshStockRateOnRequest: 'दर पूछें',
+    rateBookBtn: 'रेट बुक',
+    rateBookTitle: 'सेव की गई रेट बुक',
+    rateBookSubtitle: 'अपने रोज़ के आइटम खुदरा और थोक रेट के साथ एक बार सेव करें। क्विक बिल में टैप करते ही रेट अपने आप भर जाएगा।',
+    rateBookItemNameLabel: 'आइटम का नाम',
+    rateBookItemNamePlaceholder: 'जैसे: टमाटर',
+    rateBookUnitLabel: 'इकाई',
+    rateBookUnitKg: '/किलो',
+    rateBookUnitBox: '/बॉक्स',
+    rateBookUnitCrate: '/क्रेट',
+    rateBookUnitBundle: '/गट्ठर',
+    rateBookUnitPcs: '/पीस',
+    rateBookRetailRateLabel: 'खुदरा रेट (₹)',
+    rateBookWholesaleRateLabel: 'थोक रेट (₹)',
+    rateBookAddBtn: 'रेट बुक में सेव करें',
+    rateBookUpdateBtn: 'आइटम अपडेट करें',
+    rateBookCancelEditBtn: 'एडिट रद्द करें',
+    rateBookEditingLabel: 'सेव आइटम एडिट हो रहा है',
+    rateBookSavedItemsHeading: 'सेव किए गए आइटम',
+    rateBookEmpty: 'अभी कोई आइटम सेव नहीं है। ऊपर पहला आइटम जोड़ें।',
+    rateBookNameRequired: 'कृपया आइटम का नाम डालें।',
+    rateBookRateRequired: 'कम से कम खुदरा या थोक रेट डालें।',
+    rateBookSavedToast: 'रेट बुक में सेव हो गया।',
+    rateBookDeletedToast: 'आइटम रेट बुक से हटा दिया गया।',
+    rateBookDeleteConfirm: 'यह आइटम हटाएं?',
+    rateBookChipsHeading: 'रेट बुक से',
+    rateBookManageBtn: 'प्रबंधित करें',
+    rateBookQtyLabel: 'मात्रा',
+    rateBookNoDb: 'रेट बुक के लिए लोकल स्टोरेज चाहिए। कृपया ऐप दोबारा खोलें।',
+    pricingTierLabel: 'रेट प्रकार',
+    pricingTierRetail: 'खुदरा',
+    pricingTierWholesale: 'थोक',
+    billPaymentMethodLabel: 'भुगतान का तरीका',
+    billPaymentMethodCash: 'नकद',
+    billPaymentMethodUpi: 'UPI',
+    gallaBtn: 'आज का गल्ला / क्लोज़िंग',
+    gallaTitle: 'गल्ला क्लोज़िंग सारांश',
+    gallaSubtitle: 'आपके क्विक बिल से दिन के अंत का गल्ला हिसाब।',
+    gallaToday: 'आज',
+    gallaYesterday: 'कल',
+    gallaPrevDay: 'पिछला दिन',
+    gallaNextDay: 'अगला दिन',
+    gallaExpectedCash: 'गल्ले में होना चाहिए नकद',
+    gallaExpectedCashFormula: 'जमा नकद + नकद डिपॉज़िट - लौटाया डिपॉज़िट',
+    gallaCashCollected: 'नकद प्राप्त',
+    gallaUpiCollected: 'UPI प्राप्त',
+    gallaTotalSales: 'कुल उपज बिक्री',
+    gallaDiscounts: 'दी गई क्लियरेंस छूट',
+    gallaNetSales: 'छूट के बाद शुद्ध बिक्री',
+    gallaNewUdhaar: 'नया उधार दिया',
+    gallaDepositsHeld: 'बोरी / क्रेट डिपॉज़िट रखा',
+    gallaDepositsRefunded: 'लौटाया गया डिपॉज़िट',
+    gallaContainersLine: '{out} बाहर · {returned} वापस',
+    gallaBillsCount: 'बिल',
+    gallaBillsCountLine: '{count} बिल',
+    gallaRetailBills: 'खुदरा बिल',
+    gallaWholesaleBills: 'थोक बिल',
+    gallaTierBreakdown: 'खुदरा बनाम थोक',
+    gallaPaymentsSection: 'वसूली',
+    gallaSalesSection: 'बिक्री और उधार',
+    gallaDepositsSection: 'बोरी / क्रेट डिपॉज़िट',
+    gallaNoBills: 'इस तारीख को कोई बिल दर्ज नहीं है।',
+    gallaExportBtn: 'क्लोज़िंग PDF एक्सपोर्ट / शेयर करें',
+    gallaGeneratingPdf: 'क्लोज़िंग PDF तैयार हो रहा है…',
+    gallaPdfDialogTitle: 'गल्ला क्लोज़िंग PDF शेयर करें',
+    gallaPdfReadyToast: 'क्लोज़िंग PDF शेयर के लिए तैयार है।',
+    gallaDateLabel: 'तारीख',
+    gallaNoDb: 'गल्ला सारांश के लिए लोकल स्टोरेज चाहिए। कृपया ऐप दोबारा खोलें।',
   },
 };
