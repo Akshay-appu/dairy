@@ -7,6 +7,7 @@ export * from './marketRecordsRepo';
 export * from './customerBillsRepo';
 export * from './customerWalletsRepo';
 export * from './farmOpsRepo';
+export * from './farmUtilityRepo';
 export * from './mandiPrebookRepo';
 export * from './rateBookRepo';
 
@@ -104,7 +105,7 @@ export type Harvest = {
   updatedAt: string;
 } & SyncColumns;
 
-const SCHEMA_VERSION = 17;
+const SCHEMA_VERSION = 18;
 
 // Every syncable table except farm_profile (singleton, no uuid/tombstone needed).
 const SYNCABLE_TABLES = ['plots', 'crops', 'diary_entries', 'finance_entries', 'harvests'] as const;
@@ -698,6 +699,40 @@ async function createFreshV8Schema(database: SQLite.SQLiteDatabase): Promise<voi
       createdAt TEXT NOT NULL
     );
     CREATE INDEX IF NOT EXISTS idx_harvest_prebooks_workspace ON harvest_prebooks(workspaceId, harvestDate DESC);
+
+    CREATE TABLE IF NOT EXISTS livestock_animals (
+      id TEXT PRIMARY KEY,
+      workspaceId TEXT NOT NULL DEFAULT 'default',
+      nameOrTag TEXT NOT NULL,
+      species TEXT NOT NULL DEFAULT 'cow' CHECK (species IN ('cow', 'buffalo', 'goat', 'sheep', 'other')),
+      breed TEXT,
+      aiDate TEXT,
+      expectedCalvingDate TEXT,
+      lastVaccinationName TEXT,
+      lastVaccinationDate TEXT,
+      nextVaccinationDate TEXT,
+      note TEXT,
+      createdAt TEXT NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS idx_livestock_animals_workspace ON livestock_animals(workspaceId, createdAt DESC);
+
+    CREATE TABLE IF NOT EXISTS cold_storage_lots (
+      id TEXT PRIMARY KEY,
+      workspaceId TEXT NOT NULL DEFAULT 'default',
+      godownName TEXT NOT NULL,
+      cropName TEXT NOT NULL,
+      lotNumber TEXT,
+      totalBags INTEGER NOT NULL DEFAULT 0,
+      remainingBags INTEGER NOT NULL DEFAULT 0,
+      bagWeightKg REAL,
+      entryDate TEXT NOT NULL,
+      monthlyRentPerBag REAL NOT NULL DEFAULT 0,
+      purchaseOrCostPerKg REAL,
+      status TEXT NOT NULL DEFAULT 'stored' CHECK (status IN ('stored', 'partial', 'cleared')),
+      note TEXT,
+      createdAt TEXT NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS idx_cold_storage_lots_workspace ON cold_storage_lots(workspaceId, entryDate DESC);
   `);
 
   const now = new Date().toISOString();
@@ -1139,6 +1174,45 @@ async function migrateToV17(database: SQLite.SQLiteDatabase): Promise<void> {
   `);
 }
 
+// V18: Livestock Breeding & Vaccination Calendar + Cold Storage / Godown Stock Tracker.
+async function migrateToV18(database: SQLite.SQLiteDatabase): Promise<void> {
+  await database.execAsync(`
+    CREATE TABLE IF NOT EXISTS livestock_animals (
+      id TEXT PRIMARY KEY,
+      workspaceId TEXT NOT NULL DEFAULT 'default',
+      nameOrTag TEXT NOT NULL,
+      species TEXT NOT NULL DEFAULT 'cow' CHECK (species IN ('cow', 'buffalo', 'goat', 'sheep', 'other')),
+      breed TEXT,
+      aiDate TEXT,
+      expectedCalvingDate TEXT,
+      lastVaccinationName TEXT,
+      lastVaccinationDate TEXT,
+      nextVaccinationDate TEXT,
+      note TEXT,
+      createdAt TEXT NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS idx_livestock_animals_workspace ON livestock_animals(workspaceId, createdAt DESC);
+
+    CREATE TABLE IF NOT EXISTS cold_storage_lots (
+      id TEXT PRIMARY KEY,
+      workspaceId TEXT NOT NULL DEFAULT 'default',
+      godownName TEXT NOT NULL,
+      cropName TEXT NOT NULL,
+      lotNumber TEXT,
+      totalBags INTEGER NOT NULL DEFAULT 0,
+      remainingBags INTEGER NOT NULL DEFAULT 0,
+      bagWeightKg REAL,
+      entryDate TEXT NOT NULL,
+      monthlyRentPerBag REAL NOT NULL DEFAULT 0,
+      purchaseOrCostPerKg REAL,
+      status TEXT NOT NULL DEFAULT 'stored' CHECK (status IN ('stored', 'partial', 'cleared')),
+      note TEXT,
+      createdAt TEXT NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS idx_cold_storage_lots_workspace ON cold_storage_lots(workspaceId, entryDate DESC);
+  `);
+}
+
 function sleep(ms: number): Promise<void> {
   return new Promise(resolve => setTimeout(resolve, ms));
 }
@@ -1200,6 +1274,11 @@ async function openAndMigrateDatabase(dbName: string): Promise<SQLite.SQLiteData
       const hasHarvestPrebooks = await tableExists(database, 'harvest_prebooks');
       if (!hasMandiPattis || !hasHarvestPrebooks) {
         await migrateToV17(database);
+      }
+      const hasLivestock = await tableExists(database, 'livestock_animals');
+      const hasColdStorage = await tableExists(database, 'cold_storage_lots');
+      if (!hasLivestock || !hasColdStorage) {
+        await migrateToV18(database);
       }
     }
     return database;
@@ -1292,6 +1371,10 @@ async function openAndMigrateDatabase(dbName: string): Promise<SQLite.SQLiteData
   }
   if (version < 17) {
     await migrateToV17(database);
+    version = 17;
+  }
+  if (version < 18) {
+    await migrateToV18(database);
   }
 
   await database.execAsync(`PRAGMA user_version = ${SCHEMA_VERSION}`);

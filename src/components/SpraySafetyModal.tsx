@@ -39,6 +39,7 @@ import {
 } from '../utils/format';
 import { PrimaryButton, SecondaryButton } from './Buttons';
 import { VoiceMicButton } from './FormField';
+import { TankMixCalculatorModal } from './TankMixCalculatorModal';
 
 const PHI_PRESETS = [3, 5, 7, 14] as const;
 
@@ -80,6 +81,7 @@ export function SpraySafetyModal({
   const [formError, setFormError] = useState('');
   const [toastMsg, setToastMsg] = useState('');
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
+  const [showTankCalc, setShowTankCalc] = useState(false);
 
   // Add spray form fields
   const [cropName, setCropName] = useState('');
@@ -367,6 +369,20 @@ export function SpraySafetyModal({
           ]}
           keyboardShouldPersistTaps="handled"
         >
+          {/* Quick Link to Tank-Mix Dosage Calculator */}
+          <TouchableOpacity
+            onPress={() => setShowTankCalc(true)}
+            style={styles.tankCalcBanner}
+            activeOpacity={0.85}
+          >
+            <Ionicons name="flask-outline" size={18} color="#7e22ce" />
+            <View style={{ flex: 1 }}>
+              <Text style={styles.tankCalcBannerTitle}>{t.tankCalcBtnTitle}</Text>
+              <Text style={styles.tankCalcBannerSub}>{t.tankCalcSubtitle}</Text>
+            </View>
+            <Ionicons name="chevron-forward" size={18} color="#7e22ce" />
+          </TouchableOpacity>
+
           {/* Active Waiting Period Warning Banner */}
           {activeRestrictedCount > 0 ? (
             <View style={styles.activeAlertBanner}>
@@ -682,12 +698,30 @@ export function SpraySafetyModal({
           )}
         </ScrollView>
       </KeyboardAvoidingView>
+      <TankMixCalculatorModal
+        visible={showTankCalc}
+        isMobile={isMobile}
+        t={t}
+        onClose={() => setShowTankCalc(false)}
+      />
     </Modal>
   );
 }
 
 const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: '#f8fafc' },
+  tankCalcBanner: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    backgroundColor: '#faf5ff',
+    borderWidth: 1,
+    borderColor: '#e9d5ff',
+    borderRadius: 14,
+    padding: 12,
+  },
+  tankCalcBannerTitle: { fontSize: 13, fontWeight: '800', color: '#6b21a8' },
+  tankCalcBannerSub: { fontSize: 11, color: '#7e22ce', marginTop: 1 },
   header: {
     backgroundColor: GREEN,
     paddingHorizontal: 14,

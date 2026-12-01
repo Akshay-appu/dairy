@@ -38,6 +38,14 @@ import {
   type WorkerAttendance,
 } from './farmOpsRepo';
 import {
+  computeExpectedCalvingDate,
+  listColdStorageLots,
+  listLivestockAnimals,
+  normalizeLivestockSpecies,
+  type ColdStorageLot,
+  type LivestockAnimal,
+} from './farmUtilityRepo';
+import {
   calculateMandiPattiTotals,
   listHarvestPrebooks,
   listMandiPattis,
@@ -79,6 +87,8 @@ export type BackupData = {
   sprayLogs?: SprayLog[];
   mandiPattis?: MandiPatti[];
   harvestPrebooks?: HarvestPrebook[];
+  livestockAnimals?: LivestockAnimal[];
+  coldStorageLots?: ColdStorageLot[];
 };
 
 export type BackupCounts = {
@@ -100,6 +110,8 @@ export type BackupCounts = {
   sprayLogs: number;
   mandiPattis: number;
   harvestPrebooks: number;
+  livestockAnimals: number;
+  coldStorageLots: number;
 };
 
 export function countBackup(data: BackupData): BackupCounts {
@@ -122,6 +134,8 @@ export function countBackup(data: BackupData): BackupCounts {
     sprayLogs: (data.sprayLogs ?? []).length,
     mandiPattis: (data.mandiPattis ?? []).length,
     harvestPrebooks: (data.harvestPrebooks ?? []).length,
+    livestockAnimals: (data.livestockAnimals ?? []).length,
+    coldStorageLots: (data.coldStorageLots ?? []).length,
   };
 }
 
@@ -149,6 +163,8 @@ export async function buildBackup(db: SQLite.SQLiteDatabase, ownerId: string | n
     sprayLogs,
     mandiPattis,
     harvestPrebooks,
+    livestockAnimals,
+    coldStorageLots,
   ] = await Promise.all([
     getProfile(db, ownerId, workspaceId),
     db.getAllAsync<Plot>('SELECT * FROM plots WHERE deletedAt IS NULL AND (userId IS ?) AND workspaceId = ?', ownerId, workspaceId),
@@ -170,6 +186,8 @@ export async function buildBackup(db: SQLite.SQLiteDatabase, ownerId: string | n
     listSprayLogs(db, workspaceId),
     listMandiPattis(db, workspaceId),
     listHarvestPrebooks(db, workspaceId),
+    listLivestockAnimals(db, workspaceId),
+    listColdStorageLots(db, workspaceId),
   ]);
   return {
     format: BACKUP_FORMAT,
@@ -195,6 +213,8 @@ export async function buildBackup(db: SQLite.SQLiteDatabase, ownerId: string | n
     sprayLogs,
     mandiPattis,
     harvestPrebooks,
+    livestockAnimals,
+    coldStorageLots,
   };
 }
 
@@ -229,7 +249,9 @@ export function parseBackup(text: string): BackupData {
     (obj.workerAttendance !== undefined && !Array.isArray(obj.workerAttendance)) ||
     (obj.sprayLogs !== undefined && !Array.isArray(obj.sprayLogs)) ||
     (obj.mandiPattis !== undefined && !Array.isArray(obj.mandiPattis)) ||
-    (obj.harvestPrebooks !== undefined && !Array.isArray(obj.harvestPrebooks))
+    (obj.harvestPrebooks !== undefined && !Array.isArray(obj.harvestPrebooks)) ||
+    (obj.livestockAnimals !== undefined && !Array.isArray(obj.livestockAnimals)) ||
+    (obj.coldStorageLots !== undefined && !Array.isArray(obj.coldStorageLots))
   ) {
     throw new Error('invalid-shape');
   }
@@ -249,6 +271,8 @@ export function parseBackup(text: string): BackupData {
     sprayLogs: Array.isArray(obj.sprayLogs) ? (obj.sprayLogs as SprayLog[]) : [],
     mandiPattis: Array.isArray(obj.mandiPattis) ? (obj.mandiPattis as MandiPatti[]) : [],
     harvestPrebooks: Array.isArray(obj.harvestPrebooks) ? (obj.harvestPrebooks as HarvestPrebook[]) : [],
+    livestockAnimals: Array.isArray(obj.livestockAnimals) ? (obj.livestockAnimals as LivestockAnimal[]) : [],
+    coldStorageLots: Array.isArray(obj.coldStorageLots) ? (obj.coldStorageLots as ColdStorageLot[]) : [],
   };
 }
 
@@ -282,6 +306,8 @@ export async function restoreBackup(db: SQLite.SQLiteDatabase, data: BackupData,
     await db.runAsync('DELETE FROM spray_logs WHERE workspaceId = ?', workspaceId);
     await db.runAsync('DELETE FROM mandi_pattis WHERE workspaceId = ?', workspaceId);
     await db.runAsync('DELETE FROM harvest_prebooks WHERE workspaceId = ?', workspaceId);
+    await db.runAsync('DELETE FROM livestock_animals WHERE workspaceId = ?', workspaceId);
+    await db.runAsync('DELETE FROM cold_storage_lots WHERE workspaceId = ?', workspaceId);
     await db.runAsync('DELETE FROM crop_schedules WHERE workspaceId = ?', workspaceId);
     await db.runAsync('DELETE FROM vault_documents WHERE workspaceId = ?', workspaceId);
     await db.runAsync('DELETE FROM harvests WHERE (userId IS ?) AND workspaceId = ?', ownerId, workspaceId);
@@ -803,6 +829,79 @@ export async function restoreBackup(db: SQLite.SQLiteDatabase, data: BackupData,
         prebook.contactPhone?.trim() || null,
         prebook.note?.trim() || null,
         prebook.createdAt || now
+      );
+    }
+
+    for (const animal of data.livestockAnimals ?? []) {
+      const nameOrTag = String(animal?.nameOrTag ?? '').trim();
+      if (!nameOrTag) continue;
+      const species = normalizeLivestockSpecies(animal.species);
+      const aiDate = animal.aiDate?.trim() || null;
+      const expectedCalvingDate =
+        animal.expectedCalvingDate?.trim() ||
+        (aiDate ? computeExpectedCalvingDate(aiDate, species) : null);
+      await db.runAsync(
+        `INSERT OR REPLACE INTO livestock_animals (
+           id, workspaceId, nameOrTag, species, breed, aiDate, expectedCalvingDate,
+           lastVaccinationName, lastVaccinationDate, nextVaccinationDate, note, createdAt
+         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        animal.id || uuidv4(),
+        workspaceId,
+        nameOrTag,
+        species,
+        animal.breed?.trim() || null,
+        aiDate,
+        expectedCalvingDate,
+        animal.lastVaccinationName?.trim() || null,
+        animal.lastVaccinationDate?.trim() || null,
+        animal.nextVaccinationDate?.trim() || null,
+        animal.note?.trim() || null,
+        animal.createdAt || now
+      );
+    }
+
+    for (const lot of data.coldStorageLots ?? []) {
+      const godownName = String(lot?.godownName ?? '').trim();
+      const cropName = String(lot?.cropName ?? '').trim();
+      if (!godownName || !cropName) continue;
+      const totalBags = Math.max(0, Math.round(Number(lot.totalBags) || 0));
+      const remainingBags = Math.max(
+        0,
+        Math.min(totalBags, Math.round(Number(lot.remainingBags ?? totalBags) || 0))
+      );
+      const status =
+        lot.status === 'cleared' || lot.status === 'partial' || lot.status === 'stored'
+          ? lot.status
+          : remainingBags <= 0
+            ? 'cleared'
+            : remainingBags < totalBags
+              ? 'partial'
+              : 'stored';
+      await db.runAsync(
+        `INSERT OR REPLACE INTO cold_storage_lots (
+           id, workspaceId, godownName, cropName, lotNumber, totalBags, remainingBags,
+           bagWeightKg, entryDate, monthlyRentPerBag, purchaseOrCostPerKg, status, note, createdAt
+         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        lot.id || uuidv4(),
+        workspaceId,
+        godownName,
+        cropName,
+        lot.lotNumber?.trim() || null,
+        totalBags,
+        remainingBags,
+        lot.bagWeightKg != null && Number.isFinite(Number(lot.bagWeightKg)) && Number(lot.bagWeightKg) > 0
+          ? Number(lot.bagWeightKg)
+          : null,
+        lot.entryDate?.trim() || now.slice(0, 10),
+        Math.max(0, Number(lot.monthlyRentPerBag) || 0),
+        lot.purchaseOrCostPerKg != null &&
+          Number.isFinite(Number(lot.purchaseOrCostPerKg)) &&
+          Number(lot.purchaseOrCostPerKg) > 0
+          ? Number(lot.purchaseOrCostPerKg)
+          : null,
+        status,
+        lot.note?.trim() || null,
+        lot.createdAt || now
       );
     }
   });

@@ -10,6 +10,7 @@ import {
 import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
 import * as SQLite from 'expo-sqlite';
 import { PrimaryButton, SecondaryButton } from '../components/Buttons';
+import { ColdStorageModal } from '../components/ColdStorageModal';
 import { CustomerKhataModal } from '../components/CustomerKhataModal';
 import { EmptyState } from '../components/EmptyState';
 import { FreshClearanceModal } from '../components/FreshClearanceModal';
@@ -133,6 +134,7 @@ export function MarketScreen({
   const [khataVisible, setKhataVisible] = useState(false);
   const [mandiPattiVisible, setMandiPattiVisible] = useState(false);
   const [harvestPrebookVisible, setHarvestPrebookVisible] = useState(false);
+  const [coldStorageVisible, setColdStorageVisible] = useState(false);
   const [pendingProtectedTarget, setPendingProtectedTarget] = useState<'galla' | 'khata' | null>(
     null
   );
@@ -365,6 +367,13 @@ export function MarketScreen({
             icon={<Ionicons name="megaphone-outline" size={16} color={GREEN} />}
             label={t.prebookBtnTitle}
             onPress={() => setHarvestPrebookVisible(true)}
+          />
+        </View>
+        <View style={{ flex: 1, minWidth: 165 }}>
+          <SecondaryButton
+            icon={<Ionicons name="snow-outline" size={16} color={GREEN} />}
+            label={t.storageBtnTitle}
+            onPress={() => setColdStorageVisible(true)}
           />
         </View>
         <View style={{ flex: 1, minWidth: 165 }}>
@@ -900,6 +909,18 @@ export function MarketScreen({
         t={t}
         language={language}
         onClose={() => setHarvestPrebookVisible(false)}
+        onError={onError}
+      />
+
+      <ColdStorageModal
+        visible={coldStorageVisible}
+        isMobile={isMobile}
+        db={db ?? null}
+        workspaceId={workspaceId}
+        crops={crops}
+        t={t}
+        language={language}
+        onClose={() => setColdStorageVisible(false)}
         onError={onError}
       />
 

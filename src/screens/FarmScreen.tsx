@@ -4,6 +4,7 @@ import { Ionicons } from '@expo/vector-icons';
 import * as SQLite from 'expo-sqlite';
 import { PrimaryButton } from '../components/Buttons';
 import { ChipRow } from '../components/ChipRow';
+import { ColdStorageModal } from '../components/ColdStorageModal';
 import { CropBreakEvenModal } from '../components/CropBreakEvenModal';
 import { EmptyState } from '../components/EmptyState';
 import { FormField } from '../components/FormField';
@@ -11,9 +12,11 @@ import { GridList } from '../components/GridList';
 import { HarvestPrebookModal } from '../components/HarvestPrebookModal';
 import { LabourRegisterModal } from '../components/LabourRegisterModal';
 import { ListCard } from '../components/ListCard';
+import { LivestockCalendarModal } from '../components/LivestockCalendarModal';
 import { MandiPattiModal } from '../components/MandiPattiModal';
 import { SegmentedTabs } from '../components/SegmentedTabs';
 import { SpraySafetyModal } from '../components/SpraySafetyModal';
+import { TankMixCalculatorModal } from '../components/TankMixCalculatorModal';
 import { Crop, FarmProfile, Plot } from '../db/schema';
 import { Copy, Language } from '../i18n/copy';
 import { areaUnitLabel, areaUnitLabels, areaUnits, seasonLabel } from '../i18n/vocab';
@@ -67,6 +70,9 @@ export function FarmScreen({
   const [showSpraySafety, setShowSpraySafety] = useState(false);
   const [showMandiPatti, setShowMandiPatti] = useState(false);
   const [showHarvestPrebook, setShowHarvestPrebook] = useState(false);
+  const [showTankMixCalc, setShowTankMixCalc] = useState(false);
+  const [showLivestockCal, setShowLivestockCal] = useState(false);
+  const [showColdStorage, setShowColdStorage] = useState(false);
 
   // --- Profile ---
   // Seed the editable draft from the loaded record the moment it arrives,
@@ -266,6 +272,54 @@ export function FarmScreen({
               {t.prebookBtnSub}
             </Text>
           </TouchableOpacity>
+
+          <TouchableOpacity
+            style={opsStyles.opBtn}
+            onPress={() => setShowTankMixCalc(true)}
+            activeOpacity={0.85}
+          >
+            <View style={[opsStyles.opIconWrap, { backgroundColor: '#f3e8ff' }]}>
+              <Ionicons name="flask-outline" size={20} color="#7e22ce" />
+            </View>
+            <Text style={opsStyles.opBtnTitle} numberOfLines={2}>
+              {t.tankCalcBtnTitle}
+            </Text>
+            <Text style={opsStyles.opBtnSub} numberOfLines={1}>
+              {t.tankCalcBtnSub}
+            </Text>
+          </TouchableOpacity>
+
+          <TouchableOpacity
+            style={opsStyles.opBtn}
+            onPress={() => setShowLivestockCal(true)}
+            activeOpacity={0.85}
+          >
+            <View style={[opsStyles.opIconWrap, { backgroundColor: '#ffedd5' }]}>
+              <Ionicons name="paw-outline" size={20} color="#c2410c" />
+            </View>
+            <Text style={opsStyles.opBtnTitle} numberOfLines={2}>
+              {t.livestockBtnTitle}
+            </Text>
+            <Text style={opsStyles.opBtnSub} numberOfLines={1}>
+              {t.livestockBtnSub}
+            </Text>
+          </TouchableOpacity>
+
+          <TouchableOpacity
+            style={opsStyles.opBtn}
+            onPress={() => setShowColdStorage(true)}
+            activeOpacity={0.85}
+          >
+            <View style={[opsStyles.opIconWrap, { backgroundColor: '#e0f2fe' }]}>
+              <Ionicons name="snow-outline" size={20} color="#0369a1" />
+            </View>
+            <Text style={opsStyles.opBtnTitle} numberOfLines={2}>
+              {t.storageBtnTitle}
+            </Text>
+            <Text style={opsStyles.opBtnSub} numberOfLines={1}>
+              {t.storageBtnSub}
+            </Text>
+          </TouchableOpacity>
         </View>
       </View>
 
@@ -431,6 +485,33 @@ export function FarmScreen({
         t={t}
         language={language}
         onClose={() => setShowHarvestPrebook(false)}
+        onError={onError}
+      />
+      <TankMixCalculatorModal
+        visible={showTankMixCalc}
+        isMobile={isMobile}
+        t={t}
+        onClose={() => setShowTankMixCalc(false)}
+      />
+      <LivestockCalendarModal
+        visible={showLivestockCal}
+        isMobile={isMobile}
+        db={db}
+        workspaceId={workspaceId}
+        t={t}
+        language={language}
+        onClose={() => setShowLivestockCal(false)}
+        onError={onError}
+      />
+      <ColdStorageModal
+        visible={showColdStorage}
+        isMobile={isMobile}
+        db={db}
+        workspaceId={workspaceId}
+        crops={crops.items}
+        t={t}
+        language={language}
+        onClose={() => setShowColdStorage(false)}
         onError={onError}
       />
     </>

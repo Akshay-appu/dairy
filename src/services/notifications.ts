@@ -4,6 +4,7 @@ import * as SQLite from 'expo-sqlite';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { CropSchedule, listCropSchedules } from '../db/cropSchedulesRepo';
 import { listSprayLogs, SprayLog } from '../db/farmOpsRepo';
+import { listLivestockAnimals, LivestockAnimal } from '../db/farmUtilityRepo';
 import { listVaultDocuments, VaultDocument } from '../db/vaultRepo';
 import { computeCropProfile, CropGrowthProfile } from '../data/cropProfiles';
 import { Copy, Language } from '../i18n/copy';
@@ -750,6 +751,114 @@ export async function scheduleSprayPhiNotification(
   }
 }
 
+export async function cancelLivestockNotifications(animalId: string): Promise<void> {
+  if (Platform.OS === 'web') return;
+  try {
+    await Notifications.cancelScheduledNotificationAsync(`livestock-${animalId}-calving`).catch(() => {});
+    await Notifications.cancelScheduledNotificationAsync(`livestock-${animalId}-vaccine`).catch(() => {});
+  } catch (err) {
+    console.warn(`Failed to cancel livestock notifications for ${animalId}:`, err);
+  }
+}
+
+export async function scheduleLivestockNotifications(
+  animal: LivestockAnimal,
+  language: Language,
+  t: Copy
+): Promise<number> {
+  if (Platform.OS === 'web') return 0;
+  await cancelLivestockNotifications(animal.id);
+
+  if (!animal.expectedCalvingDate && !animal.nextVaccinationDate) {
+    return 0;
+  }
+
+  try {
+    const granted = await requestNotificationPermissions();
+    if (!granted) return 0;
+
+    await setupNotificationChannels();
+    const now = Date.now();
+    let scheduled = 0;
+
+    if (animal.expectedCalvingDate) {
+      const calvingDate = parseLocalDate(animal.expectedCalvingDate);
+      const reminderDate = addDays(calvingDate, -7);
+      reminderDate.setHours(7, 0, 0, 0);
+      if (reminderDate.getTime() > now) {
+        const title = t.livestockCalvingNotifTitle.replace('{name}', animal.nameOrTag);
+        const body = t.livestockCalvingNotifBody
+          .replace('{name}', animal.nameOrTag)
+          .replace('{date}', animal.expectedCalvingDate);
+        await Notifications.scheduleNotificationAsync({
+          identifier: `livestock-${animal.id}-calving`,
+          content: {
+            title,
+            body,
+            sound: FARM_ALARM_SOUND,
+            priority: Notifications.AndroidNotificationPriority.MAX,
+            vibrate: ALARM_VIBRATION_PATTERN,
+            interruptionLevel: 'timeSensitive',
+            color: '#1B5E20',
+            data: {
+              type: 'livestock_calving',
+              animalId: animal.id,
+              language,
+            },
+          },
+          trigger: {
+            type: Notifications.SchedulableTriggerInputTypes.DATE,
+            date: reminderDate,
+            channelId: FARM_ALARMS_CHANNEL_ID,
+          },
+        });
+        scheduled += 1;
+      }
+    }
+
+    if (animal.nextVaccinationDate) {
+      const vDate = parseLocalDate(animal.nextVaccinationDate);
+      vDate.setHours(7, 0, 0, 0);
+      if (vDate.getTime() > now) {
+        const vaccineName = animal.lastVaccinationName?.trim() || t.livestockVaccinationLabel;
+        const title = t.livestockVaccineNotifTitle.replace('{name}', animal.nameOrTag);
+        const body = t.livestockVaccineNotifBody
+          .replace('{name}', animal.nameOrTag)
+          .replace('{vaccine}', vaccineName)
+          .replace('{date}', animal.nextVaccinationDate);
+        await Notifications.scheduleNotificationAsync({
+          identifier: `livestock-${animal.id}-vaccine`,
+          content: {
+            title,
+            body,
+            sound: FARM_ALARM_SOUND,
+            priority: Notifications.AndroidNotificationPriority.MAX,
+            vibrate: ALARM_VIBRATION_PATTERN,
+            interruptionLevel: 'timeSensitive',
+            color: '#1B5E20',
+            data: {
+              type: 'livestock_vaccination',
+              animalId: animal.id,
+              language,
+            },
+          },
+          trigger: {
+            type: Notifications.SchedulableTriggerInputTypes.DATE,
+            date: vDate,
+            channelId: FARM_ALARMS_CHANNEL_ID,
+          },
+        });
+        scheduled += 1;
+      }
+    }
+
+    return scheduled;
+  } catch (err) {
+    console.warn('Failed to schedule livestock notifications:', err);
+    return 0;
+  }
+}
+
 export async function rescheduleAllActiveRemindersForLanguage(
   db: SQLite.SQLiteDatabase | null,
   workspaceId: string,
@@ -795,10 +904,11 @@ export async function rescheduleAllActiveRemindersForLanguage(
     }
 
     if (db) {
-      const [schedules, docs, sprayLogs] = await Promise.all([
+      const [schedules, docs, sprayLogs, animals] = await Promise.all([
         listCropSchedules(db, workspaceId),
         listVaultDocuments(db, workspaceId),
         listSprayLogs(db, workspaceId),
+        listLivestockAnimals(db, workspaceId),
       ]);
 
       for (const sch of schedules) {
@@ -815,6 +925,12 @@ export async function rescheduleAllActiveRemindersForLanguage(
       for (const spray of sprayLogs) {
         if (spray.reminderScheduled && spray.phiDays > 0) {
           await scheduleSprayPhiNotification(spray, language, t);
+        }
+      }
+
+      for (const animal of animals) {
+        if (animal.expectedCalvingDate || animal.nextVaccinationDate) {
+          await scheduleLivestockNotifications(animal, language, t);
         }
       }
     }

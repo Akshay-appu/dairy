@@ -1108,6 +1108,119 @@ export type Copy = {
   prebookCopiedToast: string;
   prebookWaCallToAction: string;
   prebookPdfDialogTitle: string;
+
+  // Phase 3 Sprint 20: Tank-Mix Calculator, Livestock Calendar, Cold Storage Tracker
+  tankCalcBtnTitle: string;
+  tankCalcBtnSub: string;
+  tankCalcTitle: string;
+  tankCalcSubtitle: string;
+  tankCalcSprayMode: string;
+  tankCalcFertMode: string;
+  tankCalcPlotSizeLabel: string;
+  tankCalcGuntaConversionHint: string;
+  tankCalcChemicalOptional: string;
+  tankCalcTankSizeLabel: string;
+  tankCalcWaterPerAcreLabel: string;
+  tankCalcRecDoseLabel: string;
+  tankCalcPricePerLitreOptional: string;
+  tankCalcPricePerKgOptional: string;
+  tankCalcFertNameLabel: string;
+  tankCalcRecKgPerAcre: string;
+  tankCalcBagPriceOptional: string;
+  tankCalcResultsTitle: string;
+  tankCalcDosePerTank: string;
+  tankCalcTotalTanks: string;
+  tankCalcTotalWater: string;
+  tankCalcTotalChemical: string;
+  tankCalcTotalFertKg: string;
+  tankCalcBags50Kg: string;
+  tankCalcEstimatedCost: string;
+  tankCalcCopyBtn: string;
+  tankCalcShareWaBtn: string;
+  tankCalcCopiedToast: string;
+
+  livestockBtnTitle: string;
+  livestockBtnSub: string;
+  livestockTitle: string;
+  livestockSubtitle: string;
+  livestockAddBtn: string;
+  livestockFormTitle: string;
+  livestockNameTagLabel: string;
+  livestockNameTagPlaceholder: string;
+  livestockSpeciesLabel: string;
+  livestockSpeciesCow: string;
+  livestockSpeciesBuffalo: string;
+  livestockSpeciesGoat: string;
+  livestockSpeciesSheep: string;
+  livestockSpeciesOther: string;
+  livestockBreedOptional: string;
+  livestockBreedPlaceholder: string;
+  livestockAiDateOptional: string;
+  livestockExpectedCalving: string;
+  livestockVaccinationLabel: string;
+  livestockVaccinePlaceholder: string;
+  livestockLastVacDateLabel: string;
+  livestockNextVacDateLabel: string;
+  livestockNotePlaceholder: string;
+  livestockSaveBtn: string;
+  livestockSavedToast: string;
+  livestockSavedWithReminder: string;
+  livestockVacUpdatedToast: string;
+  livestockUpcomingBanner: string;
+  livestockEmptyTitle: string;
+  livestockEmptySub: string;
+  livestockCalvingShort: string;
+  livestockVaccineShort: string;
+  livestockAiShort: string;
+  livestockDoneShort: string;
+  livestockNextShort: string;
+  livestockDueInDays: string;
+  livestockDueToday: string;
+  livestockOverdueDays: string;
+  livestockLogVacBtn: string;
+  livestockErrName: string;
+  livestockErrVaccineName: string;
+  livestockCalvingNotifTitle: string;
+  livestockCalvingNotifBody: string;
+  livestockVaccineNotifTitle: string;
+  livestockVaccineNotifBody: string;
+
+  storageBtnTitle: string;
+  storageBtnSub: string;
+  storageTitle: string;
+  storageSubtitle: string;
+  storageNewLotBtn: string;
+  storageFormTitle: string;
+  storageGodownNameLabel: string;
+  storageGodownPlaceholder: string;
+  storageCropPlaceholder: string;
+  storageLotNumberOptional: string;
+  storageEntryDateLabel: string;
+  storageTotalBagsLabel: string;
+  storageBagWeightOptional: string;
+  storageMonthlyRentLabel: string;
+  storageCostPerKgOptional: string;
+  storageNotePlaceholder: string;
+  storageSaveBtn: string;
+  storageSavedToast: string;
+  storageWithdrawnToast: string;
+  storageRemainingBags: string;
+  storageDaysStored: string;
+  storageAccumulatedRent: string;
+  storageEnteredOn: string;
+  storageMonthShort: string;
+  storageStatusStored: string;
+  storageStatusPartial: string;
+  storageStatusCleared: string;
+  storageBreakEvenLabel: string;
+  storageWithdrawBtn: string;
+  storageAllBags: string;
+  storageConfirmWithdraw: string;
+  storageEmptyTitle: string;
+  storageEmptySub: string;
+  storageErrGodown: string;
+  storageErrBags: string;
+  storageErrRent: string;
 };
 
 export const copy: Record<Language, Copy> = {
@@ -2235,6 +2348,119 @@ export const copy: Record<Language, Copy> = {
     prebookCopiedToast: 'WhatsApp pre-book message copied.',
     prebookWaCallToAction: 'Direct Farm-Gate Supply - Call or WhatsApp to pre-book your lot.',
     prebookPdfDialogTitle: 'Share Harvest Pre-Book Card',
+
+    // Phase 3 Sprint 20: Tank-Mix Calculator, Livestock Calendar, Cold Storage Tracker
+    tankCalcBtnTitle: 'Tank-Mix Calc',
+    tankCalcBtnSub: 'Spray & fertiliser',
+    tankCalcTitle: 'Tank-Mix & Fertiliser Calculator',
+    tankCalcSubtitle: 'Exact chemical dose per tank & fertiliser bags per plot',
+    tankCalcSprayMode: 'Spray Tank-Mix',
+    tankCalcFertMode: 'Fertiliser Dosage',
+    tankCalcPlotSizeLabel: 'Plot Size',
+    tankCalcGuntaConversionHint: '40 Guntas = 1 Acre',
+    tankCalcChemicalOptional: 'Chemical / Spray Name (optional)',
+    tankCalcTankSizeLabel: 'Sprayer Tank Size',
+    tankCalcWaterPerAcreLabel: 'Water per Acre',
+    tankCalcRecDoseLabel: 'Recommended Dose',
+    tankCalcPricePerLitreOptional: 'Product Price (₹ / Litre, optional)',
+    tankCalcPricePerKgOptional: 'Product Price (₹ / kg, optional)',
+    tankCalcFertNameLabel: 'Fertiliser Name',
+    tankCalcRecKgPerAcre: 'Recommended (kg/acre)',
+    tankCalcBagPriceOptional: '50 kg Bag Price (₹, optional)',
+    tankCalcResultsTitle: 'Calculated Dosage',
+    tankCalcDosePerTank: 'Dose per Tank',
+    tankCalcTotalTanks: 'Total Tanks',
+    tankCalcTotalWater: 'Total Water',
+    tankCalcTotalChemical: 'Total Chemical Needed',
+    tankCalcTotalFertKg: 'Total Fertiliser',
+    tankCalcBags50Kg: '50 kg Bags Needed',
+    tankCalcEstimatedCost: 'Estimated Cost',
+    tankCalcCopyBtn: 'Copy Calculation',
+    tankCalcShareWaBtn: 'Share WhatsApp',
+    tankCalcCopiedToast: 'Dosage calculation copied to clipboard.',
+
+    livestockBtnTitle: 'Livestock Care',
+    livestockBtnSub: 'Calving & vaccines',
+    livestockTitle: 'Livestock & Dairy Calendar',
+    livestockSubtitle: 'Track AI dates, expected calving & vaccination reminders',
+    livestockAddBtn: 'Add Animal',
+    livestockFormTitle: 'Add Livestock Record',
+    livestockNameTagLabel: 'Animal Name / Ear Tag',
+    livestockNameTagPlaceholder: 'e.g. Gauri #102, Lakshmi',
+    livestockSpeciesLabel: 'Species',
+    livestockSpeciesCow: 'Cow',
+    livestockSpeciesBuffalo: 'Buffalo',
+    livestockSpeciesGoat: 'Goat',
+    livestockSpeciesSheep: 'Sheep',
+    livestockSpeciesOther: 'Other',
+    livestockBreedOptional: 'Breed (optional)',
+    livestockBreedPlaceholder: 'e.g. HF, Gir, Murrah',
+    livestockAiDateOptional: 'AI / Breeding Date (optional)',
+    livestockExpectedCalving: 'Expected Calving',
+    livestockVaccinationLabel: 'Vaccination Details',
+    livestockVaccinePlaceholder: 'e.g. FMD, HS, BQ, Deworming',
+    livestockLastVacDateLabel: 'Last Vaccination Date',
+    livestockNextVacDateLabel: 'Next Due Date',
+    livestockNotePlaceholder: 'Milk yield, vet doctor, or health note',
+    livestockSaveBtn: 'Save Animal',
+    livestockSavedToast: 'Livestock record saved.',
+    livestockSavedWithReminder: 'Livestock saved and reminders scheduled.',
+    livestockVacUpdatedToast: 'Vaccination updated and reminder rescheduled.',
+    livestockUpcomingBanner: '{count} upcoming calving or vaccination alert(s)',
+    livestockEmptyTitle: 'No livestock added yet',
+    livestockEmptySub: 'Add cows, buffaloes, goats, or sheep to track calving countdowns and vaccination due dates.',
+    livestockCalvingShort: 'Calving',
+    livestockVaccineShort: 'Vaccine',
+    livestockAiShort: 'AI',
+    livestockDoneShort: 'Done',
+    livestockNextShort: 'Next',
+    livestockDueInDays: 'Due in {days} days',
+    livestockDueToday: 'Due today',
+    livestockOverdueDays: 'Overdue by {days}d',
+    livestockLogVacBtn: 'Log Vaccination',
+    livestockErrName: 'Please enter animal name or ear tag.',
+    livestockErrVaccineName: 'Please enter the vaccine name.',
+    livestockCalvingNotifTitle: 'Calving Due Soon: {name}',
+    livestockCalvingNotifBody: '{name} is expected to calve on {date} (in 7 days). Prepare shelter & care.',
+    livestockVaccineNotifTitle: 'Vaccination Due: {name}',
+    livestockVaccineNotifBody: '{vaccine} vaccination is due today ({date}) for {name}.',
+
+    storageBtnTitle: 'Cold Storage',
+    storageBtnSub: 'Godown stock & rent',
+    storageTitle: 'Cold Storage & Godown Tracker',
+    storageSubtitle: 'Track stored bags, live monthly rent & break-even price',
+    storageNewLotBtn: 'Store Lot',
+    storageFormTitle: 'Log Cold Storage / Godown Lot',
+    storageGodownNameLabel: 'Cold Storage / Godown Name',
+    storageGodownPlaceholder: 'e.g. Sri Venkateshwara Cold Storage',
+    storageCropPlaceholder: 'e.g. Onion, Potato, Dry Chilli',
+    storageLotNumberOptional: 'Lot / Receipt No. (optional)',
+    storageEntryDateLabel: 'Entry Date',
+    storageTotalBagsLabel: 'Total Bags Stored',
+    storageBagWeightOptional: 'Bag Weight (kg, optional)',
+    storageMonthlyRentLabel: 'Monthly Rent / Bag (₹)',
+    storageCostPerKgOptional: 'Cost / Purchase Rate (₹/kg, opt)',
+    storageNotePlaceholder: 'Chamber number, quality grade, or remark',
+    storageSaveBtn: 'Save Storage Lot',
+    storageSavedToast: 'Cold storage lot saved.',
+    storageWithdrawnToast: 'Bag withdrawal recorded.',
+    storageRemainingBags: 'Remaining Bags',
+    storageDaysStored: 'Days Stored',
+    storageAccumulatedRent: 'Accumulated Rent',
+    storageEnteredOn: 'Stored on',
+    storageMonthShort: 'mo',
+    storageStatusStored: 'Stored',
+    storageStatusPartial: 'Partial',
+    storageStatusCleared: 'Cleared',
+    storageBreakEvenLabel: 'Break-Even Selling Price',
+    storageWithdrawBtn: 'Withdraw Bags',
+    storageAllBags: 'All',
+    storageConfirmWithdraw: 'Withdraw',
+    storageEmptyTitle: 'No stored lots yet',
+    storageEmptySub: 'Log onion, potato, chilli, or grain lots to monitor accumulated rent and break-even price.',
+    storageErrGodown: 'Please enter the godown or cold storage name.',
+    storageErrBags: 'Please enter total bags greater than 0.',
+    storageErrRent: 'Please enter a valid monthly rent per bag.',
   },
   kn: {
     tagline: 'ಪ್ರತಿ ಹೊಲದ ಕಥೆ, ಒಂದೇ ಡೈರಿಯಲ್ಲಿ',
@@ -3360,6 +3586,119 @@ export const copy: Record<Language, Copy> = {
     prebookCopiedToast: 'ವಾಟ್ಸಾಪ್ ಪ್ರೀ-ಬುಕ್ ಸಂದೇಶ ನಕಲಾಗಿದೆ.',
     prebookWaCallToAction: 'ನೇರ ತೋಟದಿಂದ ಪೂರೈಕೆ - ಮುಂಗಡ ಬುಕಿಂಗ್‌ಗಾಗಿ ಕರೆ ಅಥವಾ ವಾಟ್ಸಾಪ್ ಮಾಡಿ.',
     prebookPdfDialogTitle: 'ಕೊಯ್ಲು ಪ್ರೀ-ಬುಕ್ ಕಾರ್ಡ್ ಹಂಚಿಕೊಳ್ಳಿ',
+
+    // Phase 3 Sprint 20: Tank-Mix Calculator, Livestock Calendar, Cold Storage Tracker
+    tankCalcBtnTitle: 'ಟ್ಯಾಂಕ್ ಲೆಕ್ಕ',
+    tankCalcBtnSub: 'ಔಷಧ & ಗೊಬ್ಬರ',
+    tankCalcTitle: 'ಟ್ಯಾಂಕ್-ಮಿಕ್ಸ್ ಮತ್ತು ಗೊಬ್ಬರ ಕ್ಯಾಲ್ಕುಲೇಟರ್',
+    tankCalcSubtitle: 'ಪ್ರತಿ ಟ್ಯಾಂಕ್ ಔಷಧ ಪ್ರಮಾಣ ಮತ್ತು ಎಕರೆಗೆ ಗೊಬ್ಬರ ಚೀಲಗಳ ಲೆಕ್ಕ',
+    tankCalcSprayMode: 'ಸಿಂಪರಣೆ ಟ್ಯಾಂಕ್-ಮಿಕ್ಸ್',
+    tankCalcFertMode: 'ಗೊಬ್ಬರ ಪ್ರಮಾಣ',
+    tankCalcPlotSizeLabel: 'ಹೊಲದ ವಿಸ್ತೀರ್ಣ',
+    tankCalcGuntaConversionHint: '40 ಗುಂಟೆ = 1 ಎಕರೆ',
+    tankCalcChemicalOptional: 'ಔಷಧ / ಕೀಟನಾಶಕ ಹೆಸರು (ಐಚ್ಛಿಕ)',
+    tankCalcTankSizeLabel: 'ಸ್ಪ್ರೇಯರ್ ಟ್ಯಾಂಕ್ ಗಾತ್ರ',
+    tankCalcWaterPerAcreLabel: 'ಎಕರೆಗೆ ನೀರು',
+    tankCalcRecDoseLabel: 'ಶಿಫಾರಸು ಪ್ರಮಾಣ',
+    tankCalcPricePerLitreOptional: 'ಔಷಧ ದರ (₹ / ಲೀಟರ್, ಐಚ್ಛಿಕ)',
+    tankCalcPricePerKgOptional: 'ಔಷಧ ದರ (₹ / ಕೆಜಿ, ಐಚ್ಛಿಕ)',
+    tankCalcFertNameLabel: 'ಗೊಬ್ಬರದ ಹೆಸರು',
+    tankCalcRecKgPerAcre: 'ಶಿಫಾರಸು (ಕೆಜಿ/ಎಕರೆ)',
+    tankCalcBagPriceOptional: '50 ಕೆಜಿ ಚೀಲದ ದರ (₹, ಐಚ್ಛಿಕ)',
+    tankCalcResultsTitle: 'ಲೆಕ್ಕಾಚಾರದ ವಿವರ',
+    tankCalcDosePerTank: 'ಪ್ರತಿ ಟ್ಯಾಂಕ್ ಪ್ರಮಾಣ',
+    tankCalcTotalTanks: 'ಒಟ್ಟು ಟ್ಯಾಂಕ್‌ಗಳು',
+    tankCalcTotalWater: 'ಒಟ್ಟು ನೀರು',
+    tankCalcTotalChemical: 'ಬೇಕಾದ ಒಟ್ಟು ಔಷಧ',
+    tankCalcTotalFertKg: 'ಒಟ್ಟು ಗೊಬ್ಬರ',
+    tankCalcBags50Kg: '50 ಕೆಜಿ ಚೀಲಗಳು',
+    tankCalcEstimatedCost: 'ಅಂದಾಜು ವೆಚ್ಚ',
+    tankCalcCopyBtn: 'ಲೆಕ್ಕ ನಕಲಿಸಿ',
+    tankCalcShareWaBtn: 'ವಾಟ್ಸಾಪ್ ಹಂಚಿ',
+    tankCalcCopiedToast: 'ಪ್ರಮಾಣದ ಲೆಕ್ಕ ಕ್ಲಿಪ್‌ಬೋರ್ಡ್‌ಗೆ ನಕಲಾಗಿದೆ.',
+
+    livestockBtnTitle: 'ಪಶುಪಾಲನೆ',
+    livestockBtnSub: 'ಕರು & ಲಸಿಕೆ',
+    livestockTitle: 'ಪಶುಪಾಲನೆ ಮತ್ತು ಲಸಿಕೆ ಕ್ಯಾಲೆಂಡರ್',
+    livestockSubtitle: 'ಕೃತಕ ಗರ್ಭಧಾರಣೆ (AI), ನಿರೀಕ್ಷಿತ ಕರು ಹಾಕುವ ದಿನಾಂಕ ಮತ್ತು ಲಸಿಕೆ ಜ್ಞಾಪನೆ',
+    livestockAddBtn: 'ಪ್ರಾಣಿ ಸೇರಿಸಿ',
+    livestockFormTitle: 'ಹೊಸ ಪಶು ದಾಖಲೆ ಸೇರಿಸಿ',
+    livestockNameTagLabel: 'ಪ್ರಾಣಿಯ ಹೆಸರು / ಟ್ಯಾಗ್ ಸಂಖ್ಯೆ',
+    livestockNameTagPlaceholder: 'ಉದಾ: ಗೌರಿ #102, ಲಕ್ಷ್ಮಿ',
+    livestockSpeciesLabel: 'ಪ್ರಾಣಿ ವಿಧ',
+    livestockSpeciesCow: 'ಹಸು',
+    livestockSpeciesBuffalo: 'ಎಮ್ಮೆ',
+    livestockSpeciesGoat: 'ಮೇಕೆ',
+    livestockSpeciesSheep: 'ಕುರಿ',
+    livestockSpeciesOther: 'ಇತರೆ',
+    livestockBreedOptional: 'ತಳಿ (ಐಚ್ಛಿಕ)',
+    livestockBreedPlaceholder: 'ಉದಾ: ಎಚ್‌ಎಫ್, ಗಿರ್, ಮುರ್ರಾ',
+    livestockAiDateOptional: 'ಕೃತಕ ಗರ್ಭಧಾರಣೆ (AI) ದಿನಾಂಕ',
+    livestockExpectedCalving: 'ನಿರೀಕ್ಷಿತ ಕರು ಹಾಕುವ ದಿನಾಂಕ',
+    livestockVaccinationLabel: 'ಲಸಿಕೆ ವಿವರಗಳು',
+    livestockVaccinePlaceholder: 'ಉದಾ: FMD, HS, BQ, ಜಂತುನಾಶಕ',
+    livestockLastVacDateLabel: 'ಕೊನೆಯ ಲಸಿಕೆ ದಿನಾಂಕ',
+    livestockNextVacDateLabel: 'ಮುಂದಿನ ಲಸಿಕೆ ದಿನಾಂಕ',
+    livestockNotePlaceholder: 'ಹಾಲಿನ ಇಳುವರಿ, ಪಶುವೈದ್ಯರು ಅಥವಾ ಆರೋಗ್ಯ ಟಿಪ್ಪಣಿ',
+    livestockSaveBtn: 'ಪ್ರಾಣಿ ದಾಖಲೆ ಉಳಿಸಿ',
+    livestockSavedToast: 'ಪಶು ದಾಖಲೆ ಉಳಿಸಲಾಗಿದೆ.',
+    livestockSavedWithReminder: 'ಪಶು ದಾಖಲೆ ಉಳಿಸಲಾಗಿದೆ ಮತ್ತು ಜ್ಞಾಪನೆ ಹೊಂದಿಸಲಾಗಿದೆ.',
+    livestockVacUpdatedToast: 'ಲಸಿಕೆ ವಿವರ ನವೀಕರಿಸಲಾಗಿದೆ ಮತ್ತು ಜ್ಞಾಪನೆ ಹೊಂದಿಸಲಾಗಿದೆ.',
+    livestockUpcomingBanner: '{count} ಮುಂಬರುವ ಕರು ಹಾಕುವ ಅಥವಾ ಲಸಿಕೆ ಜ್ಞಾಪನೆಗಳಿವೆ',
+    livestockEmptyTitle: 'ಯಾವುದೇ ಪಶು ದಾಖಲೆ ಇಲ್ಲ',
+    livestockEmptySub: 'ಕರು ಹಾಕುವ ದಿನಾಂಕ ಮತ್ತು ಲಸಿಕೆ ಜ್ಞಾಪನೆ ಪಡೆಯಲು ಹಸು, ಎಮ್ಮೆ, ಮೇಕೆ ಅಥವಾ ಕುರಿ ಸೇರಿಸಿ.',
+    livestockCalvingShort: 'ಕರು ಹಾಕುವಿಕೆ',
+    livestockVaccineShort: 'ಲಸಿಕೆ',
+    livestockAiShort: 'AI ದಿನ',
+    livestockDoneShort: 'ನೀಡಿದ್ದು',
+    livestockNextShort: 'ಮುಂದಿನದು',
+    livestockDueInDays: '{days} ದಿನ ಬಾಕಿ',
+    livestockDueToday: 'ಇಂದೇ ಬಾಕಿ',
+    livestockOverdueDays: '{days} ದಿನ ಮೀರಿದೆ',
+    livestockLogVacBtn: 'ಲಸಿಕೆ ದಾಖಲಿಸಿ',
+    livestockErrName: 'ದಯವಿಟ್ಟು ಪ್ರಾಣಿಯ ಹೆಸರು ಅಥವಾ ಟ್ಯಾಗ್ ನಮೂದಿಸಿ.',
+    livestockErrVaccineName: 'ದಯವಿಟ್ಟು ಲಸಿಕೆಯ ಹೆಸರನ್ನು ನಮೂದಿಸಿ.',
+    livestockCalvingNotifTitle: 'ಕರು ಹಾಕುವ ದಿನಾಂಕ ಹತ್ತಿರ: {name}',
+    livestockCalvingNotifBody: '{name} ಗೆ {date} ರಂದು (7 ದಿನಗಳಲ್ಲಿ) ಕರು ಹಾಕುವ ನಿರೀಕ್ಷೆಯಿದೆ. ಆರೈಕೆಗೆ ಸಿದ್ಧತೆ ಮಾಡಿ.',
+    livestockVaccineNotifTitle: 'ಲಸಿಕೆ ಬಾಕಿ ಇದೆ: {name}',
+    livestockVaccineNotifBody: '{name} ಗೆ ಇಂದು ({date}) {vaccine} ಲಸಿಕೆ ನೀಡಬೇಕಾಗಿದೆ.',
+
+    storageBtnTitle: 'ಕೋಲ್ಡ್ ಸ್ಟೋರೇಜ್',
+    storageBtnSub: 'ಗೋದಾಮು & ಬಾಡಿಗೆ',
+    storageTitle: 'ಕೋಲ್ಡ್ ಸ್ಟೋರೇಜ್ ಮತ್ತು ಗೋದಾಮು ಸ್ಟಾಕ್',
+    storageSubtitle: 'ಶೇಖರಿಸಿದ ಚೀಲಗಳು, ಮಾಸಿಕ ಬಾಡಿಗೆ ಮತ್ತು ಬ್ರೇಕ್-ಈವನ್ ದರ',
+    storageNewLotBtn: 'ಲಾಟ್ ಸೇರಿಸಿ',
+    storageFormTitle: 'ಗೋದಾಮು / ಕೋಲ್ಡ್ ಸ್ಟೋರೇಜ್ ಲಾಟ್ ದಾಖಲಿಸಿ',
+    storageGodownNameLabel: 'ಕೋಲ್ಡ್ ಸ್ಟೋರೇಜ್ / ಗೋದಾಮು ಹೆಸರು',
+    storageGodownPlaceholder: 'ಉದಾ: ಶ್ರೀ ವೆಂಕಟೇಶ್ವರ ಕೋಲ್ಡ್ ಸ್ಟೋರೇಜ್',
+    storageCropPlaceholder: 'ಉದಾ: ಈರುಳ್ಳಿ, ಆಲೂಗಡ್ಡೆ, ಒಣ ಮೆಣಸಿನಕಾಯಿ',
+    storageLotNumberOptional: 'ಲಾಟ್ / ರಸೀದಿ ಸಂಖ್ಯೆ (ಐಚ್ಛಿಕ)',
+    storageEntryDateLabel: 'ದಾಸ್ತಾನು ದಿನಾಂಕ',
+    storageTotalBagsLabel: 'ಒಟ್ಟು ಚೀಲಗಳು',
+    storageBagWeightOptional: 'ಚೀಲದ ತೂಕ (ಕೆಜಿ, ಐಚ್ಛಿಕ)',
+    storageMonthlyRentLabel: 'ತಿಂಗಳ ಬಾಡಿಗೆ / ಚೀಲ (₹)',
+    storageCostPerKgOptional: 'ಬೆಳೆ ವೆಚ್ಚ / ಖರೀದಿ ದರ (₹/ಕೆಜಿ)',
+    storageNotePlaceholder: 'ಚೇಂಬರ್ ಸಂಖ್ಯೆ, ಗುಣಮಟ್ಟ ಅಥವಾ ಟಿಪ್ಪಣಿ',
+    storageSaveBtn: 'ಲಾಟ್ ಉಳಿಸಿ',
+    storageSavedToast: 'ಕೋಲ್ಡ್ ಸ್ಟೋರೇಜ್ ಲಾಟ್ ಉಳಿಸಲಾಗಿದೆ.',
+    storageWithdrawnToast: 'ಚೀಲ ಹಿಂಪಡೆಯುವಿಕೆ ದಾಖಲಾಗಿದೆ.',
+    storageRemainingBags: 'ಉಳಿದ ಚೀಲಗಳು',
+    storageDaysStored: 'ದಾಸ್ತಾನು ದಿನಗಳು',
+    storageAccumulatedRent: 'ಸಂಚಿತ ಬಾಡಿಗೆ',
+    storageEnteredOn: 'ದಾಸ್ತಾನು',
+    storageMonthShort: 'ತಿಂ',
+    storageStatusStored: 'ದಾಸ್ತಾನು ಇದೆ',
+    storageStatusPartial: 'ಭಾಗಶಃ',
+    storageStatusCleared: 'ಖಾಲಿಯಾಗಿದೆ',
+    storageBreakEvenLabel: 'ಬ್ರೇಕ್-ಈವನ್ ಮಾರಾಟ ದರ',
+    storageWithdrawBtn: 'ಚೀಲ ಹಿಂಪಡೆಯಿರಿ',
+    storageAllBags: 'ಎಲ್ಲಾ',
+    storageConfirmWithdraw: 'ಹಿಂಪಡೆಯಿರಿ',
+    storageEmptyTitle: 'ಯಾವುದೇ ಗೋದಾಮು ಲಾಟ್ ಇಲ್ಲ',
+    storageEmptySub: 'ಮಾಸಿಕ ಬಾಡಿಗೆ ಮತ್ತು ಬ್ರೇಕ್-ಈವನ್ ದರ ತಿಳಿಯಲು ಈರುಳ್ಳಿ, ಆಲೂಗಡ್ಡೆ ಅಥವಾ ಮೆಣಸಿನಕಾಯಿ ಲಾಟ್ ಸೇರಿಸಿ.',
+    storageErrGodown: 'ದಯವಿಟ್ಟು ಗೋದಾಮು ಅಥವಾ ಕೋಲ್ಡ್ ಸ್ಟೋರೇಜ್ ಹೆಸರನ್ನು ನಮೂದಿಸಿ.',
+    storageErrBags: 'ದಯವಿಟ್ಟು 0 ಗಿಂತ ಹೆಚ್ಚಿನ ಚೀಲಗಳ ಸಂಖ್ಯೆ ನಮೂದಿಸಿ.',
+    storageErrRent: 'ದಯವಿಟ್ಟು ಸರಿಯಾದ ಮಾಸಿಕ ಬಾಡಿಗೆ ನಮೂದಿಸಿ.',
   },
   hi: {
     tagline: 'हर खेत की कहानी, एक ही डायरी में',
@@ -4485,5 +4824,118 @@ export const copy: Record<Language, Copy> = {
     prebookCopiedToast: 'व्हाट्सएप प्री-बुक संदेश कॉपी हो गया।',
     prebookWaCallToAction: 'सीधे खेत से ताज़ी सप्लाई - प्री-बुक करने के लिए कॉल या व्हाट्सएप करें।',
     prebookPdfDialogTitle: 'कटाई प्री-बुक कार्ड शेयर करें',
+
+    // Phase 3 Sprint 20: Tank-Mix Calculator, Livestock Calendar, Cold Storage Tracker
+    tankCalcBtnTitle: 'टैंक-मिक्स कैल्क',
+    tankCalcBtnSub: 'दवा व खाद मात्रा',
+    tankCalcTitle: 'टैंक-मिक्स व खाद कैलकुलेटर',
+    tankCalcSubtitle: 'प्रति टंकी दवा की सही मात्रा और प्रति खेत खाद की बोरियाँ',
+    tankCalcSprayMode: 'स्प्रे टैंक-मिक्स',
+    tankCalcFertMode: 'खाद की मात्रा',
+    tankCalcPlotSizeLabel: 'खेत का क्षेत्रफल',
+    tankCalcGuntaConversionHint: '40 गुंटा = 1 एकड़',
+    tankCalcChemicalOptional: 'दवा / रसायन का नाम (वैकल्पिक)',
+    tankCalcTankSizeLabel: 'स्प्रेयर टंकी का आकार',
+    tankCalcWaterPerAcreLabel: 'पानी प्रति एकड़',
+    tankCalcRecDoseLabel: 'अनुशंसित मात्रा (डोज़)',
+    tankCalcPricePerLitreOptional: 'दवा की कीमत (₹ / लीटर, वैकल्पिक)',
+    tankCalcPricePerKgOptional: 'दवा की कीमत (₹ / किग्रा, वैकल्पिक)',
+    tankCalcFertNameLabel: 'खाद का नाम',
+    tankCalcRecKgPerAcre: 'अनुशंसित (किग्रा/एकड़)',
+    tankCalcBagPriceOptional: '50 किग्रा बोरी कीमत (₹, वैकल्पिक)',
+    tankCalcResultsTitle: 'गणना परिणाम',
+    tankCalcDosePerTank: 'प्रति टंकी मात्रा',
+    tankCalcTotalTanks: 'कुल टंकियाँ',
+    tankCalcTotalWater: 'कुल पानी',
+    tankCalcTotalChemical: 'कुल दवा आवश्यक',
+    tankCalcTotalFertKg: 'कुल खाद',
+    tankCalcBags50Kg: '50 किग्रा बोरियाँ',
+    tankCalcEstimatedCost: 'अनुमानित खर्च',
+    tankCalcCopyBtn: 'गणना कॉपी करें',
+    tankCalcShareWaBtn: 'व्हाट्सएप शेयर',
+    tankCalcCopiedToast: 'दवा / खाद गणना क्लिपबोर्ड पर कॉपी हो गई।',
+
+    livestockBtnTitle: 'पशुपालन केयर',
+    livestockBtnSub: 'ब्यांत व टीकाकरण',
+    livestockTitle: 'पशुपालन व डेयरी कैलेंडर',
+    livestockSubtitle: 'कृत्रिम गर्भाधान (AI), ब्यांत तारीख और टीकाकरण रिमाइंडर',
+    livestockAddBtn: 'पशु जोड़ें',
+    livestockFormTitle: 'नया पशु रिकॉर्ड जोड़ें',
+    livestockNameTagLabel: 'पशु का नाम / कान टैग नंबर',
+    livestockNameTagPlaceholder: 'जैसे: गौरी #102, लक्ष्मी',
+    livestockSpeciesLabel: 'पशु प्रकार',
+    livestockSpeciesCow: 'गाय',
+    livestockSpeciesBuffalo: 'भैंस',
+    livestockSpeciesGoat: 'बकरी',
+    livestockSpeciesSheep: 'भेड़',
+    livestockSpeciesOther: 'अन्य',
+    livestockBreedOptional: 'नस्ल (वैकल्पिक)',
+    livestockBreedPlaceholder: 'जैसे: एचएफ, गिर, मुर्रा',
+    livestockAiDateOptional: 'गर्भाधान (AI) तारीख (वैकल्पिक)',
+    livestockExpectedCalving: 'संभावित ब्यांत तारीख',
+    livestockVaccinationLabel: 'टीकाकरण विवरण',
+    livestockVaccinePlaceholder: 'जैसे: FMD, HS, BQ, कृमिनाशक',
+    livestockLastVacDateLabel: 'पिछले टीकाकरण की तारीख',
+    livestockNextVacDateLabel: 'अगली टीका तारीख',
+    livestockNotePlaceholder: 'दूध उत्पादन, पशु चिकित्सक या स्वास्थ्य नोट',
+    livestockSaveBtn: 'पशु रिकॉर्ड सेव करें',
+    livestockSavedToast: 'पशु रिकॉर्ड सेव हो गया।',
+    livestockSavedWithReminder: 'पशु रिकॉर्ड सेव हो गया और रिमाइंडर सेट हो गया।',
+    livestockVacUpdatedToast: 'टीकाकरण अपडेट हो गया और रिमाइंडर सेट हो गया।',
+    livestockUpcomingBanner: '{count} आगामी ब्यांत या टीकाकरण अलर्ट हैं',
+    livestockEmptyTitle: 'अभी कोई पशु रिकॉर्ड नहीं है',
+    livestockEmptySub: 'ब्यांत काउंटडाउन और टीकाकरण रिमाइंडर के लिए गाय, भैंस, बकरी या भेड़ जोड़ें।',
+    livestockCalvingShort: 'ब्यांत',
+    livestockVaccineShort: 'टीका',
+    livestockAiShort: 'AI',
+    livestockDoneShort: 'पूर्ण',
+    livestockNextShort: 'अगला',
+    livestockDueInDays: '{days} दिन बाकी',
+    livestockDueToday: 'आज देय',
+    livestockOverdueDays: '{days} दिन विलंब',
+    livestockLogVacBtn: 'टीका दर्ज करें',
+    livestockErrName: 'कृपया पशु का नाम या टैग नंबर दर्ज करें।',
+    livestockErrVaccineName: 'कृपया टीके का नाम दर्ज करें।',
+    livestockCalvingNotifTitle: 'ब्यांत नजदीक है: {name}',
+    livestockCalvingNotifBody: '{name} का संभावित ब्यांत {date} को है (7 दिन शेष)। देखभाल की तैयारी करें।',
+    livestockVaccineNotifTitle: 'टीकाकरण देय है: {name}',
+    livestockVaccineNotifBody: '{name} के लिए आज ({date}) {vaccine} का टीका लगवाना है।',
+
+    storageBtnTitle: 'कोल्ड स्टोरेज',
+    storageBtnSub: 'गोदाम स्टॉक व किराया',
+    storageTitle: 'कोल्ड स्टोरेज व गोदाम स्टॉक',
+    storageSubtitle: 'भंडारित बोरियाँ, मासिक किराया और ब्रेक-ईवन बिक्री भाव',
+    storageNewLotBtn: 'लॉट जोड़ें',
+    storageFormTitle: 'कोल्ड स्टोरेज / गोदाम लॉट दर्ज करें',
+    storageGodownNameLabel: 'कोल्ड स्टोरेज / गोदाम का नाम',
+    storageGodownPlaceholder: 'जैसे: श्री वेंकटेश्वर कोल्ड स्टोरेज',
+    storageCropPlaceholder: 'जैसे: प्याज, आलू, सूखी मिर्च',
+    storageLotNumberOptional: 'लॉट / रसीद नंबर (वैकल्पिक)',
+    storageEntryDateLabel: 'भंडारण तारीख',
+    storageTotalBagsLabel: 'कुल बोरियाँ',
+    storageBagWeightOptional: 'बोरी का वजन (किग्रा, वैकल्पिक)',
+    storageMonthlyRentLabel: 'मासिक किराया / बोरी (₹)',
+    storageCostPerKgOptional: 'लागत / खरीद भाव (₹/किग्रा, वैकल्पिक)',
+    storageNotePlaceholder: 'चेंबर नंबर, ग्रेड या टिप्पणी',
+    storageSaveBtn: 'स्टोरेज लॉट सेव करें',
+    storageSavedToast: 'कोल्ड स्टोरेज लॉट सेव हो गया।',
+    storageWithdrawnToast: 'बोरी निकासी दर्ज हो गई।',
+    storageRemainingBags: 'शेष बोरियाँ',
+    storageDaysStored: 'भंडारण दिन',
+    storageAccumulatedRent: 'कुल संचित किराया',
+    storageEnteredOn: 'भंडारित',
+    storageMonthShort: 'माह',
+    storageStatusStored: 'भंडारित',
+    storageStatusPartial: 'आंशिक',
+    storageStatusCleared: 'खाली',
+    storageBreakEvenLabel: 'ब्रेक-ईवन बिक्री भाव',
+    storageWithdrawBtn: 'बोरियाँ निकालें',
+    storageAllBags: 'सभी',
+    storageConfirmWithdraw: 'निकालें',
+    storageEmptyTitle: 'अभी कोई गोदाम लॉट नहीं है',
+    storageEmptySub: 'संचित किराया और ब्रेक-ईवन भाव जानने के लिए प्याज, आलू या मिर्च के लॉट दर्ज करें।',
+    storageErrGodown: 'कृपया गोदाम या कोल्ड स्टोरेज का नाम दर्ज करें।',
+    storageErrBags: 'कृपया 0 से अधिक कुल बोरियाँ दर्ज करें।',
+    storageErrRent: 'कृपया सही मासिक किराया दर्ज करें।',
   },
 };
