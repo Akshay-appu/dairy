@@ -29,8 +29,10 @@ import { useSync } from './src/hooks/useSync';
 import { useAccountDeletion } from './src/hooks/useAccountDeletion';
 import { useWorkspaces } from './src/hooks/useWorkspaces';
 import { AuthScreen } from './src/screens/AuthScreen';
+import { AccountHubModal } from './src/screens/AccountHubModal';
 import { DeleteAccountModal } from './src/screens/DeleteAccountModal';
 import { ExportReportModal } from './src/components/ExportReportModal';
+import { OwnerLockModal } from './src/components/OwnerLockModal';
 import { WebBillReceiptView } from './src/components/WebBillReceiptView';
 import { QuickBillModal } from './src/screens/QuickBillModal';
 import { openDatabase, Crop, Entry, FinanceEntry, Harvest, MarketRecord, Plot } from './src/db/schema';
@@ -46,6 +48,11 @@ import { MoreScreen } from './src/screens/MoreScreen';
 import { shared } from './src/styles/shared';
 import { GREEN } from './src/theme';
 import { useGoogleDriveAuth } from './src/services/googleDriveAuth';
+import {
+  getOwnerLockConfig,
+  shouldPromptOwnerLock,
+  subscribeOwnerLockConfig,
+} from './src/services/ownerLock';
 import {
   rescheduleAllActiveRemindersForLanguage,
   setupNotificationChannels,
@@ -137,6 +144,9 @@ function MainApp() {
   const [showDeleteAccount, setShowDeleteAccount] = useState(false);
   const [showExportModal, setShowExportModal] = useState(false);
   const [showQuickBill, setShowQuickBill] = useState(false);
+  const [showAccountHub, setShowAccountHub] = useState(false);
+  const [showAccountLockModal, setShowAccountLockModal] = useState(false);
+  const [ownerLockEnabled, setOwnerLockEnabled] = useState(false);
 
   const { isMobile, lg, horizontalPadding, gridColumns, cardWidth, contentMaxWidth } = useResponsive();
   const { webAlert, setWebAlert, showAlert } = useCrossPlatformAlert();
@@ -206,6 +216,29 @@ function MainApp() {
       void setupNotificationChannels();
     }, 300);
     return () => clearTimeout(channelTimer);
+  }, []);
+
+  useEffect(() => {
+    let alive = true;
+    void getOwnerLockConfig().then(cfg => {
+      if (alive) setOwnerLockEnabled(cfg.enabled);
+    });
+    const unsubscribe = subscribeOwnerLockConfig(cfg => {
+      if (alive) setOwnerLockEnabled(cfg.enabled);
+    });
+    return () => {
+      alive = false;
+      unsubscribe();
+    };
+  }, []);
+
+  const handleOpenAccountHub = useCallback(async () => {
+    const needsUnlock = await shouldPromptOwnerLock();
+    if (needsUnlock) {
+      setShowAccountLockModal(true);
+      return;
+    }
+    setShowAccountHub(true);
   }, []);
 
   useEffect(() => {
@@ -413,6 +446,23 @@ function MainApp() {
             >
               <Text style={shared.langButtonText}>{languages[language]}</Text>
             </TouchableOpacity>
+            <TouchableOpacity
+              style={shared.accountButton}
+              onPress={() => void handleOpenAccountHub()}
+              accessibilityRole="button"
+              accessibilityLabel={t.accountHeaderBtnLabel}
+            >
+              <Ionicons
+                name={ownerLockEnabled ? 'shield-checkmark-outline' : 'person-circle-outline'}
+                size={21}
+                color={GREEN}
+              />
+              {ownerLockEnabled && (
+                <View style={shared.accountLockDot}>
+                  <Ionicons name="lock-closed" size={8} color="#FFFFFF" />
+                </View>
+              )}
+            </TouchableOpacity>
           </View>
         </View>
 
@@ -512,11 +562,6 @@ function MainApp() {
             lg={lg}
             language={language}
             onLanguageChange={setLanguage}
-            auth={auth}
-            sync={sync}
-            onSignIn={() => setShowAuth(true)}
-            onSignOutConfirm={() => auth.signOutUser()}
-            onDeleteAccount={() => setShowDeleteAccount(true)}
             backup={backup}
             workspaces={workspaces.workspaces}
             activeWorkspaceId={workspaces.activeWorkspaceId}
@@ -527,10 +572,6 @@ function MainApp() {
             onError={message => showAlert('Save failed', message)}
             onConfirmRestore={confirmRestore}
             onOpenExport={() => setShowExportModal(true)}
-            db={db}
-            ownerId={ownerId}
-            profile={profile}
-            drive={drive}
           />
         )}
       </ScrollView>
@@ -633,6 +674,43 @@ function MainApp() {
         language={language}
         onClose={() => setShowQuickBill(false)}
         onError={message => showAlert('Save failed', message)}
+      />
+
+      <AccountHubModal
+        visible={showAccountHub}
+        isMobile={isMobile}
+        t={t}
+        language={language}
+        auth={auth}
+        sync={sync}
+        db={db}
+        ownerId={ownerId}
+        activeWorkspaceId={activeWsId}
+        profile={profile}
+        drive={drive}
+        onSignIn={() => {
+          setShowAccountHub(false);
+          setShowAuth(true);
+        }}
+        onSignOutConfirm={() => auth.signOutUser()}
+        onDeleteAccount={() => {
+          setShowAccountHub(false);
+          setShowDeleteAccount(true);
+        }}
+        onConfirmRestore={confirmRestore}
+        onClose={() => setShowAccountHub(false)}
+      />
+
+      <OwnerLockModal
+        visible={showAccountLockModal}
+        mode="unlock"
+        subtitle={t.ownerLockUnlockAccountSubtitle}
+        t={t}
+        onSuccess={() => {
+          setShowAccountLockModal(false);
+          setShowAccountHub(true);
+        }}
+        onCancel={() => setShowAccountLockModal(false)}
       />
 
       <AlertModal alert={webAlert} onClose={() => setWebAlert(null)} />

@@ -35,30 +35,11 @@ import {
   setOwnerLockEnabled,
   type OwnerLockConfig,
 } from '../services/ownerLock';
-import { formatDisplayTime12h, formatLongDate, isValidTimeHHMM } from '../utils/format';
+import { formatLongDate } from '../utils/format';
 import { GREEN, LIGHT_GREEN, DANGER, INK, MUTED } from '../theme';
-import {
-  getMandiAlarmTime,
-  isDailyReminderEnabled,
-  isMandiAlarmEnabled,
-  isMorningWeatherAlertEnabled,
-  notifyBhoomiEmailService,
-  openNotificationAlarmSettings,
-  previewFarmAlarmTone,
-  setDailyReminderEnabled,
-  setMandiAlarm,
-  setMorningWeatherAlertEnabled,
-} from '../services/notifications';
+import { notifyBhoomiEmailService } from '../services/notifications';
 
 type AuthMode = 'signUp' | 'signIn';
-
-const MANDI_ALARM_PRESETS = [
-  { hour: 2, minute: 30, hhmm: '02:30' },
-  { hour: 3, minute: 0, hhmm: '03:00' },
-  { hour: 3, minute: 30, hhmm: '03:30' },
-  { hour: 4, minute: 0, hhmm: '04:00' },
-  { hour: 5, minute: 0, hhmm: '05:00' },
-];
 
 async function convertWebUriToDataUrl(uri: string, fallbackMime: string = 'image/jpeg'): Promise<string> {
   if (!uri || uri.startsWith('data:')) {
@@ -161,16 +142,7 @@ export function AccountSection({
   const [info, setInfo] = useState('');
   const [busy, setBusy] = useState(false);
 
-  // Notification & verification states
-  const [dailyReminder, setDailyReminder] = useState(false);
-  const [morningWeatherAlert, setMorningWeatherAlert] = useState(false);
-  const [mandiAlarmEnabled, setMandiAlarmEnabled] = useState(false);
-  const [mandiAlarmHour, setMandiAlarmHour] = useState(3);
-  const [mandiAlarmMinute, setMandiAlarmMinute] = useState(0);
-  const [mandiCustomTime, setMandiCustomTime] = useState('03:00');
-  const [notifStatus, setNotifStatus] = useState<string | null>(null);
-  const [notifStatusError, setNotifStatusError] = useState(false);
-  const [previewingTone, setPreviewingTone] = useState(false);
+  // Email verification states
   const [verificationNotice, setVerificationNotice] = useState('');
   const [verificationNoticeIsError, setVerificationNoticeIsError] = useState(false);
   const [resendingVerification, setResendingVerification] = useState(false);
@@ -308,23 +280,11 @@ export function AccountSection({
   useEffect(() => {
     let alive = true;
     (async () => {
-      const [dailyEnabled, morningEnabled, mandiEnabled, mandiTime, lockCfg, bioHw] =
-        await Promise.all([
-          isDailyReminderEnabled(),
-          isMorningWeatherAlertEnabled(),
-          isMandiAlarmEnabled(),
-          getMandiAlarmTime(),
-          getOwnerLockConfig(),
-          isBiometricHardwareAvailable(),
-        ]);
+      const [lockCfg, bioHw] = await Promise.all([
+        getOwnerLockConfig(),
+        isBiometricHardwareAvailable(),
+      ]);
       if (alive) {
-        setDailyReminder(dailyEnabled);
-        setMorningWeatherAlert(morningEnabled);
-        setMandiAlarmEnabled(mandiEnabled);
-        setMandiAlarmHour(mandiTime.hour);
-        setMandiAlarmMinute(mandiTime.minute);
-        const hhmm = `${String(mandiTime.hour).padStart(2, '0')}:${String(mandiTime.minute).padStart(2, '0')}`;
-        setMandiCustomTime(hhmm);
         setOwnerLockConfig(lockCfg);
         setBiometricAvailable(bioHw);
       }
@@ -413,112 +373,6 @@ export function AccountSection({
       const updated = await getOwnerLockConfig();
       setOwnerLockConfig(updated);
       setOwnerLockStatusMsg(t.ownerLockPinUpdatedMsg);
-    }
-  };
-
-  const handleToggleDailyReminder = async (value: boolean) => {
-    setDailyReminder(value);
-    setNotifStatus(null);
-    setNotifStatusError(false);
-    const success = await setDailyReminderEnabled(
-      value,
-      t.dailyReminderNotifTitle,
-      t.dailyReminderNotifBody
-    );
-    if (!success && value) {
-      setDailyReminder(false);
-      setNotifStatus(t.notificationPermissionDenied);
-      setNotifStatusError(true);
-    }
-  };
-
-  const handleToggleMorningWeatherAlert = async (value: boolean) => {
-    setMorningWeatherAlert(value);
-    setNotifStatus(null);
-    setNotifStatusError(false);
-    const success = await setMorningWeatherAlertEnabled(
-      value,
-      t.morningWeatherAlertNotifTitle,
-      t.morningWeatherAlertNotifBody
-    );
-    if (!success && value) {
-      setMorningWeatherAlert(false);
-      setNotifStatus(t.notificationPermissionDenied);
-      setNotifStatusError(true);
-    }
-  };
-
-  const applyMandiAlarm = async (nextEnabled: boolean, nextHour: number, nextMinute: number) => {
-    const hhmm = `${String(nextHour).padStart(2, '0')}:${String(nextMinute).padStart(2, '0')}`;
-    setMandiAlarmEnabled(nextEnabled);
-    setMandiAlarmHour(nextHour);
-    setMandiAlarmMinute(nextMinute);
-    setMandiCustomTime(hhmm);
-    setNotifStatus(null);
-    setNotifStatusError(false);
-
-    const success = await setMandiAlarm(
-      nextEnabled,
-      nextHour,
-      nextMinute,
-      t.mandiAlarmNotifTitle,
-      t.mandiAlarmNotifBody
-    );
-    if (!success && nextEnabled) {
-      setMandiAlarmEnabled(false);
-      setNotifStatus(t.notificationPermissionDenied);
-      setNotifStatusError(true);
-    } else if (nextEnabled) {
-      setNotifStatus(
-        t.mandiAlarmScheduledNote.replace('{time}', formatDisplayTime12h(hhmm))
-      );
-      setNotifStatusError(false);
-    }
-  };
-
-  const handleToggleMandiAlarm = (value: boolean) => {
-    void applyMandiAlarm(value, mandiAlarmHour, mandiAlarmMinute);
-  };
-
-  const handleSelectMandiPreset = (hour: number, minute: number) => {
-    void applyMandiAlarm(mandiAlarmEnabled, hour, minute);
-  };
-
-  const handleApplyCustomMandiTime = () => {
-    const clean = mandiCustomTime.trim();
-    if (!isValidTimeHHMM(clean)) {
-      setNotifStatus(t.invalidTime);
-      setNotifStatusError(true);
-      return;
-    }
-    const [hStr, mStr] = clean.split(':');
-    void applyMandiAlarm(mandiAlarmEnabled, Number(hStr), Number(mStr));
-  };
-
-  const handleChooseAlarmTone = async () => {
-    setNotifStatus(null);
-    setNotifStatusError(false);
-    await openNotificationAlarmSettings();
-  };
-
-  const handlePreviewAlarmTone = async () => {
-    setPreviewingTone(true);
-    setNotifStatus(null);
-    setNotifStatusError(false);
-    try {
-      const ok = await previewFarmAlarmTone(
-        t.alarmTonePreviewTitle,
-        t.alarmTonePreviewBody
-      );
-      if (ok) {
-        setNotifStatus(t.alarmTonePreviewing);
-        setNotifStatusError(false);
-      } else {
-        setNotifStatus(t.notificationPermissionDenied);
-        setNotifStatusError(true);
-      }
-    } finally {
-      setPreviewingTone(false);
     }
   };
 
@@ -1013,163 +867,122 @@ export function AccountSection({
         )}
       </View>
 
-      {/* 2. Notifications & Farm Reminders Card */}
+      {/* 2. Owner Security & Lock Card */}
       <View style={[styles.card, { marginTop: 14 }]}>
         <View style={styles.cardHeader}>
           <View style={styles.headerIconContainer}>
-            <Ionicons name="notifications-outline" size={22} color={GREEN} />
+            <Ionicons name="shield-checkmark-outline" size={22} color={GREEN} />
           </View>
           <View style={styles.headerTextWrap}>
-            <Text style={styles.cardTitle}>{t.notificationsTitle}</Text>
-            <Text style={styles.cardSubtitle}>{t.notificationsSubtitle}</Text>
-          </View>
-        </View>
-
-        {/* Daily 7:00 PM Diary Reminder Toggle */}
-        <View style={styles.reminderRow}>
-          <View style={styles.reminderTextWrap}>
-            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-              <Ionicons name="alarm-outline" size={18} color={GREEN} />
-              <Text style={styles.reminderTitle}>{t.dailyReminder}</Text>
-            </View>
-            <Text style={styles.reminderSubtitle}>{t.dailyReminderSubtitle}</Text>
-          </View>
-          <Switch
-            value={dailyReminder}
-            onValueChange={handleToggleDailyReminder}
-            trackColor={{ false: '#CBD5E1', true: '#81C784' }}
-            thumbColor={dailyReminder ? GREEN : '#F1F5F9'}
-          />
-        </View>
-
-        {/* Alarm Tone Picker & Preview Banner */}
-        <View style={styles.alarmToneBanner}>
-          <View style={styles.alarmToneHeader}>
-            <Ionicons name="musical-notes-outline" size={18} color={GREEN} style={{ marginTop: 1 }} />
-            <View style={{ flex: 1 }}>
-              <Text style={styles.alarmToneTitle}>{t.alarmToneTitle}</Text>
-              <Text style={styles.alarmToneSubtitle}>{t.alarmToneSubtitle}</Text>
-            </View>
-          </View>
-          <View style={styles.alarmToneBtnRow}>
-            <TouchableOpacity
-              style={styles.chooseToneBtn}
-              onPress={handleChooseAlarmTone}
-              activeOpacity={0.85}
-            >
-              <Ionicons name="settings-outline" size={15} color="#FFFFFF" />
-              <Text style={styles.chooseToneBtnText}>{t.chooseAlarmTone}</Text>
-            </TouchableOpacity>
-            <TouchableOpacity
-              style={[styles.previewToneBtn, previewingTone && styles.btnDisabled]}
-              onPress={handlePreviewAlarmTone}
-              disabled={previewingTone}
-              activeOpacity={0.85}
-            >
-              <Ionicons name="volume-high-outline" size={15} color={GREEN} />
-              <Text style={styles.previewToneBtnText}>{t.previewAlarmTone}</Text>
-            </TouchableOpacity>
-          </View>
-          <Text style={styles.alarmTroubleshootText}>{t.alarmTroubleshootHint}</Text>
-        </View>
-
-        <View style={styles.divider} />
-
-        {/* Morning Weather & Spray Alert (6:30 AM) Toggle */}
-        <View style={styles.reminderRow}>
-          <View style={styles.reminderTextWrap}>
-            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-              <Ionicons name="sunny-outline" size={18} color={GREEN} />
-              <Text style={styles.reminderTitle}>{t.morningWeatherAlert}</Text>
-            </View>
-            <Text style={styles.reminderSubtitle}>{t.morningWeatherAlertSubtitle}</Text>
-          </View>
-          <Switch
-            value={morningWeatherAlert}
-            onValueChange={handleToggleMorningWeatherAlert}
-            trackColor={{ false: '#CBD5E1', true: '#81C784' }}
-            thumbColor={morningWeatherAlert ? GREEN : '#F1F5F9'}
-          />
-        </View>
-
-        <View style={styles.divider} />
-
-        {/* Configurable Mandi Morning Wake-Up Alarm */}
-        <View style={styles.reminderRow}>
-          <View style={styles.reminderTextWrap}>
-            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-              <Ionicons name="storefront-outline" size={18} color={GREEN} />
-              <Text style={styles.reminderTitle}>{t.mandiAlarmTitle}</Text>
-            </View>
-            <Text style={styles.reminderSubtitle}>{t.mandiAlarmSubtitle}</Text>
-          </View>
-          <Switch
-            value={mandiAlarmEnabled}
-            onValueChange={handleToggleMandiAlarm}
-            trackColor={{ false: '#CBD5E1', true: '#81C784' }}
-            thumbColor={mandiAlarmEnabled ? GREEN : '#F1F5F9'}
-          />
-        </View>
-
-        <View style={styles.mandiAlarmBox}>
-          <Text style={styles.mandiAlarmTimeLabel}>
-            {t.mandiAlarmTimeLabel}:{' '}
-            <Text style={{ color: GREEN }}>
-              {formatDisplayTime12h(
-                `${String(mandiAlarmHour).padStart(2, '0')}:${String(mandiAlarmMinute).padStart(2, '0')}`
-              )}
-            </Text>
-          </Text>
-          <View style={styles.mandiPresetRow}>
-            {MANDI_ALARM_PRESETS.map(preset => {
-              const active = mandiAlarmHour === preset.hour && mandiAlarmMinute === preset.minute;
-              return (
-                <TouchableOpacity
-                  key={preset.hhmm}
-                  onPress={() => handleSelectMandiPreset(preset.hour, preset.minute)}
-                  style={[styles.mandiPresetChip, active && styles.mandiPresetChipActive]}
+            <View style={styles.ownerLockTitleRow}>
+              <Text style={styles.cardTitle}>{t.ownerLockCardTitle}</Text>
+              <View
+                style={[
+                  styles.badgePill,
+                  !ownerLockConfig.enabled && styles.ownerLockBadgeOff,
+                ]}
+              >
+                <Text
+                  style={[
+                    styles.badgePillText,
+                    !ownerLockConfig.enabled && styles.ownerLockBadgeOffText,
+                  ]}
                 >
-                  <Text style={[styles.mandiPresetText, active && styles.mandiPresetTextActive]}>
-                    {formatDisplayTime12h(preset.hhmm)}
-                  </Text>
-                </TouchableOpacity>
-              );
-            })}
+                  {ownerLockConfig.enabled ? t.ownerLockStatusActive : t.ownerLockStatusOff}
+                </Text>
+              </View>
+            </View>
+            <Text style={styles.cardSubtitle}>{t.ownerLockCardSubtitle}</Text>
           </View>
-          <View style={styles.mandiCustomRow}>
-            <TextInput
-              value={mandiCustomTime}
-              onChangeText={setMandiCustomTime}
-              placeholder={t.mandiAlarmCustomTimePlaceholder}
-              placeholderTextColor="#94A3B8"
-              keyboardType="numbers-and-punctuation"
-              maxLength={5}
-              style={styles.mandiCustomInput}
-            />
-            <TouchableOpacity onPress={handleApplyCustomMandiTime} style={styles.mandiSetBtn}>
-              <Text style={styles.mandiSetBtnText}>{t.mandiAlarmSetTimeBtn}</Text>
+        </View>
+
+        <View style={styles.reminderRow}>
+          <View style={styles.reminderTextWrap}>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+              <Ionicons name="lock-closed-outline" size={18} color={GREEN} />
+              <Text style={styles.reminderTitle}>{t.ownerLockEnableLabel}</Text>
+            </View>
+            <Text style={styles.reminderSubtitle}>{t.ownerLockEnableSubtitle}</Text>
+          </View>
+          <Switch
+            value={ownerLockConfig.enabled}
+            onValueChange={val => void handleToggleOwnerLock(val)}
+            trackColor={{ false: '#CBD5E1', true: '#81C784' }}
+            thumbColor={ownerLockConfig.enabled ? GREEN : '#F1F5F9'}
+          />
+        </View>
+
+        {biometricAvailable && (
+          <>
+            <View style={styles.divider} />
+            <View style={styles.reminderRow}>
+              <View style={styles.reminderTextWrap}>
+                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                  <Ionicons name="finger-print-outline" size={18} color={GREEN} />
+                  <Text style={styles.reminderTitle}>{t.ownerLockBiometricLabel}</Text>
+                </View>
+                <Text style={styles.reminderSubtitle}>{t.ownerLockBiometricSubtitle}</Text>
+              </View>
+              <Switch
+                value={ownerLockConfig.biometricEnabled}
+                onValueChange={val => void handleToggleOwnerBiometric(val)}
+                disabled={!ownerLockConfig.enabled}
+                trackColor={{ false: '#CBD5E1', true: '#81C784' }}
+                thumbColor={
+                  ownerLockConfig.enabled && ownerLockConfig.biometricEnabled ? GREEN : '#F1F5F9'
+                }
+              />
+            </View>
+          </>
+        )}
+
+        {(ownerLockConfig.hasPin || ownerLockConfig.enabled) && (
+          <View style={styles.ownerLockBtnRow}>
+            <TouchableOpacity
+              onPress={handleRequestChangePin}
+              style={styles.previewToneBtn}
+              activeOpacity={0.85}
+            >
+              <Ionicons name="keypad-outline" size={15} color={GREEN} />
+              <Text style={styles.previewToneBtnText}>{t.ownerLockChangePinBtn}</Text>
             </TouchableOpacity>
+            {ownerLockConfig.enabled && (
+              <TouchableOpacity
+                onPress={handleLockSessionNow}
+                style={styles.chooseToneBtn}
+                activeOpacity={0.85}
+              >
+                <Ionicons name="lock-closed-outline" size={15} color="#FFFFFF" />
+                <Text style={styles.chooseToneBtnText}>{t.ownerLockLockNowBtn}</Text>
+              </TouchableOpacity>
+            )}
           </View>
+        )}
+
+        <View style={[styles.reassuranceCard, { marginTop: 12 }]}>
+          <Ionicons
+            name="information-circle-outline"
+            size={18}
+            color={GREEN}
+            style={styles.reassuranceIcon}
+          />
+          <Text style={styles.reassuranceText}>{t.ownerLockProtectedHint}</Text>
         </View>
 
-        <View style={styles.divider} />
-
-        {/* Crop Stage Milestone Morning Alerts Info */}
-        <View style={styles.milestoneNoticeRow}>
-          <Ionicons name="calendar-outline" size={18} color={GREEN} style={{ marginRight: 8, marginTop: 2 }} />
-          <Text style={styles.milestoneNoticeText}>{t.cropMilestonesActive}</Text>
-        </View>
-
-        {notifStatus ? (
-          <View style={styles.notifStatusWrap}>
-            <Text style={[styles.notifStatusText, { color: notifStatusError ? DANGER : GREEN }]}>
-              {notifStatus}
-            </Text>
+        {!!ownerLockStatusMsg && (
+          <View style={[styles.infoBox, { marginTop: 10 }]}>
+            <Ionicons
+              name="checkmark-circle-outline"
+              size={15}
+              color={GREEN}
+              style={{ marginRight: 6 }}
+            />
+            <Text style={styles.infoBoxText}>{ownerLockStatusMsg}</Text>
           </View>
-        ) : null}
+        )}
       </View>
 
-      {/* Owner Payment & 3 Scanner Setup Card */}
+      {/* 3. Owner Payment & 3 Scanner Setup Card */}
       {profile && (
         <View style={[styles.card, { marginTop: 14 }]}>
           <View style={styles.cardHeader}>
@@ -1329,121 +1142,6 @@ export function AccountSection({
           )}
         </View>
       )}
-
-      {/* Owner Security & Lock Card */}
-      <View style={[styles.card, { marginTop: 14 }]}>
-        <View style={styles.cardHeader}>
-          <View style={styles.headerIconContainer}>
-            <Ionicons name="shield-checkmark-outline" size={22} color={GREEN} />
-          </View>
-          <View style={styles.headerTextWrap}>
-            <View style={styles.ownerLockTitleRow}>
-              <Text style={styles.cardTitle}>{t.ownerLockCardTitle}</Text>
-              <View
-                style={[
-                  styles.badgePill,
-                  !ownerLockConfig.enabled && styles.ownerLockBadgeOff,
-                ]}
-              >
-                <Text
-                  style={[
-                    styles.badgePillText,
-                    !ownerLockConfig.enabled && styles.ownerLockBadgeOffText,
-                  ]}
-                >
-                  {ownerLockConfig.enabled ? t.ownerLockStatusActive : t.ownerLockStatusOff}
-                </Text>
-              </View>
-            </View>
-            <Text style={styles.cardSubtitle}>{t.ownerLockCardSubtitle}</Text>
-          </View>
-        </View>
-
-        <View style={styles.reminderRow}>
-          <View style={styles.reminderTextWrap}>
-            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-              <Ionicons name="lock-closed-outline" size={18} color={GREEN} />
-              <Text style={styles.reminderTitle}>{t.ownerLockEnableLabel}</Text>
-            </View>
-            <Text style={styles.reminderSubtitle}>{t.ownerLockEnableSubtitle}</Text>
-          </View>
-          <Switch
-            value={ownerLockConfig.enabled}
-            onValueChange={val => void handleToggleOwnerLock(val)}
-            trackColor={{ false: '#CBD5E1', true: '#81C784' }}
-            thumbColor={ownerLockConfig.enabled ? GREEN : '#F1F5F9'}
-          />
-        </View>
-
-        {biometricAvailable && (
-          <>
-            <View style={styles.divider} />
-            <View style={styles.reminderRow}>
-              <View style={styles.reminderTextWrap}>
-                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-                  <Ionicons name="finger-print-outline" size={18} color={GREEN} />
-                  <Text style={styles.reminderTitle}>{t.ownerLockBiometricLabel}</Text>
-                </View>
-                <Text style={styles.reminderSubtitle}>{t.ownerLockBiometricSubtitle}</Text>
-              </View>
-              <Switch
-                value={ownerLockConfig.biometricEnabled}
-                onValueChange={val => void handleToggleOwnerBiometric(val)}
-                disabled={!ownerLockConfig.enabled}
-                trackColor={{ false: '#CBD5E1', true: '#81C784' }}
-                thumbColor={
-                  ownerLockConfig.enabled && ownerLockConfig.biometricEnabled ? GREEN : '#F1F5F9'
-                }
-              />
-            </View>
-          </>
-        )}
-
-        {(ownerLockConfig.hasPin || ownerLockConfig.enabled) && (
-          <View style={styles.ownerLockBtnRow}>
-            <TouchableOpacity
-              onPress={handleRequestChangePin}
-              style={styles.previewToneBtn}
-              activeOpacity={0.85}
-            >
-              <Ionicons name="keypad-outline" size={15} color={GREEN} />
-              <Text style={styles.previewToneBtnText}>{t.ownerLockChangePinBtn}</Text>
-            </TouchableOpacity>
-            {ownerLockConfig.enabled && (
-              <TouchableOpacity
-                onPress={handleLockSessionNow}
-                style={styles.chooseToneBtn}
-                activeOpacity={0.85}
-              >
-                <Ionicons name="lock-closed-outline" size={15} color="#FFFFFF" />
-                <Text style={styles.chooseToneBtnText}>{t.ownerLockLockNowBtn}</Text>
-              </TouchableOpacity>
-            )}
-          </View>
-        )}
-
-        <View style={[styles.reassuranceCard, { marginTop: 12 }]}>
-          <Ionicons
-            name="information-circle-outline"
-            size={18}
-            color={GREEN}
-            style={styles.reassuranceIcon}
-          />
-          <Text style={styles.reassuranceText}>{t.ownerLockProtectedHint}</Text>
-        </View>
-
-        {!!ownerLockStatusMsg && (
-          <View style={[styles.infoBox, { marginTop: 10 }]}>
-            <Ionicons
-              name="checkmark-circle-outline"
-              size={15}
-              color={GREEN}
-              style={{ marginRight: 6 }}
-            />
-            <Text style={styles.infoBoxText}>{ownerLockStatusMsg}</Text>
-          </View>
-        )}
-      </View>
 
       <OwnerLockModal
         visible={ownerLockModal !== null}

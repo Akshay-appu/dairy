@@ -14,6 +14,8 @@ export const shared = StyleSheet.create({
   brandSubLg: { fontSize: 13 },
   langButton: { borderWidth: 1, borderColor: '#D9E7DC', paddingHorizontal: 11, paddingVertical: 8, borderRadius: 12, backgroundColor: '#F8FCF8', flexShrink: 0 },
   langButtonText: { color: GREEN, fontWeight: '700', fontSize: 12 },
+  accountButton: { width: 38, height: 36, borderWidth: 1, borderColor: '#D9E7DC', borderRadius: 12, backgroundColor: '#F8FCF8', alignItems: 'center', justifyContent: 'center', flexShrink: 0, position: 'relative' },
+  accountLockDot: { position: 'absolute', right: -3, bottom: -3, width: 15, height: 15, borderRadius: 8, backgroundColor: GREEN, borderWidth: 1.5, borderColor: '#FFFFFF', alignItems: 'center', justifyContent: 'center' },
   content: { paddingBottom: 30 },
   welcome: { backgroundColor: '#F0F8F1', borderRadius: 22, padding: 20, borderWidth: 1, borderColor: '#E0EFE2' },
   welcomeLg: { padding: 40, borderRadius: 28 },

@@ -788,6 +788,10 @@ export type Copy = {
   ownerLockBiometricFallback: string;
   ownerLockBiometricFailed: string;
   ownerLockStepBack: string;
+  accountHubTitle: string;
+  accountHubSubtitle: string;
+  accountHeaderBtnLabel: string;
+  ownerLockUnlockAccountSubtitle: string;
 };
 
 export const copy: Record<Language, Copy> = {
@@ -1597,6 +1601,10 @@ export const copy: Record<Language, Copy> = {
     ownerLockBiometricFallback: 'Use 4-Digit PIN',
     ownerLockBiometricFailed: 'Biometric check did not succeed. Enter your 4-digit Owner PIN below.',
     ownerLockStepBack: 'Enter a different PIN',
+    accountHubTitle: 'Account & Owner Security',
+    accountHubSubtitle: 'Cloud Sync, Owner Lock, Payment Scanners & Google Drive',
+    accountHeaderBtnLabel: 'Open Account and Owner Security',
+    ownerLockUnlockAccountSubtitle: 'Verify with Fingerprint or 4-digit Owner PIN to open Account & Security.',
   },
   kn: {
     tagline: 'ಪ್ರತಿ ಹೊಲದ ಕಥೆ, ಒಂದೇ ಡೈರಿಯಲ್ಲಿ',
@@ -2404,6 +2412,10 @@ export const copy: Record<Language, Copy> = {
     ownerLockBiometricFallback: '4-ಅಂಕಿಯ PIN ಬಳಸಿ',
     ownerLockBiometricFailed: 'ಬಯೋಮೆಟ್ರಿಕ್ ದೃಢೀಕರಣ ಯಶಸ್ವಿಯಾಗಲಿಲ್ಲ. ಕೆಳಗೆ 4-ಅಂಕಿಯ PIN ನಮೂದಿಸಿ.',
     ownerLockStepBack: 'ಬೇರೆ PIN ನಮೂದಿಸಿ',
+    accountHubTitle: 'ಖಾತೆ ಮತ್ತು ಮಾಲೀಕರ ಭದ್ರತೆ',
+    accountHubSubtitle: 'ಕ್ಲೌಡ್ ಸಿಂಕ್, ಮಾಲೀಕರ ಲಾಕ್, ಪಾವತಿ ಸ್ಕ್ಯಾನರ್ ಮತ್ತು Google Drive',
+    accountHeaderBtnLabel: 'ಖಾತೆ ಮತ್ತು ಮಾಲೀಕರ ಭದ್ರತೆ ತೆರೆಯಿರಿ',
+    ownerLockUnlockAccountSubtitle: 'ಖಾತೆ ಮತ್ತು ಭದ್ರತೆ ತೆರೆಯಲು ಫಿಂಗರ್‌ಪ್ರಿಂಟ್ ಅಥವಾ 4-ಅಂಕಿಯ PIN ದೃಢೀಕರಿಸಿ.',
   },
   hi: {
     tagline: 'हर खेत की कहानी, एक ही डायरी में',
@@ -3211,5 +3223,9 @@ export const copy: Record<Language, Copy> = {
     ownerLockBiometricFallback: '4-अंकीय PIN उपयोग करें',
     ownerLockBiometricFailed: 'बायोमेट्रिक सत्यापन सफल नहीं हुआ। नीचे अपना 4-अंकीय PIN दर्ज करें।',
     ownerLockStepBack: 'अलग PIN दर्ज करें',
+    accountHubTitle: 'खाता और मालिक सुरक्षा',
+    accountHubSubtitle: 'क्लाउड सिंक, मालिक लॉक, पेमेंट स्कैनर और Google Drive',
+    accountHeaderBtnLabel: 'खाता और मालिक सुरक्षा खोलें',
+    ownerLockUnlockAccountSubtitle: 'खाता और सुरक्षा खोलने के लिए फिंगरप्रिंट या 4-अंकीय PIN सत्यापित करें।',
   },
 };

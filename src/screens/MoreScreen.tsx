@@ -1,36 +1,26 @@
 import React, { useState } from 'react';
 import { Platform, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import * as SQLite from 'expo-sqlite';
 import { PrimaryButton, SecondaryButton } from '../components/Buttons';
 import { BackupCounts, BackupData } from '../db/backupRepo';
 import { Workspace } from '../db/workspacesRepo';
-import { useAuth } from '../hooks/useAuth';
-import { useSync } from '../hooks/useSync';
-import { useFarmProfile } from '../hooks/useFarmProfile';
 import { Copy, Language, languages } from '../i18n/copy';
-import type { GoogleDriveController } from '../services/googleDriveAuth';
 import { shared } from '../styles/shared';
 import { GREEN, INK, LIGHT_GREEN, MUTED } from '../theme';
 import { copyToClipboard, shareTextMessage } from '../utils/share';
-import { AccountSection } from './AccountSection';
 import { BackupSection } from './BackupSection';
+import { NotificationsSection } from './NotificationsSection';
 import { WorkspaceSection } from './WorkspaceSection';
 
 export function MoreScreen({
-  t, lg, language, onLanguageChange, auth, sync, onSignIn, onSignOutConfirm, onDeleteAccount, backup,
+  t, lg, language, onLanguageChange, backup,
   workspaces, activeWorkspaceId, onSwitchWorkspace, onCreateWorkspace, onUpdateWorkspace, onDeleteWorkspace,
-  onError, onConfirmRestore, onOpenExport, db, ownerId, profile, drive,
+  onError, onConfirmRestore, onOpenExport,
 }: {
   t: Copy;
   lg: boolean;
   language: Language;
   onLanguageChange: (next: Language) => void;
-  auth: ReturnType<typeof useAuth>;
-  sync: ReturnType<typeof useSync>;
-  onSignIn: () => void;
-  onSignOutConfirm: () => void;
-  onDeleteAccount: () => void;
   backup: {
     exportBackup: () => Promise<string>;
     previewRestore: (text: string) => { data: BackupData; counts: BackupCounts };
@@ -44,10 +34,6 @@ export function MoreScreen({
   onError: (message: string) => void;
   onConfirmRestore: (data: BackupData) => void;
   onOpenExport: () => void;
-  db?: SQLite.SQLiteDatabase | null;
-  ownerId?: string | null;
-  profile?: ReturnType<typeof useFarmProfile>;
-  drive?: GoogleDriveController;
 }) {
   const [shareFeedback, setShareFeedback] = useState('');
 
@@ -82,11 +68,7 @@ export function MoreScreen({
       <Text style={[shared.pageTitle, lg && shared.pageTitleLg]}>{t.more}</Text>
       <Text style={[shared.pageSubtitle, lg && shared.pageSubtitleLg]}>{t.settingsSubtitle}</Text>
 
-      <AccountSection
-        t={t} language={language} auth={auth} sync={sync}
-        onSignIn={onSignIn} onSignOutConfirm={onSignOutConfirm} onDeleteAccount={onDeleteAccount}
-        db={db} profile={profile}
-      />
+      <NotificationsSection t={t} />
 
       <WorkspaceSection
         t={t}
@@ -164,12 +146,7 @@ export function MoreScreen({
 
       <BackupSection
         t={t}
-        language={language}
         backup={backup}
-        db={db}
-        ownerId={ownerId}
-        activeWorkspaceId={activeWorkspaceId}
-        drive={drive}
         onOpenExport={onOpenExport}
         onError={onError}
         onConfirmRestore={onConfirmRestore}

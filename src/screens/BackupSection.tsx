@@ -18,35 +18,23 @@ import { shared } from '../styles/shared';
 import { DANGER, GREEN, INK, LIGHT_GREEN, MUTED } from '../theme';
 import { formatLongDate } from '../utils/format';
 
-export function BackupSection({
+export function GoogleDriveBackupCard({
   t,
   language = 'en',
-  backup,
   db,
   ownerId = null,
   activeWorkspaceId = 'default',
   drive,
-  onOpenExport,
-  onError,
   onConfirmRestore,
 }: {
   t: Copy;
   language?: Language;
-  backup: {
-    previewRestore: (text: string) => { data: BackupData; counts: BackupCounts };
-  };
   db?: SQLite.SQLiteDatabase | null;
   ownerId?: string | null;
   activeWorkspaceId?: string;
   drive?: GoogleDriveController;
-  onOpenExport: () => void;
-  onError: (message: string) => void;
   onConfirmRestore: (data: BackupData) => void;
 }) {
-  const [pasted, setPasted] = useState('');
-  const [preview, setPreview] = useState<{ data: BackupData; counts: BackupCounts } | null>(null);
-
-  // Google Drive BYOC state
   const [driveBusy, setDriveBusy] = useState<'connect' | 'backup' | 'restore' | null>(null);
   const [driveInfo, setDriveInfo] = useState('');
   const [driveError, setDriveError] = useState('');
@@ -55,19 +43,11 @@ export function BackupSection({
     'connect' | 'backup' | 'restore' | 'disconnect' | null
   >(null);
 
+  if (!drive) return null;
+
   const locale = language === 'kn' ? 'kn-IN' : language === 'hi' ? 'hi-IN' : 'en-IN';
 
-  const handlePreview = () => {
-    try {
-      setPreview(backup.previewRestore(pasted));
-    } catch {
-      onError(t.invalidBackupFile);
-      setPreview(null);
-    }
-  };
-
   const handleDriveConnect = async () => {
-    if (!drive) return;
     setDriveBusy('connect');
     setDriveInfo('');
     setDriveError('');
@@ -81,7 +61,7 @@ export function BackupSection({
   };
 
   const handleDriveBackupNow = async () => {
-    if (!drive || !db) return;
+    if (!db) return;
     setDriveBusy('backup');
     setDriveInfo('');
     setDriveError('');
@@ -99,7 +79,7 @@ export function BackupSection({
   };
 
   const handleDrivePreviewRestore = async () => {
-    if (!drive || !db) return;
+    if (!db) return;
     setDriveBusy('restore');
     setDriveInfo('');
     setDriveError('');
@@ -116,7 +96,6 @@ export function BackupSection({
   };
 
   const handleDriveDisconnect = () => {
-    if (!drive) return;
     drive.disconnect();
     setDrivePreview(null);
     setDriveInfo('');
@@ -151,165 +130,135 @@ export function BackupSection({
 
   return (
     <>
-      {drive && (
-        <View style={[shared.tipCard, styles.driveCard]}>
-          <View style={styles.driveHeaderRow}>
-            <View style={styles.driveIconCircle}>
-              <Ionicons name="logo-google" size={20} color={GREEN} />
-            </View>
-            <View style={{ flex: 1, minWidth: 0 }}>
-              <View style={styles.driveTitleRow}>
-                <Text style={[shared.tipTitle, { flexShrink: 1 }]}>{t.driveCardTitle}</Text>
-                {drive.isConnected && (
-                  <View style={styles.connectedPill}>
-                    <Ionicons name="checkmark-circle" size={12} color="#15803D" />
-                    <Text style={styles.connectedPillText}>{t.driveConnectedBadge}</Text>
-                  </View>
-                )}
-              </View>
-              <Text style={[shared.tipText, { marginTop: 3 }]}>{t.driveCardSubtitle}</Text>
-            </View>
+      <View style={[shared.tipCard, styles.driveCard]}>
+        <View style={styles.driveHeaderRow}>
+          <View style={styles.driveIconCircle}>
+            <Ionicons name="logo-google" size={20} color={GREEN} />
           </View>
-
-          <View style={styles.driveMetaBox}>
-            <Text style={styles.driveMetaText}>
-              {drive.isConnected
-                ? `${t.driveConnectedAs}${drive.connectedEmail ? ` (${drive.connectedEmail})` : ''}`
-                : t.driveErrorNotConnected}
-            </Text>
-            <Text style={styles.driveMetaSub}>
-              {drive.lastBackupAt
-                ? `${t.driveLastBackup}: ${formatLongDate(drive.lastBackupAt, locale)}`
-                : t.driveNeverBackedUp}
-            </Text>
+          <View style={{ flex: 1, minWidth: 0 }}>
+            <View style={styles.driveTitleRow}>
+              <Text style={[shared.tipTitle, { flexShrink: 1 }]}>{t.driveCardTitle}</Text>
+              {drive.isConnected && (
+                <View style={styles.connectedPill}>
+                  <Ionicons name="checkmark-circle" size={12} color="#15803D" />
+                  <Text style={styles.connectedPillText}>{t.driveConnectedBadge}</Text>
+                </View>
+              )}
+            </View>
+            <Text style={[shared.tipText, { marginTop: 3 }]}>{t.driveCardSubtitle}</Text>
           </View>
+        </View>
 
-          {!drive.isConnected ? (
+        <View style={styles.driveMetaBox}>
+          <Text style={styles.driveMetaText}>
+            {drive.isConnected
+              ? `${t.driveConnectedAs}${drive.connectedEmail ? ` (${drive.connectedEmail})` : ''}`
+              : t.driveErrorNotConnected}
+          </Text>
+          <Text style={styles.driveMetaSub}>
+            {drive.lastBackupAt
+              ? `${t.driveLastBackup}: ${formatLongDate(drive.lastBackupAt, locale)}`
+              : t.driveNeverBackedUp}
+          </Text>
+        </View>
+
+        {!drive.isConnected ? (
+          <TouchableOpacity
+            onPress={() => void runProtectedDriveAction('connect')}
+            disabled={driveBusy !== null || drive.connecting}
+            style={[styles.drivePrimaryBtn, (driveBusy !== null || drive.connecting) && styles.btnDisabled]}
+          >
+            {driveBusy === 'connect' || drive.connecting ? (
+              <ActivityIndicator size="small" color="#FFFFFF" />
+            ) : (
+              <>
+                <Ionicons name="cloud-upload-outline" size={18} color="#FFFFFF" />
+                <Text style={styles.drivePrimaryBtnText}>{t.driveConnectBtn}</Text>
+              </>
+            )}
+          </TouchableOpacity>
+        ) : (
+          <View style={styles.driveActionStack}>
             <TouchableOpacity
-              onPress={() => void runProtectedDriveAction('connect')}
-              disabled={driveBusy !== null || drive.connecting}
-              style={[styles.drivePrimaryBtn, (driveBusy !== null || drive.connecting) && styles.btnDisabled]}
+              onPress={() => void runProtectedDriveAction('backup')}
+              disabled={driveBusy !== null}
+              style={[styles.drivePrimaryBtn, driveBusy !== null && styles.btnDisabled]}
             >
-              {driveBusy === 'connect' || drive.connecting ? (
+              {driveBusy === 'backup' ? (
                 <ActivityIndicator size="small" color="#FFFFFF" />
               ) : (
-                <>
-                  <Ionicons name="cloud-upload-outline" size={18} color="#FFFFFF" />
-                  <Text style={styles.drivePrimaryBtnText}>{t.driveConnectBtn}</Text>
-                </>
+                <Ionicons name="cloud-upload-outline" size={18} color="#FFFFFF" />
               )}
+              <Text style={styles.drivePrimaryBtnText}>
+                {driveBusy === 'backup' ? t.driveBackingUp : t.driveBackupNowBtn}
+              </Text>
             </TouchableOpacity>
-          ) : (
-            <View style={styles.driveActionStack}>
+
+            <View style={styles.driveSecondaryRow}>
               <TouchableOpacity
-                onPress={() => void runProtectedDriveAction('backup')}
+                onPress={() => void runProtectedDriveAction('restore')}
                 disabled={driveBusy !== null}
-                style={[styles.drivePrimaryBtn, driveBusy !== null && styles.btnDisabled]}
+                style={[styles.driveSecondaryBtn, { flex: 1 }, driveBusy !== null && styles.btnDisabled]}
               >
-                {driveBusy === 'backup' ? (
-                  <ActivityIndicator size="small" color="#FFFFFF" />
+                {driveBusy === 'restore' ? (
+                  <ActivityIndicator size="small" color={GREEN} />
                 ) : (
-                  <Ionicons name="cloud-upload-outline" size={18} color="#FFFFFF" />
+                  <Ionicons name="cloud-download-outline" size={16} color={GREEN} />
                 )}
-                <Text style={styles.drivePrimaryBtnText}>
-                  {driveBusy === 'backup' ? t.driveBackingUp : t.driveBackupNowBtn}
+                <Text style={styles.driveSecondaryBtnText}>
+                  {driveBusy === 'restore' ? t.driveCheckingBackup : t.driveRestoreBtn}
                 </Text>
               </TouchableOpacity>
 
-              <View style={styles.driveSecondaryRow}>
-                <TouchableOpacity
-                  onPress={() => void runProtectedDriveAction('restore')}
-                  disabled={driveBusy !== null}
-                  style={[styles.driveSecondaryBtn, { flex: 1 }, driveBusy !== null && styles.btnDisabled]}
-                >
-                  {driveBusy === 'restore' ? (
-                    <ActivityIndicator size="small" color={GREEN} />
-                  ) : (
-                    <Ionicons name="cloud-download-outline" size={16} color={GREEN} />
-                  )}
-                  <Text style={styles.driveSecondaryBtnText}>
-                    {driveBusy === 'restore' ? t.driveCheckingBackup : t.driveRestoreBtn}
-                  </Text>
-                </TouchableOpacity>
-
-                <TouchableOpacity
-                  onPress={() => void runProtectedDriveAction('disconnect')}
-                  disabled={driveBusy !== null}
-                  style={styles.driveDisconnectBtn}
-                >
-                  <Text style={styles.driveDisconnectText}>{t.driveDisconnectBtn}</Text>
-                </TouchableOpacity>
-              </View>
+              <TouchableOpacity
+                onPress={() => void runProtectedDriveAction('disconnect')}
+                disabled={driveBusy !== null}
+                style={styles.driveDisconnectBtn}
+              >
+                <Text style={styles.driveDisconnectText}>{t.driveDisconnectBtn}</Text>
+              </TouchableOpacity>
             </View>
-          )}
+          </View>
+        )}
 
-          {!!driveInfo && (
-            <View style={styles.driveInfoBox}>
-              <Ionicons name="checkmark-circle" size={16} color={GREEN} />
-              <Text style={styles.driveInfoText}>{driveInfo}</Text>
-            </View>
-          )}
+        {!!driveInfo && (
+          <View style={styles.driveInfoBox}>
+            <Ionicons name="checkmark-circle" size={16} color={GREEN} />
+            <Text style={styles.driveInfoText}>{driveInfo}</Text>
+          </View>
+        )}
 
-          {!!driveError && (
-            <View style={styles.driveErrorBox}>
-              <Ionicons name="alert-circle" size={16} color={DANGER} />
-              <Text style={styles.driveErrorText}>{driveError}</Text>
-            </View>
-          )}
+        {!!driveError && (
+          <View style={styles.driveErrorBox}>
+            <Ionicons name="alert-circle" size={16} color={DANGER} />
+            <Text style={styles.driveErrorText}>{driveError}</Text>
+          </View>
+        )}
 
-          {drivePreview && (
-            <View style={styles.drivePreviewCard}>
-              <Text style={[shared.fieldLabel, { marginTop: 0 }]}>{t.recordsFoundInBackup}</Text>
-              {!!drivePreview.exportedAt && (
-                <Text style={styles.driveMetaSub}>
-                  {t.driveLastBackup}: {formatLongDate(drivePreview.exportedAt, locale)}
-                </Text>
-              )}
-              <Text style={shared.tipText}>
-                {t.plotsTab}: {drivePreview.counts.plots} · {t.cropsTab}: {drivePreview.counts.crops} · {t.activities}: {drivePreview.counts.diaryEntries} · {t.expenses}/{t.income}: {drivePreview.counts.financeEntries} · {t.harvestsTab}: {drivePreview.counts.harvests} · {t.marketTab}: {drivePreview.counts.marketRecords}
+        {drivePreview && (
+          <View style={styles.drivePreviewCard}>
+            <Text style={[shared.fieldLabel, { marginTop: 0 }]}>{t.recordsFoundInBackup}</Text>
+            {!!drivePreview.exportedAt && (
+              <Text style={styles.driveMetaSub}>
+                {t.driveLastBackup}: {formatLongDate(drivePreview.exportedAt, locale)}
               </Text>
-              {drivePreview.isLocalNewer && (
-                <View style={styles.driveWarnBox}>
-                  <Ionicons name="warning-outline" size={15} color="#92400E" />
-                  <Text style={styles.driveWarnText}>{t.driveRestoreNewerWarning}</Text>
-                </View>
-              )}
-              <DangerButton
-                label={t.confirmRestore}
-                onPress={() => {
-                  onConfirmRestore(drivePreview.data);
-                  setDrivePreview(null);
-                }}
-              />
-            </View>
-          )}
-        </View>
-      )}
-
-      <View style={shared.tipCard}>
-        <Text style={shared.tipTitle}>{t.backupRestore}</Text>
-
-        <Text style={[shared.tipText, { marginTop: 10 }]}>{t.exportDescription}</Text>
-        <PrimaryButton label={t.shareBackup} onPress={onOpenExport} />
-
-        <Text style={[shared.tipText, { marginTop: 18 }]}>{t.restoreDescription}</Text>
-        <TextInput
-          value={pasted}
-          onChangeText={text => { setPasted(text); setPreview(null); }}
-          placeholder={t.pasteBackupPlaceholder}
-          style={[shared.input, shared.notesInput, { minHeight: 100 }]}
-          multiline
-          textAlignVertical="top"
-        />
-        <SecondaryButton label={t.previewRestore} onPress={handlePreview} />
-
-        {preview && (
-          <View style={{ marginTop: 10 }}>
-            <Text style={shared.fieldLabel}>{t.recordsFoundInBackup}</Text>
+            )}
             <Text style={shared.tipText}>
-              {t.plotsTab}: {preview.counts.plots} · {t.cropsTab}: {preview.counts.crops} · {t.activities}: {preview.counts.diaryEntries} · {t.expenses}/{t.income}: {preview.counts.financeEntries} · {t.harvestsTab}: {preview.counts.harvests} · {t.marketTab}: {preview.counts.marketRecords}
+              {t.plotsTab}: {drivePreview.counts.plots} · {t.cropsTab}: {drivePreview.counts.crops} · {t.activities}: {drivePreview.counts.diaryEntries} · {t.expenses}/{t.income}: {drivePreview.counts.financeEntries} · {t.harvestsTab}: {drivePreview.counts.harvests} · {t.marketTab}: {drivePreview.counts.marketRecords}
             </Text>
-            <DangerButton label={t.confirmRestore} onPress={() => onConfirmRestore(preview.data)} />
+            {drivePreview.isLocalNewer && (
+              <View style={styles.driveWarnBox}>
+                <Ionicons name="warning-outline" size={15} color="#92400E" />
+                <Text style={styles.driveWarnText}>{t.driveRestoreNewerWarning}</Text>
+              </View>
+            )}
+            <DangerButton
+              label={t.confirmRestore}
+              onPress={() => {
+                onConfirmRestore(drivePreview.data);
+                setDrivePreview(null);
+              }}
+            />
           </View>
         )}
       </View>
@@ -326,10 +275,69 @@ export function BackupSection({
   );
 }
 
+export function BackupSection({
+  t,
+  backup,
+  onOpenExport,
+  onError,
+  onConfirmRestore,
+}: {
+  t: Copy;
+  backup: {
+    previewRestore: (text: string) => { data: BackupData; counts: BackupCounts };
+  };
+  onOpenExport: () => void;
+  onError: (message: string) => void;
+  onConfirmRestore: (data: BackupData) => void;
+}) {
+  const [pasted, setPasted] = useState('');
+  const [preview, setPreview] = useState<{ data: BackupData; counts: BackupCounts } | null>(null);
+
+  const handlePreview = () => {
+    try {
+      setPreview(backup.previewRestore(pasted));
+    } catch {
+      onError(t.invalidBackupFile);
+      setPreview(null);
+    }
+  };
+
+  return (
+    <View style={shared.tipCard}>
+      <Text style={shared.tipTitle}>{t.backupRestore}</Text>
+
+      <Text style={[shared.tipText, { marginTop: 10 }]}>{t.exportDescription}</Text>
+      <PrimaryButton label={t.shareBackup} onPress={onOpenExport} />
+
+      <Text style={[shared.tipText, { marginTop: 18 }]}>{t.restoreDescription}</Text>
+      <TextInput
+        value={pasted}
+        onChangeText={text => { setPasted(text); setPreview(null); }}
+        placeholder={t.pasteBackupPlaceholder}
+        style={[shared.input, shared.notesInput, { minHeight: 100 }]}
+        multiline
+        textAlignVertical="top"
+      />
+      <SecondaryButton label={t.previewRestore} onPress={handlePreview} />
+
+      {preview && (
+        <View style={{ marginTop: 10 }}>
+          <Text style={shared.fieldLabel}>{t.recordsFoundInBackup}</Text>
+          <Text style={shared.tipText}>
+            {t.plotsTab}: {preview.counts.plots} · {t.cropsTab}: {preview.counts.crops} · {t.activities}: {preview.counts.diaryEntries} · {t.expenses}/{t.income}: {preview.counts.financeEntries} · {t.harvestsTab}: {preview.counts.harvests} · {t.marketTab}: {preview.counts.marketRecords}
+          </Text>
+          <DangerButton label={t.confirmRestore} onPress={() => onConfirmRestore(preview.data)} />
+        </View>
+      )}
+    </View>
+  );
+}
+
 const styles = StyleSheet.create({
   driveCard: {
     backgroundColor: '#FFFFFF',
     borderColor: '#C8E6C9',
+    marginTop: 0,
   },
   driveHeaderRow: {
     flexDirection: 'row',
@@ -493,6 +501,6 @@ const styles = StyleSheet.create({
     color: '#92400E',
   },
   btnDisabled: {
-    opacity: 0.65,
+    opacity: 0.6,
   },
 });

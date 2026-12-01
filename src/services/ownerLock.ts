@@ -18,6 +18,26 @@ const APP_PIN_PEPPER = 'BhoomiShaktiDiary::OwnerLock::v1';
 // In-memory session unlock deadline (epoch ms); resets automatically on app restart or after 5 minutes.
 let sessionUnlockedUntilMs = 0;
 
+type OwnerLockConfigListener = (cfg: OwnerLockConfig) => void;
+const configListeners = new Set<OwnerLockConfigListener>();
+
+function notifyOwnerLockListeners(cfg: OwnerLockConfig): void {
+  for (const listener of configListeners) {
+    try {
+      listener(cfg);
+    } catch {
+      // Ignore subscriber errors
+    }
+  }
+}
+
+export function subscribeOwnerLockConfig(listener: OwnerLockConfigListener): () => void {
+  configListeners.add(listener);
+  return () => {
+    configListeners.delete(listener);
+  };
+}
+
 // FIPS 180-4 SHA-256 initial hash values & round constants
 const SHA256_K = new Uint32Array([
   0x428a2f98, 0x71374491, 0xb5c0fbcf, 0xe9b5dba5, 0x3956c25b, 0x59f111f1, 0x923f82a4, 0xab1c5ed5,
@@ -231,7 +251,9 @@ export async function setOwnerPin(pin: string): Promise<OwnerLockConfig> {
   const saltHex = generateSaltHex(16);
   const hashed = hashPinWithSalt(pin, saltHex);
   await writeSecret(PIN_HASH_STORAGE_KEY, hashed);
-  return getOwnerLockConfig();
+  const next = await getOwnerLockConfig();
+  notifyOwnerLockListeners(next);
+  return next;
 }
 
 export async function verifyOwnerPin(pin: string): Promise<boolean> {
@@ -257,7 +279,9 @@ export async function setOwnerLockEnabled(enabled: boolean): Promise<OwnerLockCo
   if (!enabled) {
     lockOwnerSessionNow();
   }
-  return getOwnerLockConfig();
+  const next = await getOwnerLockConfig();
+  notifyOwnerLockListeners(next);
+  return next;
 }
 
 export async function setBiometricEnabled(enabled: boolean): Promise<OwnerLockConfig> {
@@ -266,7 +290,9 @@ export async function setBiometricEnabled(enabled: boolean): Promise<OwnerLockCo
     enabled: current.enabled,
     biometricEnabled: enabled,
   });
-  return getOwnerLockConfig();
+  const next = await getOwnerLockConfig();
+  notifyOwnerLockListeners(next);
+  return next;
 }
 
 export async function isBiometricHardwareAvailable(): Promise<boolean> {
