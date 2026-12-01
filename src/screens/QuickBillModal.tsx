@@ -21,6 +21,7 @@ import { CustomerKhataModal } from '../components/CustomerKhataModal';
 import { FormField, VoiceMicButton } from '../components/FormField';
 import { FreshStockShareModal } from '../components/FreshStockShareModal';
 import { GallaSummaryModal } from '../components/GallaSummaryModal';
+import { OwnerLockModal } from '../components/OwnerLockModal';
 import { getRateBookUnitLabel, RateBookModal } from '../components/RateBookModal';
 import {
   createCustomerBill,
@@ -44,6 +45,7 @@ import {
 import type { FarmProfile } from '../db/schema';
 import type { Copy, Language } from '../i18n/copy';
 import { quickVegetableNames } from '../i18n/vocab';
+import { shouldPromptOwnerLock } from '../services/ownerLock';
 import { shared } from '../styles/shared';
 import { DANGER, GREEN, INK, LIGHT_GREEN, MUTED } from '../theme';
 import {
@@ -161,6 +163,9 @@ export function QuickBillModal({
   const [showRateBookModal, setShowRateBookModal] = useState(false);
   const [showGallaModal, setShowGallaModal] = useState(false);
   const [showKhataModal, setShowKhataModal] = useState(false);
+  const [pendingProtectedModal, setPendingProtectedModal] = useState<'galla' | 'khata' | null>(
+    null
+  );
 
   // Status, Recent Bills & Inline Collection/Return Flows
   const [validationError, setValidationError] = useState('');
@@ -612,13 +617,31 @@ export function QuickBillModal({
     }
   };
 
+  const handleOpenProtectedModal = async (target: 'galla' | 'khata') => {
+    const needsUnlock = await shouldPromptOwnerLock();
+    if (!needsUnlock) {
+      if (target === 'galla') setShowGallaModal(true);
+      else setShowKhataModal(true);
+      return;
+    }
+    setPendingProtectedModal(target);
+  };
+
+  const handleOwnerLockUnlocked = () => {
+    const target = pendingProtectedModal;
+    setPendingProtectedModal(null);
+    if (target === 'galla') setShowGallaModal(true);
+    else if (target === 'khata') setShowKhataModal(true);
+  };
+
   const handleCloseModal = () => {
     if (
       activeBill ||
       showFreshStockModal ||
       showRateBookModal ||
       showGallaModal ||
-      showKhataModal
+      showKhataModal ||
+      pendingProtectedModal !== null
     ) {
       return;
     }
@@ -671,7 +694,7 @@ export function QuickBillModal({
             </View>
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
               <TouchableOpacity
-                onPress={() => setShowKhataModal(true)}
+                onPress={() => void handleOpenProtectedModal('khata')}
                 style={styles.headerActionPill}
                 accessibilityRole="button"
                 accessibilityLabel={t.khataBtn}
@@ -687,7 +710,7 @@ export function QuickBillModal({
                 <Ionicons name="pricetags-outline" size={15} color={GREEN} />
               </TouchableOpacity>
               <TouchableOpacity
-                onPress={() => setShowGallaModal(true)}
+                onPress={() => void handleOpenProtectedModal('galla')}
                 style={styles.headerActionPill}
                 accessibilityRole="button"
                 accessibilityLabel={t.gallaBtn}
@@ -1935,6 +1958,19 @@ export function QuickBillModal({
         onClose={() => setShowKhataModal(false)}
         onUpdated={loadRecentBills}
         onError={onError}
+      />
+
+      <OwnerLockModal
+        visible={pendingProtectedModal !== null}
+        mode="unlock"
+        subtitle={
+          pendingProtectedModal === 'galla'
+            ? t.ownerLockUnlockGallaSubtitle
+            : t.ownerLockUnlockKhataSubtitle
+        }
+        t={t}
+        onSuccess={handleOwnerLockUnlocked}
+        onCancel={() => setPendingProtectedModal(null)}
       />
     </Modal>
   );

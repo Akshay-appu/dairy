@@ -25,13 +25,48 @@ const ERROR_MESSAGE_KEYS: Record<string, keyof import('../i18n/copy').Copy> = {
   'auth/wrong-password': 'authErrorWrongCredentials',
   'auth/user-not-found': 'authErrorWrongCredentials',
   'auth/too-many-requests': 'authErrorTooManyRequests',
+  'auth/unauthorized-domain': 'authErrorUnauthorizedDomain',
   'auth/network-request-failed': 'authErrorNetwork',
   'auth/popup-closed-by-user': 'authErrorPopupClosed',
 };
 
+function getAuthErrorText(err: unknown): string {
+  if (!err) return '';
+  const parts: string[] = [];
+  if (typeof err === 'object' && 'code' in err && (err as { code?: unknown }).code) {
+    parts.push(String((err as { code: unknown }).code));
+  }
+  if (err instanceof Error && err.message) {
+    parts.push(err.message);
+  } else if (typeof err === 'object' && 'message' in err && (err as { message?: unknown }).message) {
+    parts.push(String((err as { message: unknown }).message));
+  } else if (typeof err === 'string') {
+    parts.push(err);
+  }
+  return parts.join(' ');
+}
+
+export function isAuthRateLimitError(err: unknown): boolean {
+  const text = getAuthErrorText(err);
+  return text.includes('auth/too-many-requests') || text.includes('TOO_MANY_ATTEMPTS_TRY_LATER');
+}
+
+export function isAuthUnauthorizedDomainError(err: unknown): boolean {
+  const text = getAuthErrorText(err);
+  return text.includes('auth/unauthorized-domain') || text.includes('UNAUTHORIZED_DOMAIN');
+}
+
 export function authErrorKey(err: unknown): keyof import('../i18n/copy').Copy {
+  if (isAuthRateLimitError(err)) return 'authErrorTooManyRequests';
+  if (isAuthUnauthorizedDomainError(err)) return 'authErrorUnauthorizedDomain';
   const code = err instanceof Error && 'code' in err ? String((err as { code: unknown }).code) : '';
   return ERROR_MESSAGE_KEYS[code] ?? 'authErrorGeneric';
+}
+
+export function verificationErrorKey(err: unknown): keyof import('../i18n/copy').Copy {
+  if (isAuthRateLimitError(err)) return 'verificationEmailRateLimited';
+  if (isAuthUnauthorizedDomainError(err)) return 'authErrorUnauthorizedDomain';
+  return authErrorKey(err);
 }
 
 export function useAuth() {
@@ -90,9 +125,20 @@ export function useAuth() {
         handleCodeInApp: false,
       });
       return true;
-    } catch {
-      await sendEmailVerification(currentUser);
-      return true;
+    } catch (err) {
+      if (isAuthRateLimitError(err) || isAuthUnauthorizedDomainError(err)) {
+        throw err;
+      }
+      const text = getAuthErrorText(err);
+      if (
+        text.includes('auth/unauthorized-continue-uri') ||
+        text.includes('auth/invalid-continue-uri') ||
+        text.includes('auth/missing-continue-uri')
+      ) {
+        await sendEmailVerification(currentUser);
+        return true;
+      }
+      throw err;
     }
   }, [requireAuth]);
 

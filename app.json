@@ -54,7 +54,9 @@
           "icon": "./assets/icon.png",
           "color": "#1B5E20",
           "defaultChannel": "farm-alarms-v3",
-          "sounds": ["./assets/sounds/farm_alarm.wav"]
+          "sounds": [
+            "./assets/sounds/farm_alarm.wav"
+          ]
         }
       ],
       [
@@ -72,6 +74,13 @@
           "imageWidth": 180,
           "resizeMode": "contain",
           "backgroundColor": "#1B5E20"
+        }
+      ],
+      "expo-secure-store",
+      [
+        "expo-local-authentication",
+        {
+          "faceIDPermission": "Allow BhoomiShakti Diary to use Fingerprint or Face ID to unlock owner financial records (Galla, Customer Khata, and Google Drive Backup)."
         }
       ]
     ],

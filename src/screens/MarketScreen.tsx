@@ -14,6 +14,7 @@ import { CustomerKhataModal } from '../components/CustomerKhataModal';
 import { EmptyState } from '../components/EmptyState';
 import { FreshStockShareModal } from '../components/FreshStockShareModal';
 import { GallaSummaryModal } from '../components/GallaSummaryModal';
+import { OwnerLockModal } from '../components/OwnerLockModal';
 import { RateBookModal } from '../components/RateBookModal';
 import { Stat } from '../components/Stat';
 import {
@@ -34,6 +35,7 @@ import {
 } from '../services/marketReports';
 import type { GoogleDriveController } from '../services/googleDriveAuth';
 import { formatDriveErrorMessage, uploadFileToBsDiaryDriveFolder } from '../services/googleDriveSync';
+import { shouldPromptOwnerLock } from '../services/ownerLock';
 import { shared } from '../styles/shared';
 import { DANGER, GREEN, INK, LIGHT_GREEN, MUTED } from '../theme';
 import {
@@ -123,6 +125,9 @@ export function MarketScreen({
   const [rateBookVisible, setRateBookVisible] = useState(false);
   const [gallaVisible, setGallaVisible] = useState(false);
   const [khataVisible, setKhataVisible] = useState(false);
+  const [pendingProtectedTarget, setPendingProtectedTarget] = useState<'galla' | 'khata' | null>(
+    null
+  );
   const [editingRecord, setEditingRecord] = useState<MarketRecord | null>(null);
   const [busyExportKey, setBusyExportKey] = useState<string | null>(null);
   const [driveStatusMsg, setDriveStatusMsg] = useState('');
@@ -169,6 +174,23 @@ export function MarketScreen({
   const openEditRecord = (record: MarketRecord) => {
     setEditingRecord(record);
     setModalVisible(true);
+  };
+
+  const handleOpenProtected = async (target: 'galla' | 'khata') => {
+    const needsUnlock = await shouldPromptOwnerLock();
+    if (!needsUnlock) {
+      if (target === 'galla') setGallaVisible(true);
+      else setKhataVisible(true);
+      return;
+    }
+    setPendingProtectedTarget(target);
+  };
+
+  const handleOwnerLockUnlocked = () => {
+    const target = pendingProtectedTarget;
+    setPendingProtectedTarget(null);
+    if (target === 'galla') setGallaVisible(true);
+    else if (target === 'khata') setKhataVisible(true);
   };
 
   const handleSaveRecord = async (input: MarketRecordInput, editingId: number | null) => {
@@ -292,7 +314,7 @@ export function MarketScreen({
           <SecondaryButton
             icon={<Ionicons name="book-outline" size={16} color={GREEN} />}
             label={t.khataBtn}
-            onPress={() => setKhataVisible(true)}
+            onPress={() => void handleOpenProtected('khata')}
           />
         </View>
         <View style={{ flex: 1, minWidth: 165 }}>
@@ -306,7 +328,7 @@ export function MarketScreen({
           <SecondaryButton
             icon={<Ionicons name="cash-outline" size={16} color={GREEN} />}
             label={t.gallaBtn}
-            onPress={() => setGallaVisible(true)}
+            onPress={() => void handleOpenProtected('galla')}
           />
         </View>
         <View style={{ flex: 1, minWidth: 165 }}>
@@ -810,6 +832,19 @@ export function MarketScreen({
         language={language}
         onClose={() => setKhataVisible(false)}
         onError={onError}
+      />
+
+      <OwnerLockModal
+        visible={pendingProtectedTarget !== null}
+        mode="unlock"
+        subtitle={
+          pendingProtectedTarget === 'galla'
+            ? t.ownerLockUnlockGallaSubtitle
+            : t.ownerLockUnlockKhataSubtitle
+        }
+        t={t}
+        onSuccess={handleOwnerLockUnlocked}
+        onCancel={() => setPendingProtectedTarget(null)}
       />
     </View>
   );

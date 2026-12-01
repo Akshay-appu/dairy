@@ -71,7 +71,7 @@ export type Copy = {
   resetPasswordSent: string; orDivider: string; continueWithGoogle: string;
   switchToSignIn: string; switchToSignUp: string; cloudSyncNotConfigured: string;
   authErrorInvalidEmail: string; authErrorEmailInUse: string; authErrorWeakPassword: string;
-  authErrorWrongCredentials: string; authErrorTooManyRequests: string; authErrorNetwork: string;
+  authErrorWrongCredentials: string; authErrorTooManyRequests: string; authErrorUnauthorizedDomain: string; authErrorNetwork: string;
   authErrorPopupClosed: string; authErrorGeneric: string; authErrorGoogleNeedsDevBuild: string;
 
   // Claiming pre-existing local data on first sign-in
@@ -153,9 +153,11 @@ export type Copy = {
   syncStatusActive: string;
   syncStatusFailed: string;
   verificationEmailSent: string;
+  verificationEmailRateLimited: string;
   emailNotVerified: string;
   emailVerified: string;
   resendVerificationEmail: string;
+  resendVerificationCountdown: string;
   refreshVerificationStatusBtn: string;
   emailVerifiedRefreshedMsg: string;
   emailStillNotVerifiedMsg: string;
@@ -750,6 +752,42 @@ export type Copy = {
   khataWaPendingBagsLine: string;
   khataWaPayUpiLine: string;
   khataWaClosingLine: string;
+
+  // Phase 2 Sprint 13 — Owner Security & Lock (Fingerprint / Biometric + 4-Digit PIN)
+  ownerLockCardTitle: string;
+  ownerLockCardSubtitle: string;
+  ownerLockStatusActive: string;
+  ownerLockStatusOff: string;
+  ownerLockEnableLabel: string;
+  ownerLockEnableSubtitle: string;
+  ownerLockBiometricLabel: string;
+  ownerLockBiometricSubtitle: string;
+  ownerLockChangePinBtn: string;
+  ownerLockLockNowBtn: string;
+  ownerLockLockedNowMsg: string;
+  ownerLockEnabledMsg: string;
+  ownerLockDisabledMsg: string;
+  ownerLockPinUpdatedMsg: string;
+  ownerLockProtectedHint: string;
+  ownerLockSetupTitle: string;
+  ownerLockChangeTitle: string;
+  ownerLockEnterNewPin: string;
+  ownerLockConfirmNewPin: string;
+  ownerLockPinMismatch: string;
+  ownerLockPinInvalid: string;
+  ownerLockUnlockTitle: string;
+  ownerLockUnlockSubtitle: string;
+  ownerLockUnlockGallaSubtitle: string;
+  ownerLockUnlockKhataSubtitle: string;
+  ownerLockUnlockDriveSubtitle: string;
+  ownerLockDisablePrompt: string;
+  ownerLockVerifyChangePinPrompt: string;
+  ownerLockWrongPin: string;
+  ownerLockUseFingerprintBtn: string;
+  ownerLockBiometricPrompt: string;
+  ownerLockBiometricFallback: string;
+  ownerLockBiometricFailed: string;
+  ownerLockStepBack: string;
 };
 
 export const copy: Record<Language, Copy> = {
@@ -841,6 +879,7 @@ export const copy: Record<Language, Copy> = {
     authErrorWeakPassword: 'Choose a password with at least 6 characters.',
     authErrorWrongCredentials: 'Incorrect email or password.',
     authErrorTooManyRequests: 'Too many attempts. Please wait a bit and try again.',
+    authErrorUnauthorizedDomain: 'Verification link domain is not authorized in Firebase Auth settings. Add this domain under Authorized domains in Firebase Console and try again.',
     authErrorNetwork: 'Network error. Check your connection and try again.',
     authErrorPopupClosed: 'Sign-in was cancelled.',
     authErrorGeneric: 'Something went wrong. Please try again.',
@@ -935,10 +974,12 @@ export const copy: Record<Language, Copy> = {
     syncFailed: 'Cloud sync could not complete. Your local SQLite records are safe.',
     syncStatusActive: 'Active',
     syncStatusFailed: 'Failed',
-    verificationEmailSent: 'Verification email sent! Check your inbox to verify your account.',
+    verificationEmailSent: 'Verification email sent. Check your inbox or spam folder, then tap Refresh Status.',
+    verificationEmailRateLimited: 'Too many attempts. Please wait a few minutes before requesting another verification email.',
     emailNotVerified: 'Email not yet verified',
     emailVerified: 'Verified',
     resendVerificationEmail: 'Resend verification email',
+    resendVerificationCountdown: 'Resend in {sec}s',
     refreshVerificationStatusBtn: 'Refresh Status',
     emailVerifiedRefreshedMsg: 'Email verified! Your account status is updated.',
     emailStillNotVerifiedMsg: 'Email not verified yet. Open the verification link in your inbox or spam folder, then tap Refresh Status.',
@@ -1521,6 +1562,41 @@ export const copy: Record<Language, Copy> = {
     khataWaPendingBagsLine: 'Pending Gunny Bags / Crates: {count} (Deposit held: {deposit})',
     khataWaPayUpiLine: 'Pay directly via UPI: {upi}',
     khataWaClosingLine: 'Thank you for your business.',
+
+    ownerLockCardTitle: 'Owner Security & Lock',
+    ownerLockCardSubtitle: 'Protect Galla cash totals, Customer Khata, and Google Drive backups with a 4-digit PIN or Fingerprint.',
+    ownerLockStatusActive: 'Protected',
+    ownerLockStatusOff: 'Off',
+    ownerLockEnableLabel: 'Enable Owner Lock',
+    ownerLockEnableSubtitle: 'Require Owner PIN or Fingerprint before opening sensitive financial screens.',
+    ownerLockBiometricLabel: 'Unlock with Fingerprint / Face ID',
+    ownerLockBiometricSubtitle: 'Use your device biometric sensor for fast 1-tap owner unlock.',
+    ownerLockChangePinBtn: 'Change 4-Digit PIN',
+    ownerLockLockNowBtn: 'Lock Now',
+    ownerLockLockedNowMsg: 'Owner session locked. Sensitive screens now require PIN or Fingerprint.',
+    ownerLockEnabledMsg: 'Owner Lock enabled. Sensitive owner screens are now protected.',
+    ownerLockDisabledMsg: 'Owner Lock turned off.',
+    ownerLockPinUpdatedMsg: '4-digit Owner PIN updated.',
+    ownerLockProtectedHint: 'Quick Bill POS stays open so shop helpers can bill customers. Today’s Galla, Customer Khata, and Google Drive Backup stay locked and auto-relock after 5 minutes.',
+    ownerLockSetupTitle: 'Set 4-Digit Owner PIN',
+    ownerLockChangeTitle: 'Change 4-Digit Owner PIN',
+    ownerLockEnterNewPin: 'Enter a new 4-digit PIN for owner-only screens.',
+    ownerLockConfirmNewPin: 'Re-enter the same 4-digit PIN to confirm.',
+    ownerLockPinMismatch: 'PINs did not match. Please enter the same 4 digits.',
+    ownerLockPinInvalid: 'Please enter a valid 4-digit numeric PIN.',
+    ownerLockUnlockTitle: 'Owner Verification Required',
+    ownerLockUnlockSubtitle: 'Enter your 4-digit Owner PIN or use Fingerprint to continue.',
+    ownerLockUnlockGallaSubtitle: 'Verify with Fingerprint or 4-digit Owner PIN to open Today’s Galla.',
+    ownerLockUnlockKhataSubtitle: 'Verify with Fingerprint or 4-digit Owner PIN to open Customer Khata.',
+    ownerLockUnlockDriveSubtitle: 'Verify with Fingerprint or 4-digit Owner PIN to manage Google Drive Backup.',
+    ownerLockDisablePrompt: 'Verify with Fingerprint or 4-digit Owner PIN before turning off Owner Lock.',
+    ownerLockVerifyChangePinPrompt: 'Verify your current Owner PIN or Fingerprint before setting a new PIN.',
+    ownerLockWrongPin: 'Incorrect PIN. Please try again.',
+    ownerLockUseFingerprintBtn: 'Use Fingerprint',
+    ownerLockBiometricPrompt: 'Unlock Owner Area',
+    ownerLockBiometricFallback: 'Use 4-Digit PIN',
+    ownerLockBiometricFailed: 'Biometric check did not succeed. Enter your 4-digit Owner PIN below.',
+    ownerLockStepBack: 'Enter a different PIN',
   },
   kn: {
     tagline: 'ಪ್ರತಿ ಹೊಲದ ಕಥೆ, ಒಂದೇ ಡೈರಿಯಲ್ಲಿ',
@@ -1610,6 +1686,7 @@ export const copy: Record<Language, Copy> = {
     authErrorWeakPassword: 'ಕನಿಷ್ಠ 6 ಅಕ್ಷರಗಳ ಪಾಸ್‌ವರ್ಡ್ ಆಯ್ಕೆಮಾಡಿ.',
     authErrorWrongCredentials: 'ತಪ್ಪಾದ ಇಮೇಲ್ ಅಥವಾ ಪಾಸ್‌ವರ್ಡ್.',
     authErrorTooManyRequests: 'ಹಲವು ಪ್ರಯತ್ನಗಳಾಗಿವೆ. ಸ್ವಲ್ಪ ಸಮಯ ಕಾದು ಮತ್ತೆ ಪ್ರಯತ್ನಿಸಿ.',
+    authErrorUnauthorizedDomain: 'Firebase Auth ಸೆಟ್ಟಿಂಗ್ಸ್‌ನಲ್ಲಿ ದೃಢೀಕರಣ ಲಿಂಕ್ ಡೊಮೇನ್‌ಗೆ ಅನುಮತಿ ಇಲ್ಲ. Firebase Console ನ Authorized domains ಪಟ್ಟಿಯಲ್ಲಿ ಈ ಡೊಮೇನ್ ಸೇರಿಸಿ ಮತ್ತೆ ಪ್ರಯತ್ನಿಸಿ.',
     authErrorNetwork: 'ನೆಟ್‌ವರ್ಕ್ ದೋಷ. ನಿಮ್ಮ ಸಂಪರ್ಕವನ್ನು ಪರಿಶೀಲಿಸಿ ಮತ್ತೆ ಪ್ರಯತ್ನಿಸಿ.',
     authErrorPopupClosed: 'ಸೈನ್ ಇನ್ ರದ್ದಾಯಿತು.',
     authErrorGeneric: 'ಏನೋ ತಪ್ಪಾಗಿದೆ. ದಯವಿಟ್ಟು ಮತ್ತೆ ಪ್ರಯತ್ನಿಸಿ.',
@@ -1704,10 +1781,12 @@ export const copy: Record<Language, Copy> = {
     syncFailed: 'ಕ್ಲೌಡ್ ಸಿಂಕ್ ವಿಫಲವಾಗಿದೆ. ನಿಮ್ಮ ಫೋನಿನ ಡೇಟಾ ಸಂಪೂರ್ಣ ಸುರಕ್ಷಿತವಾಗಿದೆ.',
     syncStatusActive: 'ಸಕ್ರಿಯ',
     syncStatusFailed: 'ವಿಫಲವಾಗಿದೆ',
-    verificationEmailSent: 'ದೃಢೀಕರಣ ಇಮೇಲ್ ಕಳುಹಿಸಲಾಗಿದೆ! ನಿಮ್ಮ ಖಾತೆಯನ್ನು ದೃಢೀಕರಿಸಲು ಇನ್‌ಬಾಕ್ಸ್ ಪರಿಶೀಲಿಸಿ.',
+    verificationEmailSent: 'ದೃಢೀಕರಣ ಇಮೇಲ್ ಕಳುಹಿಸಲಾಗಿದೆ. ನಿಮ್ಮ ಇನ್‌ಬಾಕ್ಸ್ ಅಥವಾ ಸ್ಪ್ಯಾಮ್ ಫೋಲ್ಡರ್ ಪರಿಶೀಲಿಸಿ, ನಂತರ ಸ್ಥಿತಿ ರಿಫ್ರೆಶ್ ಒತ್ತಿ.',
+    verificationEmailRateLimited: 'ಹಲವು ಪ್ರಯತ್ನಗಳಾಗಿವೆ. ಮತ್ತೊಂದು ದೃಢೀಕರಣ ಇಮೇಲ್ ಕೇಳುವ ಮೊದಲು ಕೆಲವು ನಿಮಿಷ ಕಾಯಿರಿ.',
     emailNotVerified: 'ಇಮೇಲ್ ಇನ್ನೂ ದೃಢೀಕರಿಸಿಲ್ಲ',
     emailVerified: 'ದೃಢೀಕರಿಸಲಾಗಿದೆ',
     resendVerificationEmail: 'ದೃಢೀಕರಣ ಇಮೇಲ್ ಮತ್ತೆ ಕಳುಹಿಸಿ',
+    resendVerificationCountdown: '{sec} ಸೆಕೆಂಡ್‌ಗಳಲ್ಲಿ ಮತ್ತೆ ಕಳುಹಿಸಿ',
     refreshVerificationStatusBtn: 'ಸ್ಥಿತಿ ರಿಫ್ರೆಶ್',
     emailVerifiedRefreshedMsg: 'ಇಮೇಲ್ ದೃಢೀಕರಿಸಲಾಗಿದೆ! ನಿಮ್ಮ ಖಾತೆ ಸ್ಥಿತಿ ನವೀಕರಿಸಲಾಗಿದೆ.',
     emailStillNotVerifiedMsg: 'ಇಮೇಲ್ ಇನ್ನೂ ದೃಢೀಕರಿಸಿಲ್ಲ. ನಿಮ್ಮ ಇನ್‌ಬಾಕ್ಸ್ ಅಥವಾ ಸ್ಪ್ಯಾಮ್ ಫೋಲ್ಡರ್‌ನಲ್ಲಿರುವ ಲಿಂಕ್ ತೆರೆದು ನಂತರ ಸ್ಥಿತಿ ರಿಫ್ರೆಶ್ ಒತ್ತಿ.',
@@ -2290,6 +2369,41 @@ export const copy: Record<Language, Copy> = {
     khataWaPendingBagsLine: 'ಬಾಕಿ ಗೋಣಿ ಚೀಲ / ಕ್ರೇಟ್: {count} (ಠೇವಣಿ: {deposit})',
     khataWaPayUpiLine: 'ನೇರವಾಗಿ UPI ಮೂಲಕ ಪಾವತಿಸಿ: {upi}',
     khataWaClosingLine: 'ನಿಮ್ಮ ಸಹಕಾರಕ್ಕೆ ಧನ್ಯವಾದಗಳು.',
+
+    ownerLockCardTitle: 'ಮಾಲೀಕರ ಭದ್ರತೆ ಮತ್ತು ಲಾಕ್',
+    ownerLockCardSubtitle: 'ಗಲ್ಲಾ ನಗದು ವಿವರ, ಗ್ರಾಹಕರ ಖಾತಾ ಮತ್ತು Google Drive ಬ್ಯಾಕಪ್ ಅನ್ನು 4-ಅಂಕಿಯ PIN ಅಥವಾ ಫಿಂಗರ್‌ಪ್ರಿಂಟ್‌ನಿಂದ ರಕ್ಷಿಸಿ.',
+    ownerLockStatusActive: 'ರಕ್ಷಿತ',
+    ownerLockStatusOff: 'ಆಫ್',
+    ownerLockEnableLabel: 'ಮಾಲೀಕರ ಲಾಕ್ ಸಕ್ರಿಯಗೊಳಿಸಿ',
+    ownerLockEnableSubtitle: 'ಮುಖ್ಯ ಹಣಕಾಸು ಪುಟಗಳನ್ನು ತೆರೆಯುವ ಮೊದಲು ಮಾಲೀಕರ PIN ಅಥವಾ ಫಿಂಗರ್‌ಪ್ರಿಂಟ್ ಕೇಳುತ್ತದೆ.',
+    ownerLockBiometricLabel: 'ಫಿಂಗರ್‌ಪ್ರಿಂಟ್ / Face ID ಮೂಲಕ ಅನ್‌ಲಾಕ್',
+    ownerLockBiometricSubtitle: 'ವೇಗವಾಗಿ ಅನ್‌ಲಾಕ್ ಮಾಡಲು ನಿಮ್ಮ ಫೋನಿನ ಫಿಂಗರ್‌ಪ್ರಿಂಟ್ ಸೆನ್ಸರ್ ಬಳಸಿ.',
+    ownerLockChangePinBtn: '4-ಅಂಕಿಯ PIN ಬದಲಿಸಿ',
+    ownerLockLockNowBtn: 'ಈಗ ಲಾಕ್ ಮಾಡಿ',
+    ownerLockLockedNowMsg: 'ಮಾಲೀಕರ ಸೆಷನ್ ಲಾಕ್ ಆಗಿದೆ. ಈಗ PIN ಅಥವಾ ಫಿಂಗರ್‌ಪ್ರಿಂಟ್ ಅಗತ್ಯವಿದೆ.',
+    ownerLockEnabledMsg: 'ಮಾಲೀಕರ ಲಾಕ್ ಸಕ್ರಿಯಗೊಂಡಿದೆ. ಹಣಕಾಸು ವಿವರಗಳು ಈಗ ಸುರಕ್ಷಿತವಾಗಿವೆ.',
+    ownerLockDisabledMsg: 'ಮಾಲೀಕರ ಲಾಕ್ ಆಫ್ ಮಾಡಲಾಗಿದೆ.',
+    ownerLockPinUpdatedMsg: '4-ಅಂಕಿಯ ಮಾಲೀಕರ PIN ನವೀಕರಿಸಲಾಗಿದೆ.',
+    ownerLockProtectedHint: 'ಅಂಗಡಿ ಸಹಾಯಕರಿಗೆ ಬಿಲ್ ಮಾಡಲು ತ್ವರಿತ ಬಿಲ್ POS ತೆರೆದಿರುತ್ತದೆ. ಇಂದಿನ ಗಲ್ಲಾ, ಗ್ರಾಹಕರ ಖಾತಾ ಮತ್ತು Google Drive ಬ್ಯಾಕಪ್ ಲಾಕ್ ಆಗಿರುತ್ತವೆ ಮತ್ತು 5 ನಿಮಿಷಗಳ ನಂತರ ಮತ್ತೆ ಲಾಕ್ ಆಗುತ್ತವೆ.',
+    ownerLockSetupTitle: '4-ಅಂಕಿಯ ಮಾಲೀಕರ PIN ಹೊಂದಿಸಿ',
+    ownerLockChangeTitle: '4-ಅಂಕಿಯ ಮಾಲೀಕರ PIN ಬದಲಿಸಿ',
+    ownerLockEnterNewPin: 'ಮಾಲೀಕರ ವಿಭಾಗಕ್ಕಾಗಿ ಹೊಸ 4-ಅಂಕಿಯ PIN ನಮೂದಿಸಿ.',
+    ownerLockConfirmNewPin: 'ದೃಢೀಕರಿಸಲು ಅದೇ 4-ಅಂಕಿಯ PIN ಅನ್ನು ಮತ್ತೊಮ್ಮೆ ನಮೂದಿಸಿ.',
+    ownerLockPinMismatch: 'PIN ಹೊಂದಾಣಿಕೆಯಾಗಲಿಲ್ಲ. ದಯವಿಟ್ಟು ಅದೇ 4 ಅಂಕಿಗಳನ್ನು ನಮೂದಿಸಿ.',
+    ownerLockPinInvalid: 'ದಯವಿಟ್ಟು ಸರಿಯಾದ 4-ಅಂಕಿಯ PIN ನಮೂದಿಸಿ.',
+    ownerLockUnlockTitle: 'ಮಾಲೀಕರ ದೃಢೀಕರಣ ಅಗತ್ಯವಿದೆ',
+    ownerLockUnlockSubtitle: 'ಮುಂದುವರಿಯಲು 4-ಅಂಕಿಯ ಮಾಲೀಕರ PIN ನಮೂದಿಸಿ ಅಥವಾ ಫಿಂಗರ್‌ಪ್ರಿಂಟ್ ಬಳಸಿ.',
+    ownerLockUnlockGallaSubtitle: 'ಇಂದಿನ ಗಲ್ಲಾ ತೆರೆಯಲು ಫಿಂಗರ್‌ಪ್ರಿಂಟ್ ಅಥವಾ 4-ಅಂಕಿಯ PIN ದೃಢೀಕರಿಸಿ.',
+    ownerLockUnlockKhataSubtitle: 'ಗ್ರಾಹಕರ ಖಾತಾ ತೆರೆಯಲು ಫಿಂಗರ್‌ಪ್ರಿಂಟ್ ಅಥವಾ 4-ಅಂಕಿಯ PIN ದೃಢೀಕರಿಸಿ.',
+    ownerLockUnlockDriveSubtitle: 'Google Drive ಬ್ಯಾಕಪ್ ನಿರ್ವಹಿಸಲು ಫಿಂಗರ್‌ಪ್ರಿಂಟ್ ಅಥವಾ 4-ಅಂಕಿಯ PIN ದೃಢೀಕರಿಸಿ.',
+    ownerLockDisablePrompt: 'ಮಾಲೀಕರ ಲಾಕ್ ಆಫ್ ಮಾಡುವ ಮೊದಲು ಫಿಂಗರ್‌ಪ್ರಿಂಟ್ ಅಥವಾ 4-ಅಂಕಿಯ PIN ದೃಢೀಕರಿಸಿ.',
+    ownerLockVerifyChangePinPrompt: 'ಹೊಸ PIN ಹೊಂದಿಸುವ ಮೊದಲು ಪ್ರಸ್ತುತ PIN ಅಥವಾ ಫಿಂಗರ್‌ಪ್ರಿಂಟ್ ದೃಢೀಕರಿಸಿ.',
+    ownerLockWrongPin: 'ತಪ್ಪಾದ PIN. ದಯವಿಟ್ಟು ಮತ್ತೆ ಪ್ರಯತ್ನಿಸಿ.',
+    ownerLockUseFingerprintBtn: 'ಫಿಂಗರ್‌ಪ್ರಿಂಟ್ ಬಳಸಿ',
+    ownerLockBiometricPrompt: 'ಮಾಲೀಕರ ವಿಭಾಗ ಅನ್‌ಲಾಕ್ ಮಾಡಿ',
+    ownerLockBiometricFallback: '4-ಅಂಕಿಯ PIN ಬಳಸಿ',
+    ownerLockBiometricFailed: 'ಬಯೋಮೆಟ್ರಿಕ್ ದೃಢೀಕರಣ ಯಶಸ್ವಿಯಾಗಲಿಲ್ಲ. ಕೆಳಗೆ 4-ಅಂಕಿಯ PIN ನಮೂದಿಸಿ.',
+    ownerLockStepBack: 'ಬೇರೆ PIN ನಮೂದಿಸಿ',
   },
   hi: {
     tagline: 'हर खेत की कहानी, एक ही डायरी में',
@@ -2379,6 +2493,7 @@ export const copy: Record<Language, Copy> = {
     authErrorWeakPassword: 'कम से कम 6 अक्षरों का पासवर्ड चुनें।',
     authErrorWrongCredentials: 'ग़लत ईमेल या पासवर्ड।',
     authErrorTooManyRequests: 'बहुत ज़्यादा प्रयास हो गए। थोड़ी देर बाद फिर कोशिश करें।',
+    authErrorUnauthorizedDomain: 'Firebase Auth सेटिंग्स में सत्यापन लिंक डोमेन अधिकृत नहीं है। Firebase Console के Authorized domains में इस डोमेन को जोड़ें और फिर प्रयास करें।',
     authErrorNetwork: 'नेटवर्क त्रुटि। अपना कनेक्शन जांचें और फिर कोशिश करें।',
     authErrorPopupClosed: 'साइन-इन रद्द कर दिया गया।',
     authErrorGeneric: 'कुछ गलत हो गया। कृपया फिर कोशिश करें।',
@@ -2473,10 +2588,12 @@ export const copy: Record<Language, Copy> = {
     syncFailed: 'क्लाउड सिंक पूरा नहीं हो सका। आपका स्थानीय डेटा पूरी तरह सुरक्षित है।',
     syncStatusActive: 'सक्रिय',
     syncStatusFailed: 'विफल',
-    verificationEmailSent: 'सत्यापन ईमेल भेज दिया गया है! अपना खाता सत्यापित करने के लिए इनबॉक्स जांचें।',
+    verificationEmailSent: 'सत्यापन ईमेल भेज दिया गया है। अपना इनबॉक्स या स्पैम फ़ोल्डर जांचें, फिर स्थिति रिफ़्रेश करें दबाएँ।',
+    verificationEmailRateLimited: 'बहुत अधिक प्रयास हो गए हैं। दूसरा सत्यापन ईमेल मांगने से पहले कृपया कुछ मिनट प्रतीक्षा करें।',
     emailNotVerified: 'ईमेल अभी सत्यापित नहीं है',
     emailVerified: 'सत्यापित',
     resendVerificationEmail: 'सत्यापन ईमेल फिर से भेजें',
+    resendVerificationCountdown: '{sec} सेकंड में फिर भेजें',
     refreshVerificationStatusBtn: 'स्थिति रिफ़्रेश करें',
     emailVerifiedRefreshedMsg: 'ईमेल सत्यापित हो गया! आपके खाते की स्थिति अपडेट हो गई है।',
     emailStillNotVerifiedMsg: 'ईमेल अभी सत्यापित नहीं हुआ है। अपने इनबॉक्स या स्पैम फ़ोल्डर में सत्यापन लिंक खोलें, फिर स्थिति रिफ़्रेश करें दबाएँ।',
@@ -3059,5 +3176,40 @@ export const copy: Record<Language, Copy> = {
     khataWaPendingBagsLine: 'बकाया बोरी / क्रेट: {count} (डिपॉज़िट: {deposit})',
     khataWaPayUpiLine: 'तुरंत भुगतान के लिए UPI: {upi}',
     khataWaClosingLine: 'आपके सहयोग के लिए धन्यवाद।',
+
+    ownerLockCardTitle: 'मालिक सुरक्षा और लॉक',
+    ownerLockCardSubtitle: 'गल्ला नकद हिसाब, ग्राहक खाता और Google Drive बैकअप को 4-अंकीय PIN या फिंगरप्रिंट से सुरक्षित रखें।',
+    ownerLockStatusActive: 'सुरक्षित',
+    ownerLockStatusOff: 'बंद',
+    ownerLockEnableLabel: 'मालिक लॉक चालू करें',
+    ownerLockEnableSubtitle: 'संवेदनशील वित्तीय स्क्रीन खोलने से पहले मालिक PIN या फिंगरप्रिंट आवश्यक होगा।',
+    ownerLockBiometricLabel: 'फिंगरप्रिंट / Face ID से अनलॉक करें',
+    ownerLockBiometricSubtitle: 'तेज़ 1-टैप मालिक अनलॉक के लिए अपने फ़ोन के बायोमेट्रिक सेंसर का उपयोग करें।',
+    ownerLockChangePinBtn: '4-अंकीय PIN बदलें',
+    ownerLockLockNowBtn: 'अभी लॉक करें',
+    ownerLockLockedNowMsg: 'मालिक सत्र लॉक हो गया है। अब PIN या फिंगरप्रिंट आवश्यक है।',
+    ownerLockEnabledMsg: 'मालिक लॉक चालू हो गया है। वित्तीय स्क्रीन अब सुरक्षित हैं।',
+    ownerLockDisabledMsg: 'मालिक लॉक बंद कर दिया गया है।',
+    ownerLockPinUpdatedMsg: '4-अंकीय मालिक PIN अपडेट हो गया है।',
+    ownerLockProtectedHint: 'दुकान के सहायकों के लिए क्विक बिल POS खुला रहता है। आज का गल्ला, ग्राहक खाता और Google Drive बैकअप लॉक रहते हैं और 5 मिनट बाद फिर लॉक हो जाते हैं।',
+    ownerLockSetupTitle: '4-अंकीय मालिक PIN सेट करें',
+    ownerLockChangeTitle: '4-अंकीय मालिक PIN बदलें',
+    ownerLockEnterNewPin: 'मालिक स्क्रीन के लिए नया 4-अंकीय PIN दर्ज करें।',
+    ownerLockConfirmNewPin: 'पुष्टि करने के लिए वही 4-अंकीय PIN फिर से दर्ज करें।',
+    ownerLockPinMismatch: 'PIN मेल नहीं खाया। कृपया वही 4 अंक फिर से दर्ज करें।',
+    ownerLockPinInvalid: 'कृपया सही 4-अंकीय PIN दर्ज करें।',
+    ownerLockUnlockTitle: 'मालिक सत्यापन आवश्यक',
+    ownerLockUnlockSubtitle: 'आगे बढ़ने के लिए 4-अंकीय मालिक PIN दर्ज करें या फिंगरप्रिंट का उपयोग करें।',
+    ownerLockUnlockGallaSubtitle: 'आज का गल्ला खोलने के लिए फिंगरप्रिंट या 4-अंकीय PIN सत्यापित करें।',
+    ownerLockUnlockKhataSubtitle: 'ग्राहक खाता खोलने के लिए फिंगरप्रिंट या 4-अंकीय PIN सत्यापित करें।',
+    ownerLockUnlockDriveSubtitle: 'Google Drive बैकअप प्रबंधित करने के लिए फिंगरप्रिंट या 4-अंकीय PIN सत्यापित करें।',
+    ownerLockDisablePrompt: 'मालिक लॉक बंद करने से पहले फिंगरप्रिंट या 4-अंकीय PIN सत्यापित करें।',
+    ownerLockVerifyChangePinPrompt: 'नया PIN सेट करने से पहले वर्तमान PIN या फिंगरप्रिंट सत्यापित करें।',
+    ownerLockWrongPin: 'गलत PIN। कृपया फिर से प्रयास करें।',
+    ownerLockUseFingerprintBtn: 'फिंगरप्रिंट उपयोग करें',
+    ownerLockBiometricPrompt: 'मालिक अनुभाग अनलॉक करें',
+    ownerLockBiometricFallback: '4-अंकीय PIN उपयोग करें',
+    ownerLockBiometricFailed: 'बायोमेट्रिक सत्यापन सफल नहीं हुआ। नीचे अपना 4-अंकीय PIN दर्ज करें।',
+    ownerLockStepBack: 'अलग PIN दर्ज करें',
   },
 };

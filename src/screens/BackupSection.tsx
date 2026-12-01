@@ -3,6 +3,7 @@ import { ActivityIndicator, StyleSheet, Text, TextInput, TouchableOpacity, View 
 import { Ionicons } from '@expo/vector-icons';
 import * as SQLite from 'expo-sqlite';
 import { DangerButton, PrimaryButton, SecondaryButton } from '../components/Buttons';
+import { OwnerLockModal } from '../components/OwnerLockModal';
 import { BackupCounts, BackupData } from '../db/backupRepo';
 import { Copy, Language } from '../i18n/copy';
 import type { GoogleDriveController } from '../services/googleDriveAuth';
@@ -12,6 +13,7 @@ import {
   DriveBackupPreview,
   formatDriveErrorMessage,
 } from '../services/googleDriveSync';
+import { shouldPromptOwnerLock } from '../services/ownerLock';
 import { shared } from '../styles/shared';
 import { DANGER, GREEN, INK, LIGHT_GREEN, MUTED } from '../theme';
 import { formatLongDate } from '../utils/format';
@@ -49,6 +51,9 @@ export function BackupSection({
   const [driveInfo, setDriveInfo] = useState('');
   const [driveError, setDriveError] = useState('');
   const [drivePreview, setDrivePreview] = useState<DriveBackupPreview | null>(null);
+  const [pendingDriveAction, setPendingDriveAction] = useState<
+    'connect' | 'backup' | 'restore' | 'disconnect' | null
+  >(null);
 
   const locale = language === 'kn' ? 'kn-IN' : language === 'hi' ? 'hi-IN' : 'en-IN';
 
@@ -110,6 +115,40 @@ export function BackupSection({
     }
   };
 
+  const handleDriveDisconnect = () => {
+    if (!drive) return;
+    drive.disconnect();
+    setDrivePreview(null);
+    setDriveInfo('');
+    setDriveError('');
+  };
+
+  const executeDriveAction = (action: 'connect' | 'backup' | 'restore' | 'disconnect') => {
+    if (action === 'connect') void handleDriveConnect();
+    else if (action === 'backup') void handleDriveBackupNow();
+    else if (action === 'restore') void handleDrivePreviewRestore();
+    else handleDriveDisconnect();
+  };
+
+  const runProtectedDriveAction = async (
+    action: 'connect' | 'backup' | 'restore' | 'disconnect'
+  ) => {
+    const needsUnlock = await shouldPromptOwnerLock();
+    if (!needsUnlock) {
+      executeDriveAction(action);
+      return;
+    }
+    setPendingDriveAction(action);
+  };
+
+  const handleOwnerLockUnlocked = () => {
+    const action = pendingDriveAction;
+    setPendingDriveAction(null);
+    if (action) {
+      executeDriveAction(action);
+    }
+  };
+
   return (
     <>
       {drive && (
@@ -147,7 +186,7 @@ export function BackupSection({
 
           {!drive.isConnected ? (
             <TouchableOpacity
-              onPress={() => void handleDriveConnect()}
+              onPress={() => void runProtectedDriveAction('connect')}
               disabled={driveBusy !== null || drive.connecting}
               style={[styles.drivePrimaryBtn, (driveBusy !== null || drive.connecting) && styles.btnDisabled]}
             >
@@ -163,7 +202,7 @@ export function BackupSection({
           ) : (
             <View style={styles.driveActionStack}>
               <TouchableOpacity
-                onPress={() => void handleDriveBackupNow()}
+                onPress={() => void runProtectedDriveAction('backup')}
                 disabled={driveBusy !== null}
                 style={[styles.drivePrimaryBtn, driveBusy !== null && styles.btnDisabled]}
               >
@@ -179,7 +218,7 @@ export function BackupSection({
 
               <View style={styles.driveSecondaryRow}>
                 <TouchableOpacity
-                  onPress={() => void handleDrivePreviewRestore()}
+                  onPress={() => void runProtectedDriveAction('restore')}
                   disabled={driveBusy !== null}
                   style={[styles.driveSecondaryBtn, { flex: 1 }, driveBusy !== null && styles.btnDisabled]}
                 >
@@ -194,12 +233,7 @@ export function BackupSection({
                 </TouchableOpacity>
 
                 <TouchableOpacity
-                  onPress={() => {
-                    drive.disconnect();
-                    setDrivePreview(null);
-                    setDriveInfo('');
-                    setDriveError('');
-                  }}
+                  onPress={() => void runProtectedDriveAction('disconnect')}
                   disabled={driveBusy !== null}
                   style={styles.driveDisconnectBtn}
                 >
@@ -279,6 +313,15 @@ export function BackupSection({
           </View>
         )}
       </View>
+
+      <OwnerLockModal
+        visible={pendingDriveAction !== null}
+        mode="unlock"
+        subtitle={t.ownerLockUnlockDriveSubtitle}
+        t={t}
+        onSuccess={handleOwnerLockUnlocked}
+        onCancel={() => setPendingDriveAction(null)}
+      />
     </>
   );
 }

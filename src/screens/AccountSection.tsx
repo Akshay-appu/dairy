@@ -15,11 +15,26 @@ import { Ionicons } from '@expo/vector-icons';
 import * as SQLite from 'expo-sqlite';
 import * as ImagePicker from 'expo-image-picker';
 import * as FileSystem from 'expo-file-system/legacy';
-import { authErrorKey, useAuth } from '../hooks/useAuth';
+import {
+  authErrorKey,
+  isAuthRateLimitError,
+  useAuth,
+  verificationErrorKey,
+} from '../hooks/useAuth';
 import { useSync } from '../hooks/useSync';
 import { useFarmProfile } from '../hooks/useFarmProfile';
 import { FormField } from '../components/FormField';
+import { OwnerLockModal, type OwnerLockModalMode } from '../components/OwnerLockModal';
 import { Copy, Language } from '../i18n/copy';
+import {
+  getOwnerLockConfig,
+  isBiometricHardwareAvailable,
+  isOwnerSessionUnlocked,
+  lockOwnerSessionNow,
+  setBiometricEnabled,
+  setOwnerLockEnabled,
+  type OwnerLockConfig,
+} from '../services/ownerLock';
 import { formatDisplayTime12h, formatLongDate, isValidTimeHHMM } from '../utils/format';
 import { GREEN, LIGHT_GREEN, DANGER, INK, MUTED } from '../theme';
 import {
@@ -157,8 +172,10 @@ export function AccountSection({
   const [notifStatusError, setNotifStatusError] = useState(false);
   const [previewingTone, setPreviewingTone] = useState(false);
   const [verificationNotice, setVerificationNotice] = useState('');
+  const [verificationNoticeIsError, setVerificationNoticeIsError] = useState(false);
   const [resendingVerification, setResendingVerification] = useState(false);
   const [refreshingVerification, setRefreshingVerification] = useState(false);
+  const [resendCooldownSec, setResendCooldownSec] = useState(0);
 
   // Owner Payment, Shop Identity & 3 Scanner Setup state
   const [shopNameDraft, setShopNameDraft] = useState('');
@@ -171,6 +188,21 @@ export function AccountSection({
   const [savingPayment, setSavingPayment] = useState(false);
   const [paymentSavedMsg, setPaymentSavedMsg] = useState('');
   const [syncedPaymentProfile, setSyncedPaymentProfile] = useState<typeof profile extends undefined ? null : (NonNullable<typeof profile>['profile'] | undefined)>(undefined);
+
+  // Owner Security & Lock state
+  const [ownerLockConfig, setOwnerLockConfig] = useState<OwnerLockConfig>({
+    enabled: false,
+    biometricEnabled: true,
+    hasPin: false,
+  });
+  const [biometricAvailable, setBiometricAvailable] = useState(false);
+  const [ownerLockModal, setOwnerLockModal] = useState<{
+    mode: OwnerLockModalMode;
+    purpose: 'enable_setup' | 'disable_verify' | 'change_pin_verify' | 'change_pin_setup';
+    subtitle?: string;
+    isChangingPin?: boolean;
+  } | null>(null);
+  const [ownerLockStatusMsg, setOwnerLockStatusMsg] = useState('');
 
   const loadedProfile = profile?.profile ?? null;
   if (loadedProfile !== syncedPaymentProfile) {
@@ -276,12 +308,15 @@ export function AccountSection({
   useEffect(() => {
     let alive = true;
     (async () => {
-      const [dailyEnabled, morningEnabled, mandiEnabled, mandiTime] = await Promise.all([
-        isDailyReminderEnabled(),
-        isMorningWeatherAlertEnabled(),
-        isMandiAlarmEnabled(),
-        getMandiAlarmTime(),
-      ]);
+      const [dailyEnabled, morningEnabled, mandiEnabled, mandiTime, lockCfg, bioHw] =
+        await Promise.all([
+          isDailyReminderEnabled(),
+          isMorningWeatherAlertEnabled(),
+          isMandiAlarmEnabled(),
+          getMandiAlarmTime(),
+          getOwnerLockConfig(),
+          isBiometricHardwareAvailable(),
+        ]);
       if (alive) {
         setDailyReminder(dailyEnabled);
         setMorningWeatherAlert(morningEnabled);
@@ -290,12 +325,96 @@ export function AccountSection({
         setMandiAlarmMinute(mandiTime.minute);
         const hhmm = `${String(mandiTime.hour).padStart(2, '0')}:${String(mandiTime.minute).padStart(2, '0')}`;
         setMandiCustomTime(hhmm);
+        setOwnerLockConfig(lockCfg);
+        setBiometricAvailable(bioHw);
       }
     })();
     return () => {
       alive = false;
     };
   }, []);
+
+  const handleToggleOwnerLock = async (nextEnabled: boolean) => {
+    setOwnerLockStatusMsg('');
+    if (nextEnabled) {
+      if (!ownerLockConfig.hasPin) {
+        setOwnerLockModal({
+          mode: 'setup',
+          purpose: 'enable_setup',
+          isChangingPin: false,
+        });
+        return;
+      }
+      const updated = await setOwnerLockEnabled(true);
+      setOwnerLockConfig(updated);
+      setOwnerLockStatusMsg(t.ownerLockEnabledMsg);
+      return;
+    }
+    // Turning OFF requires PIN or Fingerprint verification first
+    setOwnerLockModal({
+      mode: 'unlock',
+      purpose: 'disable_verify',
+      subtitle: t.ownerLockDisablePrompt,
+    });
+  };
+
+  const handleToggleOwnerBiometric = async (nextEnabled: boolean) => {
+    setOwnerLockStatusMsg('');
+    const updated = await setBiometricEnabled(nextEnabled);
+    setOwnerLockConfig(updated);
+  };
+
+  const handleRequestChangePin = () => {
+    setOwnerLockStatusMsg('');
+    if (ownerLockConfig.enabled && ownerLockConfig.hasPin && !isOwnerSessionUnlocked()) {
+      setOwnerLockModal({
+        mode: 'unlock',
+        purpose: 'change_pin_verify',
+        subtitle: t.ownerLockVerifyChangePinPrompt,
+      });
+      return;
+    }
+    setOwnerLockModal({
+      mode: 'setup',
+      purpose: 'change_pin_setup',
+      isChangingPin: ownerLockConfig.hasPin,
+    });
+  };
+
+  const handleLockSessionNow = () => {
+    lockOwnerSessionNow();
+    setOwnerLockStatusMsg(t.ownerLockLockedNowMsg);
+  };
+
+  const handleOwnerLockModalSuccess = async () => {
+    const purpose = ownerLockModal?.purpose;
+    setOwnerLockModal(null);
+    if (purpose === 'enable_setup') {
+      const updated = await setOwnerLockEnabled(true);
+      setOwnerLockConfig(updated);
+      setOwnerLockStatusMsg(t.ownerLockEnabledMsg);
+      return;
+    }
+    if (purpose === 'disable_verify') {
+      const updated = await setOwnerLockEnabled(false);
+      setOwnerLockConfig(updated);
+      setOwnerLockStatusMsg(t.ownerLockDisabledMsg);
+      return;
+    }
+    if (purpose === 'change_pin_verify') {
+      setOwnerLockModal({
+        mode: 'setup',
+        purpose: 'change_pin_setup',
+        isChangingPin: true,
+      });
+      return;
+    }
+    if (purpose === 'change_pin_setup') {
+      const updated = await getOwnerLockConfig();
+      setOwnerLockConfig(updated);
+      setOwnerLockStatusMsg(t.ownerLockPinUpdatedMsg);
+    }
+  };
 
   const handleToggleDailyReminder = async (value: boolean) => {
     setDailyReminder(value);
@@ -403,16 +522,36 @@ export function AccountSection({
     }
   };
 
+  const isResendCooldownActive = resendCooldownSec > 0;
+  useEffect(() => {
+    if (!isResendCooldownActive) return;
+    const timer = setInterval(() => {
+      setResendCooldownSec(prev => (prev <= 1 ? 0 : prev - 1));
+    }, 1000);
+    return () => clearInterval(timer);
+  }, [isResendCooldownActive]);
+
   const handleResendVerification = async () => {
+    if (resendingVerification || resendCooldownSec > 0) return;
     setResendingVerification(true);
     setVerificationNotice('');
+    setVerificationNoticeIsError(false);
     try {
       const sent = await auth.resendEmailVerification();
       if (sent) {
         setVerificationNotice(t.verificationEmailSent);
+        setVerificationNoticeIsError(false);
+        setResendCooldownSec(60);
       }
-    } catch {
-      // Ignore rate-limit/transient failures cleanly
+    } catch (err) {
+      if (isAuthRateLimitError(err)) {
+        setVerificationNotice(t.verificationEmailRateLimited);
+        setVerificationNoticeIsError(true);
+        setResendCooldownSec(60);
+      } else {
+        setVerificationNotice(t[verificationErrorKey(err)]);
+        setVerificationNoticeIsError(true);
+      }
     } finally {
       setResendingVerification(false);
     }
@@ -421,13 +560,19 @@ export function AccountSection({
   const handleRefreshVerificationStatus = async () => {
     setRefreshingVerification(true);
     setVerificationNotice('');
+    setVerificationNoticeIsError(false);
     try {
       const verified = await auth.reloadUser();
+      if (verified) {
+        setResendCooldownSec(0);
+      }
       setVerificationNotice(
         verified ? t.emailVerifiedRefreshedMsg : t.emailStillNotVerifiedMsg
       );
+      setVerificationNoticeIsError(false);
     } catch {
       setVerificationNotice(t.authErrorNetwork);
+      setVerificationNoticeIsError(true);
     } finally {
       setRefreshingVerification(false);
     }
@@ -437,6 +582,7 @@ export function AccountSection({
     setError('');
     setInfo('');
     setVerificationNotice('');
+    setVerificationNoticeIsError(false);
     const cleanEmail = email.trim();
     if (!cleanEmail || !password) {
       setError(t.authErrorInvalidEmail);
@@ -571,11 +717,31 @@ export function AccountSection({
                     {!isEmailVerified && (
                       <>
                         <TouchableOpacity
-                          onPress={handleResendVerification}
-                          disabled={resendingVerification || refreshingVerification}
+                          onPress={() => void handleResendVerification()}
+                          disabled={
+                            resendingVerification ||
+                            refreshingVerification ||
+                            resendCooldownSec > 0
+                          }
+                          style={
+                            (resendingVerification || resendCooldownSec > 0) &&
+                            styles.btnDisabled
+                          }
                           hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
                         >
-                          <Text style={styles.resendLinkText}>{t.resendVerificationEmail}</Text>
+                          <Text
+                            style={[
+                              styles.resendLinkText,
+                              resendCooldownSec > 0 && styles.resendLinkTextDisabled,
+                            ]}
+                          >
+                            {resendCooldownSec > 0
+                              ? t.resendVerificationCountdown.replace(
+                                  '{sec}',
+                                  String(resendCooldownSec)
+                                )
+                              : t.resendVerificationEmail}
+                          </Text>
                         </TouchableOpacity>
                         <TouchableOpacity
                           onPress={() => void handleRefreshVerificationStatus()}
@@ -603,9 +769,25 @@ export function AccountSection({
             </View>
 
             {!!verificationNotice && (
-              <View style={[styles.infoBox, { marginTop: 10 }]}>
-                <Ionicons name="mail-outline" size={16} color={GREEN} style={{ marginRight: 6 }} />
-                <Text style={styles.infoBoxText}>{verificationNotice}</Text>
+              <View
+                style={[
+                  verificationNoticeIsError ? styles.errorBox : styles.infoBox,
+                  { marginTop: 10 },
+                ]}
+              >
+                <Ionicons
+                  name={verificationNoticeIsError ? 'alert-circle' : 'mail-outline'}
+                  size={16}
+                  color={verificationNoticeIsError ? DANGER : GREEN}
+                  style={{ marginRight: 6 }}
+                />
+                <Text
+                  style={
+                    verificationNoticeIsError ? styles.errorBoxText : styles.infoBoxText
+                  }
+                >
+                  {verificationNotice}
+                </Text>
               </View>
             )}
 
@@ -1147,6 +1329,132 @@ export function AccountSection({
           )}
         </View>
       )}
+
+      {/* Owner Security & Lock Card */}
+      <View style={[styles.card, { marginTop: 14 }]}>
+        <View style={styles.cardHeader}>
+          <View style={styles.headerIconContainer}>
+            <Ionicons name="shield-checkmark-outline" size={22} color={GREEN} />
+          </View>
+          <View style={styles.headerTextWrap}>
+            <View style={styles.ownerLockTitleRow}>
+              <Text style={styles.cardTitle}>{t.ownerLockCardTitle}</Text>
+              <View
+                style={[
+                  styles.badgePill,
+                  !ownerLockConfig.enabled && styles.ownerLockBadgeOff,
+                ]}
+              >
+                <Text
+                  style={[
+                    styles.badgePillText,
+                    !ownerLockConfig.enabled && styles.ownerLockBadgeOffText,
+                  ]}
+                >
+                  {ownerLockConfig.enabled ? t.ownerLockStatusActive : t.ownerLockStatusOff}
+                </Text>
+              </View>
+            </View>
+            <Text style={styles.cardSubtitle}>{t.ownerLockCardSubtitle}</Text>
+          </View>
+        </View>
+
+        <View style={styles.reminderRow}>
+          <View style={styles.reminderTextWrap}>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+              <Ionicons name="lock-closed-outline" size={18} color={GREEN} />
+              <Text style={styles.reminderTitle}>{t.ownerLockEnableLabel}</Text>
+            </View>
+            <Text style={styles.reminderSubtitle}>{t.ownerLockEnableSubtitle}</Text>
+          </View>
+          <Switch
+            value={ownerLockConfig.enabled}
+            onValueChange={val => void handleToggleOwnerLock(val)}
+            trackColor={{ false: '#CBD5E1', true: '#81C784' }}
+            thumbColor={ownerLockConfig.enabled ? GREEN : '#F1F5F9'}
+          />
+        </View>
+
+        {biometricAvailable && (
+          <>
+            <View style={styles.divider} />
+            <View style={styles.reminderRow}>
+              <View style={styles.reminderTextWrap}>
+                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                  <Ionicons name="finger-print-outline" size={18} color={GREEN} />
+                  <Text style={styles.reminderTitle}>{t.ownerLockBiometricLabel}</Text>
+                </View>
+                <Text style={styles.reminderSubtitle}>{t.ownerLockBiometricSubtitle}</Text>
+              </View>
+              <Switch
+                value={ownerLockConfig.biometricEnabled}
+                onValueChange={val => void handleToggleOwnerBiometric(val)}
+                disabled={!ownerLockConfig.enabled}
+                trackColor={{ false: '#CBD5E1', true: '#81C784' }}
+                thumbColor={
+                  ownerLockConfig.enabled && ownerLockConfig.biometricEnabled ? GREEN : '#F1F5F9'
+                }
+              />
+            </View>
+          </>
+        )}
+
+        {(ownerLockConfig.hasPin || ownerLockConfig.enabled) && (
+          <View style={styles.ownerLockBtnRow}>
+            <TouchableOpacity
+              onPress={handleRequestChangePin}
+              style={styles.previewToneBtn}
+              activeOpacity={0.85}
+            >
+              <Ionicons name="keypad-outline" size={15} color={GREEN} />
+              <Text style={styles.previewToneBtnText}>{t.ownerLockChangePinBtn}</Text>
+            </TouchableOpacity>
+            {ownerLockConfig.enabled && (
+              <TouchableOpacity
+                onPress={handleLockSessionNow}
+                style={styles.chooseToneBtn}
+                activeOpacity={0.85}
+              >
+                <Ionicons name="lock-closed-outline" size={15} color="#FFFFFF" />
+                <Text style={styles.chooseToneBtnText}>{t.ownerLockLockNowBtn}</Text>
+              </TouchableOpacity>
+            )}
+          </View>
+        )}
+
+        <View style={[styles.reassuranceCard, { marginTop: 12 }]}>
+          <Ionicons
+            name="information-circle-outline"
+            size={18}
+            color={GREEN}
+            style={styles.reassuranceIcon}
+          />
+          <Text style={styles.reassuranceText}>{t.ownerLockProtectedHint}</Text>
+        </View>
+
+        {!!ownerLockStatusMsg && (
+          <View style={[styles.infoBox, { marginTop: 10 }]}>
+            <Ionicons
+              name="checkmark-circle-outline"
+              size={15}
+              color={GREEN}
+              style={{ marginRight: 6 }}
+            />
+            <Text style={styles.infoBoxText}>{ownerLockStatusMsg}</Text>
+          </View>
+        )}
+      </View>
+
+      <OwnerLockModal
+        visible={ownerLockModal !== null}
+        mode={ownerLockModal?.mode ?? 'unlock'}
+        isChangingPin={ownerLockModal?.isChangingPin ?? false}
+        subtitle={ownerLockModal?.subtitle}
+        skipSessionMark={ownerLockModal?.purpose === 'disable_verify'}
+        t={t}
+        onSuccess={() => void handleOwnerLockModalSuccess()}
+        onCancel={() => setOwnerLockModal(null)}
+      />
     </View>
   );
 }
@@ -1302,6 +1610,10 @@ const styles = StyleSheet.create({
     fontWeight: '700',
     color: GREEN,
     textDecorationLine: 'underline',
+  },
+  resendLinkTextDisabled: {
+    color: MUTED,
+    textDecorationLine: 'none',
   },
   syncStatusBox: {
     backgroundColor: '#F8FAFC',
@@ -1798,5 +2110,24 @@ const styles = StyleSheet.create({
     fontSize: 11,
     fontWeight: '700',
     color: GREEN,
+  },
+  ownerLockTitleRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    flexWrap: 'wrap',
+    gap: 8,
+  },
+  ownerLockBadgeOff: {
+    backgroundColor: '#F1F5F9',
+  },
+  ownerLockBadgeOffText: {
+    color: MUTED,
+  },
+  ownerLockBtnRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    flexWrap: 'wrap',
+    gap: 8,
+    marginTop: 12,
   },
 });
