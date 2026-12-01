@@ -792,6 +792,22 @@ export type Copy = {
   accountHubSubtitle: string;
   accountHeaderBtnLabel: string;
   ownerLockUnlockAccountSubtitle: string;
+
+  // Phase 2 Sprint 15 — Cost vs. Selling Price (Real-Time Profit & Margin Tracker)
+  rateBookCostPriceLabel: string;
+  rateBookCostPricePlaceholder: string;
+  rateBookOwnerOnlyBadge: string;
+  rateBookMarginPreview: string;
+  rateBookCostShort: string;
+  billBelowCostWarning: string;
+  gallaProfitSection: string;
+  gallaOwnerOnlyTag: string;
+  gallaProfitRevenueLabel: string;
+  gallaProfitCogsLabel: string;
+  gallaEstimatedNetProfit: string;
+  gallaAverageMargin: string;
+  gallaTopProfitableItem: string;
+  gallaProfitEmptyHint: string;
 };
 
 export const copy: Record<Language, Copy> = {
@@ -1605,6 +1621,21 @@ export const copy: Record<Language, Copy> = {
     accountHubSubtitle: 'Cloud Sync, Owner Lock, Payment Scanners & Google Drive',
     accountHeaderBtnLabel: 'Open Account and Owner Security',
     ownerLockUnlockAccountSubtitle: 'Verify with Fingerprint or 4-digit Owner PIN to open Account & Security.',
+
+    rateBookCostPriceLabel: 'Buy / Cost Price (₹)',
+    rateBookCostPricePlaceholder: 'Optional (e.g. 38)',
+    rateBookOwnerOnlyBadge: 'Owner Only (hidden from bills)',
+    rateBookMarginPreview: 'Margin: {amount}{unit} ({pct}%)',
+    rateBookCostShort: 'Cost',
+    billBelowCostWarning: 'Below cost price',
+    gallaProfitSection: 'Profit & Margin Summary',
+    gallaOwnerOnlyTag: 'Owner Only',
+    gallaProfitRevenueLabel: 'Total Sales (Revenue)',
+    gallaProfitCogsLabel: 'Tracked Cost of Goods (COGS)',
+    gallaEstimatedNetProfit: 'Estimated Net Profit',
+    gallaAverageMargin: 'Average Margin',
+    gallaTopProfitableItem: 'Top Profitable Item Today',
+    gallaProfitEmptyHint: 'Add optional Buy/Cost prices in your Rate Book to track daily net profit automatically.',
   },
   kn: {
     tagline: 'ಪ್ರತಿ ಹೊಲದ ಕಥೆ, ಒಂದೇ ಡೈರಿಯಲ್ಲಿ',
@@ -2416,6 +2447,21 @@ export const copy: Record<Language, Copy> = {
     accountHubSubtitle: 'ಕ್ಲೌಡ್ ಸಿಂಕ್, ಮಾಲೀಕರ ಲಾಕ್, ಪಾವತಿ ಸ್ಕ್ಯಾನರ್ ಮತ್ತು Google Drive',
     accountHeaderBtnLabel: 'ಖಾತೆ ಮತ್ತು ಮಾಲೀಕರ ಭದ್ರತೆ ತೆರೆಯಿರಿ',
     ownerLockUnlockAccountSubtitle: 'ಖಾತೆ ಮತ್ತು ಭದ್ರತೆ ತೆರೆಯಲು ಫಿಂಗರ್‌ಪ್ರಿಂಟ್ ಅಥವಾ 4-ಅಂಕಿಯ PIN ದೃಢೀಕರಿಸಿ.',
+
+    rateBookCostPriceLabel: 'ಖರೀದಿ / ವೆಚ್ಚ ದರ (₹)',
+    rateBookCostPricePlaceholder: 'ಐಚ್ಛಿಕ (ಉದಾ. 38)',
+    rateBookOwnerOnlyBadge: 'ಮಾಲೀಕರಿಗೆ ಮಾತ್ರ (ಬಿಲ್‌ನಲ್ಲಿ ಕಾಣುವುದಿಲ್ಲ)',
+    rateBookMarginPreview: 'ಲಾಭಾಂಶ: {amount}{unit} ({pct}%)',
+    rateBookCostShort: 'ಖರೀದಿ',
+    billBelowCostWarning: 'ಖರೀದಿ ದರಕ್ಕಿಂತ ಕಡಿಮೆ ಇದೆ',
+    gallaProfitSection: 'ಲಾಭ ಮತ್ತು ಮಾರ್ಜಿನ್ ಸಾರಾಂಶ',
+    gallaOwnerOnlyTag: 'ಮಾಲೀಕರಿಗೆ ಮಾತ್ರ',
+    gallaProfitRevenueLabel: 'ಒಟ್ಟು ಮಾರಾಟ (ಆದಾಯ)',
+    gallaProfitCogsLabel: 'ದಾಖಲಿಸಿದ ಖರೀದಿ ವೆಚ್ಚ (COGS)',
+    gallaEstimatedNetProfit: 'ಅಂದಾಜು ನಿವ್ವಳ ಲಾಭ',
+    gallaAverageMargin: 'ಸರಾಸರಿ ಲಾಭಾಂಶ',
+    gallaTopProfitableItem: 'ಇಂದಿನ ಹೆಚ್ಚು ಲಾಭದ ವಸ್ತು',
+    gallaProfitEmptyHint: 'ದೈನಂದಿನ ನಿವ್ವಳ ಲಾಭವನ್ನು ಸ್ವಯಂಚಾಲಿತವಾಗಿ ಲೆಕ್ಕಹಾಕಲು ನಿಮ್ಮ ದರ ಪಟ್ಟಿಯಲ್ಲಿ ಐಚ್ಛಿಕ ಖರೀದಿ/ವೆಚ್ಚ ದರಗಳನ್ನು ಸೇರಿಸಿ.',
   },
   hi: {
     tagline: 'हर खेत की कहानी, एक ही डायरी में',
@@ -3227,5 +3273,20 @@ export const copy: Record<Language, Copy> = {
     accountHubSubtitle: 'क्लाउड सिंक, मालिक लॉक, पेमेंट स्कैनर और Google Drive',
     accountHeaderBtnLabel: 'खाता और मालिक सुरक्षा खोलें',
     ownerLockUnlockAccountSubtitle: 'खाता और सुरक्षा खोलने के लिए फिंगरप्रिंट या 4-अंकीय PIN सत्यापित करें।',
+
+    rateBookCostPriceLabel: 'खरीद / लागत मूल्य (₹)',
+    rateBookCostPricePlaceholder: 'वैकल्पिक (जैसे 38)',
+    rateBookOwnerOnlyBadge: 'केवल मालिक (बिल पर नहीं दिखेगा)',
+    rateBookMarginPreview: 'मार्जिन: {amount}{unit} ({pct}%)',
+    rateBookCostShort: 'लागत',
+    billBelowCostWarning: 'लागत मूल्य से कम',
+    gallaProfitSection: 'लाभ और मार्जिन सारांश',
+    gallaOwnerOnlyTag: 'केवल मालिक',
+    gallaProfitRevenueLabel: 'कुल बिक्री (राजस्व)',
+    gallaProfitCogsLabel: 'ट्रैक की गई माल लागत (COGS)',
+    gallaEstimatedNetProfit: 'अनुमानित शुद्ध लाभ',
+    gallaAverageMargin: 'औसत मार्जिन',
+    gallaTopProfitableItem: 'आज का सबसे लाभदायक आइटम',
+    gallaProfitEmptyHint: 'दैनिक शुद्ध लाभ को स्वतः ट्रैक करने के लिए अपनी रेट बुक में वैकल्पिक खरीद/लागत मूल्य जोड़ें।',
   },
 };

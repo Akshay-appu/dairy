@@ -66,6 +66,7 @@ type BillRowDraft = {
   priceText: string;
   rateBookItemId?: string | null;
   unitRate?: number | null;
+  unitCostPrice?: number | null;
   unit?: RateBookUnit | null;
 };
 
@@ -79,6 +80,7 @@ function makeEmptyRow(name: string = ''): BillRowDraft {
     priceText: '',
     rateBookItemId: null,
     unitRate: null,
+    unitCostPrice: null,
     unit: null,
   };
 }
@@ -346,6 +348,7 @@ export function QuickBillModal({
         return {
           ...row,
           unitRate: nextRate,
+          unitCostPrice: item.costPrice ?? null,
           unit: item.unit,
           priceText: lineTotal > 0 ? String(lineTotal) : '',
         };
@@ -370,6 +373,7 @@ export function QuickBillModal({
             ...row,
             name: updated.name,
             unitRate: nextRate,
+            unitCostPrice: updated.costPrice ?? null,
             unit: updated.unit,
             priceText: lineTotal > 0 ? String(lineTotal) : '',
           };
@@ -389,6 +393,7 @@ export function QuickBillModal({
       priceText: lineTotal > 0 ? String(lineTotal) : '',
       rateBookItemId: item.id,
       unitRate,
+      unitCostPrice: item.costPrice ?? null,
       unit: item.unit,
     };
     setRows(prev => {
@@ -443,6 +448,9 @@ export function QuickBillModal({
         name: r.name.trim() || `${t.billItemsHeading} #${idx + 1}`,
         qty: parsedQty !== null && parsedQty > 0 ? parsedQty : 1,
         price: parseAmount(r.priceText) ?? 0,
+        ...(r.unitCostPrice != null && r.unitCostPrice > 0
+          ? { unitCostPrice: r.unitCostPrice }
+          : {}),
       };
     });
 
@@ -969,6 +977,20 @@ export function QuickBillModal({
                   const hasRateBookRate = row.unitRate != null && row.unitRate > 0;
                   const unitLbl = row.unit ? getRateBookUnitLabel(row.unit, t) : '';
                   const currentQtyNum = parseAmount(row.qtyText) ?? 1;
+                  const billDiscountFactor =
+                    subtotalAmount > 0 && discountAmount > 0
+                      ? Math.max(0, 1 - discountAmount / subtotalAmount)
+                      : 1;
+                  const rowPriceNum = parseAmount(row.priceText) ?? 0;
+                  const effectiveUnitPrice =
+                    rowPriceNum > 0 && currentQtyNum > 0
+                      ? (rowPriceNum * billDiscountFactor) / currentQtyNum
+                      : 0;
+                  const isBelowCost =
+                    row.unitCostPrice != null &&
+                    row.unitCostPrice > 0 &&
+                    rowPriceNum > 0 &&
+                    effectiveUnitPrice < row.unitCostPrice - 0.005;
                   return (
                     <View key={row.key} style={styles.itemRowWrap}>
                       <View style={styles.itemRowCard}>
@@ -1073,6 +1095,13 @@ export function QuickBillModal({
                             × ₹{row.unitRate}
                             {unitLbl}
                           </Text>
+                        </View>
+                      )}
+
+                      {isBelowCost && (
+                        <View style={styles.belowCostWarnRow}>
+                          <Ionicons name="warning-outline" size={13} color="#B45309" />
+                          <Text style={styles.belowCostWarnText}>{t.billBelowCostWarning}</Text>
                         </View>
                       )}
                     </View>
@@ -2946,5 +2975,23 @@ const styles = StyleSheet.create({
     fontSize: 10,
     fontWeight: '800',
     color: MUTED,
+  },
+  belowCostWarnRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    alignSelf: 'flex-start',
+    marginTop: 5,
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    borderRadius: 8,
+    backgroundColor: '#FFFBEB',
+    borderWidth: 1,
+    borderColor: '#FCD34D',
+  },
+  belowCostWarnText: {
+    fontSize: 11,
+    fontWeight: '700',
+    color: '#B45309',
   },
 });

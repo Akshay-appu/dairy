@@ -101,7 +101,7 @@ export type Harvest = {
   updatedAt: string;
 } & SyncColumns;
 
-const SCHEMA_VERSION = 13;
+const SCHEMA_VERSION = 14;
 
 // Every syncable table except farm_profile (singleton, no uuid/tombstone needed).
 const SYNCABLE_TABLES = ['plots', 'crops', 'diary_entries', 'finance_entries', 'harvests'] as const;
@@ -555,6 +555,7 @@ async function createFreshV8Schema(database: SQLite.SQLiteDatabase): Promise<voi
       unit TEXT DEFAULT 'kg',
       retailPrice REAL DEFAULT 0,
       wholesalePrice REAL DEFAULT 0,
+      costPrice REAL,
       createdAt TEXT,
       updatedAt TEXT
     );
@@ -813,6 +814,7 @@ async function migrateToV12(database: SQLite.SQLiteDatabase): Promise<void> {
       unit TEXT DEFAULT 'kg',
       retailPrice REAL DEFAULT 0,
       wholesalePrice REAL DEFAULT 0,
+      costPrice REAL,
       createdAt TEXT,
       updatedAt TEXT
     );
@@ -827,6 +829,25 @@ async function migrateToV12(database: SQLite.SQLiteDatabase): Promise<void> {
 async function migrateToV13(database: SQLite.SQLiteDatabase): Promise<void> {
   await ensureCustomerBillsTable(database);
   await addColumnIfMissing(database, 'customer_bills', 'customerPhone', 'customerPhone TEXT');
+}
+
+// V14: Optional Owner-only Buy / Cost Price on rate_book_items for real-time profit & margin tracking.
+async function migrateToV14(database: SQLite.SQLiteDatabase): Promise<void> {
+  await database.execAsync(`
+    CREATE TABLE IF NOT EXISTS rate_book_items (
+      id TEXT PRIMARY KEY,
+      workspaceId TEXT NOT NULL,
+      name TEXT NOT NULL,
+      unit TEXT DEFAULT 'kg',
+      retailPrice REAL DEFAULT 0,
+      wholesalePrice REAL DEFAULT 0,
+      costPrice REAL,
+      createdAt TEXT,
+      updatedAt TEXT
+    );
+    CREATE INDEX IF NOT EXISTS idx_rate_book_items_workspace ON rate_book_items(workspaceId);
+  `);
+  await addColumnIfMissing(database, 'rate_book_items', 'costPrice', 'costPrice REAL');
 }
 
 function sleep(ms: number): Promise<void> {
@@ -869,6 +890,10 @@ async function openAndMigrateDatabase(dbName: string): Promise<SQLite.SQLiteData
       const hasCustomerPhone = await columnExists(database, 'customer_bills', 'customerPhone');
       if (!hasCustomerPhone) {
         await migrateToV13(database);
+      }
+      const hasCostPrice = await columnExists(database, 'rate_book_items', 'costPrice');
+      if (!hasCostPrice) {
+        await migrateToV14(database);
       }
     }
     return database;
@@ -945,6 +970,10 @@ async function openAndMigrateDatabase(dbName: string): Promise<SQLite.SQLiteData
   }
   if (version < 13) {
     await migrateToV13(database);
+    version = 13;
+  }
+  if (version < 14) {
+    await migrateToV14(database);
   }
 
   await database.execAsync(`PRAGMA user_version = ${SCHEMA_VERSION}`);

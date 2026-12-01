@@ -13,6 +13,8 @@ export type CustomerBillItem = {
   name: string;
   qty: number;
   price: number;
+  /** Optional snapshot of unit buy/cost price at billing time (owner-only; never shown on bills). */
+  unitCostPrice?: number;
 };
 
 type CustomerBillRow = {
@@ -120,11 +122,15 @@ export function parseBillItemsJson(itemsJson: string | null | undefined): Custom
     if (!Array.isArray(parsed)) return [];
     return parsed
       .filter((it): it is Record<string, unknown> => Boolean(it) && typeof it === 'object')
-      .map(it => ({
-        name: String(it.name ?? '').trim(),
-        qty: Number(it.qty) > 0 ? Number(it.qty) : 1,
-        price: Number.isFinite(Number(it.price)) ? Number(it.price) : 0,
-      }));
+      .map(it => {
+        const rawCost = it.unitCostPrice != null ? Number(it.unitCostPrice) : NaN;
+        return {
+          name: String(it.name ?? '').trim(),
+          qty: Number(it.qty) > 0 ? Number(it.qty) : 1,
+          price: Number.isFinite(Number(it.price)) ? Number(it.price) : 0,
+          ...(Number.isFinite(rawCost) && rawCost > 0 ? { unitCostPrice: round2(rawCost) } : {}),
+        };
+      });
   } catch {
     return [];
   }
@@ -239,11 +245,15 @@ export async function createCustomerBill(
   const status: CustomerBillStatus = input.status ?? 'pending';
   const cleanCustomer = input.customerName?.trim() || null;
   const cleanPhone = input.customerPhone?.trim() || null;
-  const normalizedItems = input.items.map(it => ({
-    name: it.name.trim(),
-    qty: it.qty > 0 ? it.qty : 1,
-    price: round2(it.price),
-  }));
+  const normalizedItems: CustomerBillItem[] = input.items.map(it => {
+    const rawCost = it.unitCostPrice != null ? Number(it.unitCostPrice) : NaN;
+    return {
+      name: it.name.trim(),
+      qty: it.qty > 0 ? it.qty : 1,
+      price: round2(it.price),
+      ...(Number.isFinite(rawCost) && rawCost > 0 ? { unitCostPrice: round2(rawCost) } : {}),
+    };
+  });
   const itemsJson = JSON.stringify(normalizedItems);
   const itemsSum = round2(normalizedItems.reduce((sum, it) => sum + it.price, 0));
 
@@ -548,6 +558,20 @@ export type DailyGallaSummary = {
   containersReturned: number;
   /** Cash Collected + Cash Deposits Held - Cash Deposits Refunded */
   expectedCashInDrawer: number;
+  /** Produce revenue (net of proportional bill discount) for line items that have a cost price. */
+  trackedRevenue: number;
+  /** Tracked Cost of Goods Sold (COGS) for billed items that have a unitCostPrice. */
+  trackedCostOfGoods: number;
+  /** Estimated Net Profit = trackedRevenue - trackedCostOfGoods. */
+  estimatedNetProfit: number;
+  /** Average Margin (%) across tracked items = (estimatedNetProfit / trackedRevenue) * 100. */
+  averageMarginPct: number;
+  /** Number of billed line items today that had a cost price tracked. */
+  trackedItemsCount: number;
+  /** Top profitable item today (if at least 1 billed item had a cost price). */
+  topProfitableItemName: string | null;
+  topProfitableItemProfit: number;
+  topProfitableItemMarginPct: number;
 };
 
 function localDayIsoBounds(dateYmd: string): { startIso: string; endIso: string } {
@@ -602,7 +626,20 @@ export async function getDailyGallaSummary(
     containersOut: 0,
     containersReturned: 0,
     expectedCashInDrawer: 0,
+    trackedRevenue: 0,
+    trackedCostOfGoods: 0,
+    estimatedNetProfit: 0,
+    averageMarginPct: 0,
+    trackedItemsCount: 0,
+    topProfitableItemName: null,
+    topProfitableItemProfit: 0,
+    topProfitableItemMarginPct: 0,
   };
+
+  const profitByItem = new Map<
+    string,
+    { displayName: string; revenue: number; cost: number; profit: number }
+  >();
 
   for (const bill of bills) {
     if (bill.pricingTier === 'wholesale') summary.wholesaleBillsCount += 1;
@@ -635,6 +672,40 @@ export async function getDailyGallaSummary(
     summary.depositsRefunded += bill.containerRefundedAmount;
     summary.containersOut += bill.containerQty;
     summary.containersReturned += bill.containerReturnedQty;
+
+    // Profit & Margin tracking for line items carrying a unitCostPrice snapshot
+    const discountFactor =
+      bill.subtotalAmount > 0 && bill.discountAmount > 0
+        ? Math.max(0, 1 - bill.discountAmount / bill.subtotalAmount)
+        : 1;
+
+    for (const item of bill.items) {
+      if (item.unitCostPrice == null || item.unitCostPrice <= 0) continue;
+      const qty = item.qty > 0 ? item.qty : 1;
+      const lineNetRevenue = item.price * discountFactor;
+      const lineCost = qty * item.unitCostPrice;
+      const lineProfit = lineNetRevenue - lineCost;
+
+      summary.trackedRevenue += lineNetRevenue;
+      summary.trackedCostOfGoods += lineCost;
+      summary.trackedItemsCount += 1;
+
+      const displayName = item.name.trim() || 'Item';
+      const itemKey = displayName.toLowerCase();
+      const existing = profitByItem.get(itemKey);
+      if (existing) {
+        existing.revenue += lineNetRevenue;
+        existing.cost += lineCost;
+        existing.profit += lineProfit;
+      } else {
+        profitByItem.set(itemKey, {
+          displayName,
+          revenue: lineNetRevenue,
+          cost: lineCost,
+          profit: lineProfit,
+        });
+      }
+    }
   }
 
   summary.grossProduceSales = round2(summary.grossProduceSales);
@@ -649,6 +720,29 @@ export async function getDailyGallaSummary(
   summary.expectedCashInDrawer = round2(
     summary.cashCollected + summary.cashDepositsHeld - summary.depositsRefunded
   );
+  summary.trackedRevenue = round2(summary.trackedRevenue);
+  summary.trackedCostOfGoods = round2(summary.trackedCostOfGoods);
+  summary.estimatedNetProfit = round2(summary.trackedRevenue - summary.trackedCostOfGoods);
+  summary.averageMarginPct =
+    summary.trackedRevenue > 0
+      ? Math.round((summary.estimatedNetProfit / summary.trackedRevenue) * 1000) / 10
+      : 0;
+
+  let topEntry: { displayName: string; revenue: number; cost: number; profit: number } | null = null;
+  for (const entry of profitByItem.values()) {
+    if (!topEntry || entry.profit > topEntry.profit) {
+      topEntry = entry;
+    }
+  }
+  if (topEntry) {
+    summary.topProfitableItemName = topEntry.displayName;
+    summary.topProfitableItemProfit = round2(topEntry.profit);
+    summary.topProfitableItemMarginPct =
+      topEntry.revenue > 0
+        ? Math.round((topEntry.profit / topEntry.revenue) * 1000) / 10
+        : 0;
+  }
+
   return summary;
 }
 

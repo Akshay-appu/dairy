@@ -13,6 +13,7 @@ export type RateBookItem = {
   unit: RateBookUnit;
   retailPrice: number;
   wholesalePrice: number;
+  costPrice?: number;
   createdAt: string;
   updatedAt: string;
 };
@@ -23,6 +24,7 @@ export type RateBookItemInput = {
   unit?: RateBookUnit | string | null;
   retailPrice?: number | null;
   wholesalePrice?: number | null;
+  costPrice?: number | null;
 };
 
 type RateBookRow = {
@@ -32,6 +34,7 @@ type RateBookRow = {
   unit: string | null;
   retailPrice: number | null;
   wholesalePrice: number | null;
+  costPrice?: number | null;
   createdAt: string | null;
   updatedAt: string | null;
 };
@@ -49,7 +52,14 @@ function safePrice(raw: unknown): number {
   return Number.isFinite(n) && n > 0 ? round2(n) : 0;
 }
 
+function safeOptionalPrice(raw: unknown): number | undefined {
+  if (raw === null || raw === undefined || raw === '') return undefined;
+  const n = Number(raw);
+  return Number.isFinite(n) && n > 0 ? round2(n) : undefined;
+}
+
 function hydrate(row: RateBookRow): RateBookItem {
+  const costPrice = safeOptionalPrice(row.costPrice);
   return {
     id: row.id,
     workspaceId: row.workspaceId,
@@ -57,6 +67,7 @@ function hydrate(row: RateBookRow): RateBookItem {
     unit: normalizeRateBookUnit(row.unit),
     retailPrice: safePrice(row.retailPrice),
     wholesalePrice: safePrice(row.wholesalePrice),
+    ...(costPrice !== undefined ? { costPrice } : {}),
     createdAt: row.createdAt ?? '',
     updatedAt: row.updatedAt ?? row.createdAt ?? '',
   };
@@ -93,6 +104,8 @@ export async function upsertRateBookItem(
   const unit = normalizeRateBookUnit(input.unit ?? 'kg');
   const retailPrice = safePrice(input.retailPrice);
   const wholesalePrice = safePrice(input.wholesalePrice);
+  const costPrice = safeOptionalPrice(input.costPrice);
+  const costPriceDb = costPrice ?? null;
   const now = new Date().toISOString();
 
   const existing = input.id
@@ -106,29 +119,39 @@ export async function upsertRateBookItem(
   if (existing) {
     await db.runAsync(
       `UPDATE rate_book_items
-       SET name = ?, unit = ?, retailPrice = ?, wholesalePrice = ?, updatedAt = ?
+       SET name = ?, unit = ?, retailPrice = ?, wholesalePrice = ?, costPrice = ?, updatedAt = ?
        WHERE id = ? AND workspaceId = ?`,
       name,
       unit,
       retailPrice,
       wholesalePrice,
+      costPriceDb,
       now,
       existing.id,
       workspaceId
     );
-    return hydrate({ ...existing, name, unit, retailPrice, wholesalePrice, updatedAt: now });
+    return hydrate({
+      ...existing,
+      name,
+      unit,
+      retailPrice,
+      wholesalePrice,
+      costPrice: costPriceDb,
+      updatedAt: now,
+    });
   }
 
   const id = input.id || uuidv4();
   await db.runAsync(
-    `INSERT INTO rate_book_items (id, workspaceId, name, unit, retailPrice, wholesalePrice, createdAt, updatedAt)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+    `INSERT INTO rate_book_items (id, workspaceId, name, unit, retailPrice, wholesalePrice, costPrice, createdAt, updatedAt)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     id,
     workspaceId,
     name,
     unit,
     retailPrice,
     wholesalePrice,
+    costPriceDb,
     now,
     now
   );
@@ -139,6 +162,7 @@ export async function upsertRateBookItem(
     unit,
     retailPrice,
     wholesalePrice,
+    ...(costPrice !== undefined ? { costPrice } : {}),
     createdAt: now,
     updatedAt: now,
   };

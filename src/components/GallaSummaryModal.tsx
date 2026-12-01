@@ -22,7 +22,7 @@ import type { FarmProfile } from '../db/schema';
 import type { Copy, Language } from '../i18n/copy';
 import { shareDailyGallaPdf } from '../services/billPdf';
 import { shared } from '../styles/shared';
-import { GREEN, INK, LIGHT_GREEN, MUTED } from '../theme';
+import { DANGER, GREEN, INK, LIGHT_GREEN, MUTED } from '../theme';
 import { resolveShopIdentity } from '../utils/billing';
 import { formatINR, formatLongDate, todayDateString } from '../utils/format';
 
@@ -47,6 +47,14 @@ function emptySummary(dateYmd: string): DailyGallaSummary {
     containersOut: 0,
     containersReturned: 0,
     expectedCashInDrawer: 0,
+    trackedRevenue: 0,
+    trackedCostOfGoods: 0,
+    estimatedNetProfit: 0,
+    averageMarginPct: 0,
+    trackedItemsCount: 0,
+    topProfitableItemName: null,
+    topProfitableItemProfit: 0,
+    topProfitableItemMarginPct: 0,
   };
 }
 
@@ -399,6 +407,108 @@ export function GallaSummaryModal({
                       {formatINR(summary.newUdhaarGiven)}
                     </Text>
                   </View>
+                </View>
+
+                {/* Owner Profit & Margin Summary */}
+                <View style={styles.card}>
+                  <View style={styles.profitHeaderRow}>
+                    <View style={[styles.cardTitleRow, { marginBottom: 0 }]}>
+                      <Ionicons name="analytics-outline" size={15} color={GREEN} />
+                      <Text style={styles.cardTitle}>{t.gallaProfitSection}</Text>
+                    </View>
+                    <View style={styles.ownerLockPill}>
+                      <Ionicons name="lock-closed-outline" size={11} color="#92400E" />
+                      <Text style={styles.ownerLockPillText}>{t.gallaOwnerOnlyTag}</Text>
+                    </View>
+                  </View>
+
+                  {summary.trackedItemsCount > 0 ? (
+                    <>
+                      <View style={styles.kvRow}>
+                        <Text style={styles.kvLabel}>{t.gallaProfitRevenueLabel}</Text>
+                        <Text style={styles.kvValue}>{formatINR(summary.netProduceSales)}</Text>
+                      </View>
+                      <View style={styles.kvDivider} />
+                      <View style={styles.kvRow}>
+                        <Text style={styles.kvLabel}>{t.gallaProfitCogsLabel}</Text>
+                        <Text style={styles.kvValue}>
+                          {formatINR(summary.trackedCostOfGoods)}
+                        </Text>
+                      </View>
+
+                      <View style={[styles.twoColRow, { marginTop: 4 }]}>
+                        <View
+                          style={[
+                            styles.profitMetricBox,
+                            summary.estimatedNetProfit < 0 && styles.profitMetricBoxLoss,
+                          ]}
+                        >
+                          <Text style={styles.depositBoxLabel}>
+                            {t.gallaEstimatedNetProfit}
+                          </Text>
+                          <Text
+                            style={[
+                              styles.profitMetricVal,
+                              summary.estimatedNetProfit < 0 && styles.profitMetricValLoss,
+                            ]}
+                          >
+                            {formatINR(summary.estimatedNetProfit)}
+                          </Text>
+                        </View>
+                        <View
+                          style={[
+                            styles.profitMetricBox,
+                            summary.averageMarginPct < 0 && styles.profitMetricBoxLoss,
+                          ]}
+                        >
+                          <Text style={styles.depositBoxLabel}>{t.gallaAverageMargin}</Text>
+                          <Text
+                            style={[
+                              styles.profitMetricVal,
+                              summary.averageMarginPct < 0 && styles.profitMetricValLoss,
+                            ]}
+                          >
+                            {summary.averageMarginPct.toFixed(1)}%
+                          </Text>
+                        </View>
+                      </View>
+
+                      {!!summary.topProfitableItemName && (
+                        <View style={styles.topItemStrip}>
+                          <View style={styles.topItemIcon}>
+                            <Ionicons name="trophy-outline" size={15} color={GREEN} />
+                          </View>
+                          <View style={{ flex: 1, minWidth: 0 }}>
+                            <Text style={styles.topItemLabel}>
+                              {t.gallaTopProfitableItem}
+                            </Text>
+                            <Text style={styles.topItemName} numberOfLines={1}>
+                              {summary.topProfitableItemName}
+                            </Text>
+                          </View>
+                          <Text
+                            style={[
+                              styles.topItemProfit,
+                              summary.topProfitableItemProfit < 0 && { color: DANGER },
+                            ]}
+                          >
+                            {formatINR(summary.topProfitableItemProfit)} (
+                            {summary.topProfitableItemMarginPct.toFixed(0)}%)
+                          </Text>
+                        </View>
+                      )}
+                    </>
+                  ) : (
+                    <View style={styles.profitHintBox}>
+                      <Ionicons
+                        name="information-circle-outline"
+                        size={16}
+                        color={GREEN}
+                        style={{ marginTop: 1 }}
+                      />
+                      <Text style={styles.profitHintText}>{t.gallaProfitEmptyHint}</Text>
+                    </View>
+                  )}
                 </View>
 
                 {/* Gunny Bag / Crate Deposits */}
@@ -828,6 +938,104 @@ const styles = StyleSheet.create({
     fontWeight: '900',
     color: GREEN,
     marginTop: 3,
+  },
+  profitHeaderRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 8,
+    marginBottom: 2,
+  },
+  ownerLockPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    backgroundColor: '#FFFBEB',
+    borderWidth: 1,
+    borderColor: '#FDE68A',
+    borderRadius: 10,
+    paddingHorizontal: 7,
+    paddingVertical: 2,
+  },
+  ownerLockPillText: {
+    fontSize: 10,
+    fontWeight: '800',
+    color: '#92400E',
+  },
+  profitMetricBox: {
+    flex: 1,
+    backgroundColor: '#F0FDF4',
+    borderRadius: 11,
+    borderWidth: 1,
+    borderColor: '#BBF7D0',
+    padding: 10,
+  },
+  profitMetricBoxLoss: {
+    backgroundColor: '#FEF2F2',
+    borderColor: '#FECACA',
+  },
+  profitMetricVal: {
+    fontSize: 17,
+    fontWeight: '900',
+    color: GREEN,
+    marginTop: 4,
+  },
+  profitMetricValLoss: {
+    color: DANGER,
+  },
+  topItemStrip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 9,
+    marginTop: 4,
+    backgroundColor: '#F4FAF5',
+    borderWidth: 1,
+    borderColor: '#CBE0CF',
+    borderRadius: 11,
+    paddingHorizontal: 10,
+    paddingVertical: 8,
+  },
+  topItemIcon: {
+    width: 28,
+    height: 28,
+    borderRadius: 8,
+    backgroundColor: LIGHT_GREEN,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  topItemLabel: {
+    fontSize: 10,
+    fontWeight: '700',
+    color: MUTED,
+    textTransform: 'uppercase',
+  },
+  topItemName: {
+    fontSize: 13,
+    fontWeight: '800',
+    color: INK,
+    marginTop: 1,
+  },
+  topItemProfit: {
+    fontSize: 13,
+    fontWeight: '900',
+    color: GREEN,
+  },
+  profitHintBox: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: 8,
+    backgroundColor: '#F4FAF5',
+    borderWidth: 1,
+    borderColor: '#DCE8DE',
+    borderRadius: 10,
+    padding: 10,
+  },
+  profitHintText: {
+    flex: 1,
+    fontSize: 12,
+    color: MUTED,
+    lineHeight: 17,
+    fontWeight: '600',
   },
   footer: {
     paddingHorizontal: 14,

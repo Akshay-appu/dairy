@@ -450,16 +450,18 @@ export async function restoreBackup(db: SQLite.SQLiteDatabase, data: BackupData,
       if (!name) continue;
       const retail = Number(item.retailPrice);
       const wholesale = Number(item.wholesalePrice);
+      const cost = item.costPrice != null ? Number(item.costPrice) : NaN;
       await db.runAsync(
         `INSERT OR REPLACE INTO rate_book_items (
-           id, workspaceId, name, unit, retailPrice, wholesalePrice, createdAt, updatedAt
-         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+           id, workspaceId, name, unit, retailPrice, wholesalePrice, costPrice, createdAt, updatedAt
+         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
         item.id || uuidv4(),
         workspaceId,
         name,
         normalizeRateBookUnit(item.unit),
         Number.isFinite(retail) && retail > 0 ? retail : 0,
         Number.isFinite(wholesale) && wholesale > 0 ? wholesale : 0,
+        Number.isFinite(cost) && cost > 0 ? cost : null,
         item.createdAt || now,
         item.updatedAt || item.createdAt || now
       );

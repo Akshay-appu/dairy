@@ -602,6 +602,40 @@ export function buildDailyGallaHtml(params: {
         </tbody>
       </table>
 
+      ${
+        summary.trackedItemsCount > 0
+          ? `<div class="sec-title">${escapeHtml(t.gallaProfitSection)}</div>
+      <table class="tbl">
+        <tbody>
+          <tr>
+            <td>${escapeHtml(t.gallaProfitRevenueLabel)}</td>
+            <td class="val">${escapeHtml(formatINR(summary.netProduceSales))}</td>
+          </tr>
+          <tr>
+            <td>${escapeHtml(t.gallaProfitCogsLabel)}</td>
+            <td class="val">${escapeHtml(formatINR(summary.trackedCostOfGoods))}</td>
+          </tr>
+          <tr>
+            <td>${escapeHtml(t.gallaEstimatedNetProfit)}</td>
+            <td class="val green">${escapeHtml(formatINR(summary.estimatedNetProfit))}</td>
+          </tr>
+          <tr>
+            <td>${escapeHtml(t.gallaAverageMargin)}</td>
+            <td class="val green">${escapeHtml(summary.averageMarginPct.toFixed(1))}%</td>
+          </tr>
+          ${
+            summary.topProfitableItemName
+              ? `<tr>
+            <td>${escapeHtml(t.gallaTopProfitableItem)}</td>
+            <td class="val">${escapeHtml(summary.topProfitableItemName)} (${escapeHtml(formatINR(summary.topProfitableItemProfit))})</td>
+          </tr>`
+              : ''
+          }
+        </tbody>
+      </table>`
+          : ''
+      }
+
       <div class="sec-title">${escapeHtml(t.gallaDepositsSection)}</div>
       <table class="tbl">
         <tbody>
