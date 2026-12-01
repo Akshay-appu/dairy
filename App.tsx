@@ -32,6 +32,7 @@ import { AuthScreen } from './src/screens/AuthScreen';
 import { AccountHubModal } from './src/screens/AccountHubModal';
 import { DeleteAccountModal } from './src/screens/DeleteAccountModal';
 import { ExportReportModal } from './src/components/ExportReportModal';
+import { MuddyHandsVoiceModal } from './src/components/MuddyHandsVoiceModal';
 import { OwnerLockModal } from './src/components/OwnerLockModal';
 import { WebBillReceiptView } from './src/components/WebBillReceiptView';
 import { QuickBillModal } from './src/screens/QuickBillModal';
@@ -144,6 +145,7 @@ function MainApp() {
   const [showDeleteAccount, setShowDeleteAccount] = useState(false);
   const [showExportModal, setShowExportModal] = useState(false);
   const [showQuickBill, setShowQuickBill] = useState(false);
+  const [showMuddyHandsVoice, setShowMuddyHandsVoice] = useState(false);
   const [showAccountHub, setShowAccountHub] = useState(false);
   const [showAccountLockModal, setShowAccountLockModal] = useState(false);
   const [ownerLockEnabled, setOwnerLockEnabled] = useState(false);
@@ -496,6 +498,7 @@ function MainApp() {
             onOpenExport={() => setShowExportModal(true)}
             onOpenMarket={openMarketLedger}
             onOpenQuickBill={() => setShowQuickBill(true)}
+            onOpenVoiceLog={() => setShowMuddyHandsVoice(true)}
           />
         )}
         {tab === 'Diary' && (
@@ -537,6 +540,7 @@ function MainApp() {
             crops={crops}
             onDeletePlotConfirm={deletePlotConfirm}
             onDeleteCropConfirm={deleteCropConfirm}
+            onOpenVoiceLog={() => setShowMuddyHandsVoice(true)}
             onError={message => showAlert('Save failed', message)}
           />
         )}
@@ -724,6 +728,20 @@ function MainApp() {
           setShowAccountHub(true);
         }}
         onCancel={() => setShowAccountLockModal(false)}
+      />
+
+      <MuddyHandsVoiceModal
+        visible={showMuddyHandsVoice}
+        isMobile={isMobile}
+        db={db}
+        ownerId={ownerId}
+        workspaceId={activeWsId}
+        crops={crops.items}
+        t={t}
+        language={language}
+        onSaved={refreshAllEntities}
+        onClose={() => setShowMuddyHandsVoice(false)}
+        onError={message => showAlert('Save failed', message)}
       />
 
       <AlertModal alert={webAlert} onClose={() => setWebAlert(null)} />

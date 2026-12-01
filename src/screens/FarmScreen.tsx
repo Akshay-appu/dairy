@@ -45,7 +45,7 @@ const EMPTY_CROP: CropFormState = { cropName: '', season: 'kharif', plotId: null
 export function FarmScreen({
   t, language, lg, isMobile, gridColumns, cardWidth,
   db, workspaceId, workspaceName, farmProfile, drive,
-  profile, plots, crops, onDeletePlotConfirm, onDeleteCropConfirm, onError,
+  profile, plots, crops, onDeletePlotConfirm, onDeleteCropConfirm, onOpenVoiceLog, onError,
 }: {
   t: Copy;
   language: Language;
@@ -63,6 +63,7 @@ export function FarmScreen({
   crops: { items: Crop[]; loading: boolean; add: (input: { cropName: string; season: string; plotId: number | null; sowingDate: string; expectedHarvestDate: string | null }) => Promise<void>; update: (id: number, input: { cropName: string; season: string; plotId: number | null; sowingDate: string; expectedHarvestDate: string | null }) => Promise<void> };
   onDeletePlotConfirm: (plot: Plot) => void;
   onDeleteCropConfirm: (crop: Crop) => void;
+  onOpenVoiceLog?: () => void;
   onError: (message: string) => void;
 }) {
   const [section, setSection] = useState<FarmSection>('profile');
@@ -195,6 +196,24 @@ export function FarmScreen({
           <Text style={opsStyles.cardTitle}>{t.farmOpsSectionTitle}</Text>
         </View>
         <View style={[opsStyles.btnGrid, isMobile && opsStyles.btnGridMobile]}>
+          {onOpenVoiceLog ? (
+            <TouchableOpacity
+              style={[opsStyles.opBtn, { backgroundColor: '#f0fdf4', borderColor: '#86efac' }]}
+              onPress={onOpenVoiceLog}
+              activeOpacity={0.85}
+            >
+              <View style={[opsStyles.opIconWrap, { backgroundColor: GREEN }]}>
+                <Ionicons name="mic" size={20} color="#fff" />
+              </View>
+              <Text style={opsStyles.opBtnTitle} numberOfLines={2}>
+                {t.muddyBtnTitle}
+              </Text>
+              <Text style={opsStyles.opBtnSub} numberOfLines={1}>
+                {t.muddyBtnSubShort}
+              </Text>
+            </TouchableOpacity>
+          ) : null}
+
           <TouchableOpacity
             style={opsStyles.opBtn}
             onPress={() => setShowCropBreakEven(true)}

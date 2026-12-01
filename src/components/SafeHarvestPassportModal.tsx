@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   KeyboardAvoidingView,
@@ -109,7 +109,10 @@ export function SafeHarvestPassportModal({
   const [expandedQrId, setExpandedQrId] = useState<string | null>(null);
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
   const [formError, setFormError] = useState('');
+  const [modalError, setModalError] = useState('');
   const [toastMsg, setToastMsg] = useState('');
+  const [qrRenderErrorId, setQrRenderErrorId] = useState<string | null>(null);
+  const scrollRef = useRef<ScrollView>(null);
 
   // Form fields
   const [cropName, setCropName] = useState('');
@@ -139,7 +142,9 @@ export function SafeHarvestPassportModal({
       setContactPhone(farmProfile?.shopPhone?.trim() || '');
       setConfirmDeleteId(null);
       setFormError('');
+      setModalError('');
       setToastMsg('');
+      setQrRenderErrorId(null);
       if (initialCropName?.trim()) {
         setCropName(initialCropName.trim());
         setShowAddForm(true);
@@ -152,7 +157,7 @@ export function SafeHarvestPassportModal({
     setToastMsg(msg);
     setTimeout(() => {
       setToastMsg(prev => (prev === msg ? '' : prev));
-    }, 3200);
+    }, 3500);
   }, []);
 
   const refreshData = useCallback(async () => {
@@ -160,7 +165,7 @@ export function SafeHarvestPassportModal({
     try {
       const [loadedPassports, loadedSprays] = await Promise.all([
         listSafeHarvestPassports(db, workspaceId),
-        listSprayLogs(db, workspaceId),
+        listSprayLogs(db, workspaceId).catch(() => [] as SprayLog[]),
       ]);
       setPassports(loadedPassports);
       setSprayLogs(loadedSprays);
@@ -170,7 +175,9 @@ export function SafeHarvestPassportModal({
         setExpandedQrId(prev => prev ?? loadedPassports[0].id);
       }
     } catch (err) {
-      onError(err instanceof Error ? err.message : t.farmOpsLoadError);
+      const msg = err instanceof Error ? err.message : t.farmOpsLoadError;
+      setModalError(msg);
+      onError(msg);
     } finally {
       setLoading(false);
     }
@@ -181,7 +188,7 @@ export function SafeHarvestPassportModal({
     let cancelled = false;
     Promise.all([
       listSafeHarvestPassports(db, workspaceId),
-      listSprayLogs(db, workspaceId),
+      listSprayLogs(db, workspaceId).catch(() => [] as SprayLog[]),
     ])
       .then(([loadedPassports, loadedSprays]) => {
         if (cancelled) return;
@@ -195,7 +202,9 @@ export function SafeHarvestPassportModal({
       })
       .catch(err => {
         if (!cancelled) {
-          onError(err instanceof Error ? err.message : t.farmOpsLoadError);
+          const msg = err instanceof Error ? err.message : t.farmOpsLoadError;
+          setModalError(msg);
+          onError(msg);
         }
       })
       .finally(() => {
@@ -255,10 +264,15 @@ export function SafeHarvestPassportModal({
   }
 
   async function handleCreatePassport() {
-    if (!db) return;
     setFormError('');
+    setModalError('');
+    if (!db) {
+      setFormError(t.farmOpsLoadError);
+      return;
+    }
     const cleanCrop = cropName.trim();
-    const qty = parseAmount(quantityText);
+    const cleanedQty = quantityText.replace(/,/g, '').trim();
+    const qty = parseAmount(cleanedQty);
     const cleanDate = harvestDate.trim() || todayDateString();
     const cleanFarmer = farmerName.trim();
     const cleanVillage = villageLocation.trim();
@@ -297,23 +311,37 @@ export function SafeHarvestPassportModal({
           farmerName: cleanFarmer,
           villageLocation: cleanVillage,
           contactPhone: contactPhone.trim() || null,
-          lastSprayChemical: livePhiCheck.lastSprayChemical,
-          lastSprayDate: livePhiCheck.lastSprayDate,
-          phiDays: livePhiCheck.phiDays,
+          lastSprayChemical: livePhiCheck.lastSprayChemical ?? null,
+          lastSprayDate: livePhiCheck.lastSprayDate ?? null,
+          phiDays: livePhiCheck.phiDays ?? null,
           phiStatus: livePhiCheck.phiStatus,
           note: note.trim() || null,
         },
         workspaceId
       );
+      setPassports(prev => [created, ...prev.filter(p => p.id !== created.id)]);
       setCropName('');
       setQuantityText('');
       setNote('');
       setShowAddForm(false);
       setExpandedQrId(created.id);
+      setQrRenderErrorId(null);
       showToast(t.passportSavedToast);
-      await refreshData();
+      setTimeout(() => {
+        scrollRef.current?.scrollTo({ y: 0, animated: true });
+      }, 60);
+      void listSafeHarvestPassports(db, workspaceId)
+        .then(loaded => {
+          if (loaded.length > 0) {
+            setPassports(loaded);
+          }
+        })
+        .catch(() => {});
     } catch (err) {
-      onError(err instanceof Error ? err.message : t.farmOpsSaveError);
+      const msg = err instanceof Error && err.message ? err.message : t.farmOpsSaveError;
+      setFormError(msg);
+      setModalError(msg);
+      onError(msg);
     } finally {
       setSaving(false);
     }
@@ -427,6 +455,16 @@ export function SafeHarvestPassportModal({
           </View>
         ) : null}
 
+        {modalError ? (
+          <View style={styles.modalErrorBar}>
+            <Ionicons name="alert-circle" size={16} color="#991b1b" />
+            <Text style={styles.modalErrorText}>{modalError}</Text>
+            <TouchableOpacity onPress={() => setModalError('')} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
+              <Ionicons name="close" size={16} color="#991b1b" />
+            </TouchableOpacity>
+          </View>
+        ) : null}
+
         {voiceStatus.isListening || voiceStatus.errorMessage ? (
           <View
             style={[
@@ -452,6 +490,7 @@ export function SafeHarvestPassportModal({
         ) : null}
 
         <ScrollView
+          ref={scrollRef}
           style={styles.scroll}
           contentContainerStyle={[
             styles.scrollContent,
@@ -833,13 +872,21 @@ export function SafeHarvestPassportModal({
 
                   {isExpanded ? (
                     <View style={styles.qrPreviewFrame}>
-                      <QRCode
-                        value={qrPayload}
-                        size={184}
-                        backgroundColor="#FFFFFF"
-                        color="#111827"
-                        ecl="M"
-                      />
+                      {qrRenderErrorId === passport.id ? (
+                        <View style={styles.qrFallbackBox}>
+                          <Ionicons name="qr-code-outline" size={28} color={GREEN} />
+                          <Text style={styles.qrCodeSub}>{passport.passportCode}</Text>
+                        </View>
+                      ) : (
+                        <QRCode
+                          value={qrPayload || passport.passportCode}
+                          size={184}
+                          backgroundColor="#FFFFFF"
+                          color="#111827"
+                          ecl="L"
+                          onError={() => setQrRenderErrorId(passport.id)}
+                        />
+                      )}
                       <Text style={styles.qrScanHint}>{t.passportScanToVerify}</Text>
                       <Text style={styles.qrCodeSub}>{passport.passportCode}</Text>
                     </View>
@@ -942,6 +989,17 @@ const styles = StyleSheet.create({
     paddingVertical: 9,
   },
   toastText: { color: GREEN, fontSize: 13, fontWeight: '700', flex: 1 },
+  modalErrorBar: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    backgroundColor: '#fee2e2',
+    borderBottomWidth: 1,
+    borderBottomColor: '#fecaca',
+    paddingHorizontal: 14,
+    paddingVertical: 10,
+  },
+  modalErrorText: { color: '#991b1b', fontSize: 13, fontWeight: '700', flex: 1 },
   voiceBanner: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -1100,6 +1158,16 @@ const styles = StyleSheet.create({
     borderWidth: 1.5,
     borderStyle: 'dashed',
     borderColor: '#86efac',
+    gap: 6,
+  },
+  qrFallbackBox: {
+    alignItems: 'center',
+    justifyContent: 'center',
+    padding: 18,
+    borderRadius: 10,
+    borderWidth: 1,
+    borderColor: '#bbf7d0',
+    backgroundColor: '#f0fdf4',
     gap: 6,
   },
   qrScanHint: { fontSize: 12, fontWeight: '800', color: GREEN, marginTop: 4 },

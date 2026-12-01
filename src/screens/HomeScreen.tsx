@@ -38,6 +38,7 @@ export function HomeScreen({
   onOpenExport,
   onOpenMarket,
   onOpenQuickBill,
+  onOpenVoiceLog,
 }: {
   t: Copy;
   language: Language;
@@ -60,6 +61,7 @@ export function HomeScreen({
   onOpenExport: () => void;
   onOpenMarket: () => void;
   onOpenQuickBill: () => void;
+  onOpenVoiceLog?: () => void;
 }) {
   const locale = language === 'kn' ? 'kn-IN' : language === 'hi' ? 'hi-IN' : 'en-IN';
 
@@ -77,6 +79,44 @@ export function HomeScreen({
         </View>
         <Text style={[shared.greeting, lg && shared.greetingLg]}>{t.greeting}</Text>
         <Text style={[shared.intro, lg && shared.introLg]}>{t.intro}</Text>
+        {onOpenVoiceLog ? (
+          <TouchableOpacity
+            onPress={onOpenVoiceLog}
+            activeOpacity={0.85}
+            style={{
+              flexDirection: 'row',
+              alignItems: 'center',
+              gap: 12,
+              backgroundColor: '#1B5E20',
+              borderRadius: 16,
+              paddingVertical: 14,
+              paddingHorizontal: 16,
+              marginBottom: 10,
+            }}
+          >
+            <View
+              style={{
+                width: 44,
+                height: 44,
+                borderRadius: 22,
+                backgroundColor: 'rgba(255,255,255,0.2)',
+                alignItems: 'center',
+                justifyContent: 'center',
+              }}
+            >
+              <Ionicons name="mic" size={23} color="#FFFFFF" />
+            </View>
+            <View style={{ flex: 1 }}>
+              <Text style={{ color: '#FFFFFF', fontSize: 15, fontWeight: '900' }}>
+                {t.muddyBtnTitle}
+              </Text>
+              <Text style={{ color: '#DCFCE7', fontSize: 12, marginTop: 2 }} numberOfLines={2}>
+                {t.muddyBtnSub}
+              </Text>
+            </View>
+            <Ionicons name="chevron-forward" size={20} color="#DCFCE7" />
+          </TouchableOpacity>
+        ) : null}
         <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 10 }}>
           <TouchableOpacity
             style={[shared.primaryButton, lg && shared.primaryButtonLg, { flex: 1, minWidth: 150 }]}

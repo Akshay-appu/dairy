@@ -181,13 +181,50 @@ export function evaluateCropPhiFromLogs(
   };
 }
 
+const ensuredPassportDbs = new WeakSet<SQLite.SQLiteDatabase>();
+
+export async function ensureSafeHarvestPassportsTable(
+  db: SQLite.SQLiteDatabase
+): Promise<void> {
+  if (ensuredPassportDbs.has(db)) return;
+  await db.execAsync(`
+    CREATE TABLE IF NOT EXISTS safe_harvest_passports (
+      id TEXT PRIMARY KEY,
+      workspaceId TEXT NOT NULL DEFAULT 'default',
+      passportCode TEXT NOT NULL,
+      cropName TEXT NOT NULL,
+      grade TEXT NOT NULL DEFAULT 'A' CHECK (grade IN ('A', 'B', 'Natural')),
+      quantity REAL NOT NULL DEFAULT 0,
+      unit TEXT NOT NULL DEFAULT 'kg' CHECK (unit IN ('kg', 'crates', 'bags')),
+      harvestDate TEXT NOT NULL,
+      farmerName TEXT NOT NULL,
+      villageLocation TEXT NOT NULL,
+      contactPhone TEXT,
+      lastSprayChemical TEXT,
+      lastSprayDate TEXT,
+      phiDays INTEGER,
+      phiStatus TEXT NOT NULL DEFAULT 'no_spray' CHECK (phiStatus IN ('passed', 'no_spray', 'active_wait')),
+      note TEXT,
+      createdAt TEXT NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS idx_safe_harvest_passports_workspace
+      ON safe_harvest_passports(workspaceId, createdAt DESC);
+  `);
+  ensuredPassportDbs.add(db);
+}
+
 export async function lookupLatestCropPhiStatus(
   db: SQLite.SQLiteDatabase,
   workspaceId: string,
   cropName: string,
   referenceDateYmd: string = todayDateString()
 ): Promise<CropPhiCheckResult> {
-  const logs = await listSprayLogs(db, workspaceId);
+  let logs: SprayLog[] = [];
+  try {
+    logs = await listSprayLogs(db, workspaceId);
+  } catch {
+    logs = [];
+  }
   return evaluateCropPhiFromLogs(cropName, logs, referenceDateYmd);
 }
 
@@ -223,7 +260,10 @@ export function buildPassportQrPayload(passport: SafeHarvestPassport): string {
   }
 
   if (passport.note) {
-    lines.push(`Note: ${passport.note}`);
+    const shortNote = passport.note.trim().slice(0, 120);
+    if (shortNote) {
+      lines.push(`Note: ${shortNote}`);
+    }
   }
 
   return lines.join('\n');
@@ -262,9 +302,10 @@ export async function listSafeHarvestPassports(
   db: SQLite.SQLiteDatabase,
   workspaceId: string = 'default'
 ): Promise<SafeHarvestPassport[]> {
+  await ensureSafeHarvestPassportsTable(db);
   const rows = await db.getAllAsync<SafeHarvestPassportRow>(
     'SELECT * FROM safe_harvest_passports WHERE workspaceId = ? ORDER BY createdAt DESC',
-    workspaceId
+    workspaceId || 'default'
   );
   return rows.map(hydratePassport);
 }
@@ -288,6 +329,8 @@ export async function createSafeHarvestPassport(
   },
   workspaceId: string = 'default'
 ): Promise<SafeHarvestPassport> {
+  await ensureSafeHarvestPassportsTable(db);
+  const safeWorkspaceId = workspaceId?.trim() || 'default';
   const cropName = input.cropName.trim();
   const farmerName = input.farmerName.trim();
   const villageLocation = input.villageLocation.trim();
@@ -303,22 +346,22 @@ export async function createSafeHarvestPassport(
   const unit = normalizePassportUnit(input.unit);
   const contactPhone = input.contactPhone?.trim() || null;
 
-  let phiStatus = input.phiStatus;
-  let lastSprayChemical = input.lastSprayChemical?.trim() || null;
-  let lastSprayDate = input.lastSprayDate?.trim() || null;
-  let phiDays =
+  let phiStatus: PassportPhiStatus;
+  let lastSprayChemical: string | null = input.lastSprayChemical?.trim() || null;
+  let lastSprayDate: string | null = input.lastSprayDate?.trim() || null;
+  let phiDays: number | null =
     input.phiDays != null && Number.isFinite(Number(input.phiDays))
       ? Math.max(0, Math.round(Number(input.phiDays)))
       : null;
 
-  if (!phiStatus) {
-    const check = await lookupLatestCropPhiStatus(db, workspaceId, cropName, harvestDate);
+  if (!input.phiStatus) {
+    const check = await lookupLatestCropPhiStatus(db, safeWorkspaceId, cropName, harvestDate);
     phiStatus = check.phiStatus;
-    lastSprayChemical = check.lastSprayChemical;
-    lastSprayDate = check.lastSprayDate;
-    phiDays = check.phiDays;
+    lastSprayChemical = check.lastSprayChemical ?? null;
+    lastSprayDate = check.lastSprayDate ?? null;
+    phiDays = check.phiDays ?? null;
   } else {
-    phiStatus = normalizePassportPhiStatus(phiStatus);
+    phiStatus = normalizePassportPhiStatus(input.phiStatus);
   }
 
   const note = input.note?.trim() || null;
@@ -331,7 +374,7 @@ export async function createSafeHarvestPassport(
        lastSprayChemical, lastSprayDate, phiDays, phiStatus, note, createdAt
      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     id,
-    workspaceId,
+    safeWorkspaceId,
     passportCode,
     cropName,
     grade,
@@ -340,18 +383,18 @@ export async function createSafeHarvestPassport(
     harvestDate,
     farmerName,
     villageLocation,
-    contactPhone,
-    lastSprayChemical,
-    lastSprayDate,
-    phiDays,
+    contactPhone ?? null,
+    lastSprayChemical ?? null,
+    lastSprayDate ?? null,
+    phiDays ?? null,
     phiStatus,
-    note,
+    note ?? null,
     createdAt
   );
 
   return {
     id,
-    workspaceId,
+    workspaceId: safeWorkspaceId,
     passportCode,
     cropName,
     grade,
@@ -360,12 +403,12 @@ export async function createSafeHarvestPassport(
     harvestDate,
     farmerName,
     villageLocation,
-    contactPhone,
-    lastSprayChemical,
-    lastSprayDate,
-    phiDays,
+    contactPhone: contactPhone ?? null,
+    lastSprayChemical: lastSprayChemical ?? null,
+    lastSprayDate: lastSprayDate ?? null,
+    phiDays: phiDays ?? null,
     phiStatus,
-    note,
+    note: note ?? null,
     createdAt,
   };
 }
@@ -375,9 +418,10 @@ export async function deleteSafeHarvestPassport(
   passportId: string,
   workspaceId: string = 'default'
 ): Promise<void> {
+  await ensureSafeHarvestPassportsTable(db);
   await db.runAsync(
     'DELETE FROM safe_harvest_passports WHERE id = ? AND workspaceId = ?',
     passportId,
-    workspaceId
+    workspaceId || 'default'
   );
 }

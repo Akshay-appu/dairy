@@ -1275,6 +1275,42 @@ export type Copy = {
   passportErrFarmer: string;
   passportErrVillage: string;
   sprayCreatePassportQrBtn: string;
+
+  // Phase 3 Sprint 24: Muddy-Hands Single-Sentence Voice Splitter
+  muddyBtnTitle: string;
+  muddyBtnSub: string;
+  muddyBtnSubShort: string;
+  muddyTitle: string;
+  muddySubtitle: string;
+  muddySelectVoiceLang: string;
+  muddyTapToSpeak: string;
+  muddyListeningStop: string;
+  muddySpeakOneSentenceHint: string;
+  muddySpokenSentenceLabel: string;
+  muddyTryExampleBtn: string;
+  muddyClearBtn: string;
+  muddyExampleEn: string;
+  muddyExampleKn: string;
+  muddyExampleHi: string;
+  muddyDetectedCount: string;
+  muddyEmptyTitle: string;
+  muddyEmptySub: string;
+  muddyKindLabour: string;
+  muddyKindSpray: string;
+  muddyKindFinance: string;
+  muddyKindDiary: string;
+  muddyAmountInrLabel: string;
+  muddyWageTypeLabel: string;
+  muddyModeAdvance: string;
+  muddyDiaryTitleLabel: string;
+  muddyDefaultSprayChem: string;
+  muddySaveAllBtn: string;
+  muddySavedAllToast: string;
+  muddyErrEmpty: string;
+  muddyErrWorkerName: string;
+  muddyErrCropName: string;
+  muddyErrAmount: string;
+  muddyErrTitle: string;
 };
 
 export const copy: Record<Language, Copy> = {
@@ -2569,6 +2605,42 @@ export const copy: Record<Language, Copy> = {
     passportErrFarmer: 'Please enter the farmer name.',
     passportErrVillage: 'Please enter the village or farm location.',
     sprayCreatePassportQrBtn: 'Create Safe-Harvest QR',
+
+    // Phase 3 Sprint 24: Muddy-Hands Single-Sentence Voice Splitter
+    muddyBtnTitle: 'Muddy-Hands Voice Log',
+    muddyBtnSub: 'Speak 1 sentence to log coolie, spray & expenses together',
+    muddyBtnSubShort: '1-sentence multi-log',
+    muddyTitle: 'Muddy-Hands Voice Log',
+    muddySubtitle: 'Speak one sentence — auto-splits into Labour, Spray & Expenses',
+    muddySelectVoiceLang: 'Select Speech Language (Independent of App Language)',
+    muddyTapToSpeak: 'Tap to Speak',
+    muddyListeningStop: 'Listening... Tap to Stop',
+    muddySpeakOneSentenceHint: 'Say wages, sprays, purchases, or farm notes in one go',
+    muddySpokenSentenceLabel: 'Spoken Sentence (Editable)',
+    muddyTryExampleBtn: 'Try example',
+    muddyClearBtn: 'Clear',
+    muddyExampleEn: 'Paid Ramesh 500 coolie, sprayed Tomato 2 acres and bought fertilizer 1200',
+    muddyExampleKn: 'ರಮೇಶ್ಗೆ 500 ರೂಪಾಯಿ ಕೂಲಿ ಕೊಟ್ಟೆ ಮತ್ತು ಟೊಮೆಟೊಗೆ ಔಷಧಿ ಹೊಡೆದೆ ಮತ್ತು ಗೊಬ್ಬರ 1200 ರೂಪಾಯಿ',
+    muddyExampleHi: 'रमेश को 500 रुपये मजदूरी दी और टमाटर पर दवा छिड़की और खाद 1200 रुपये',
+    muddyDetectedCount: 'Detected {count} Ready-to-Save Entries',
+    muddyEmptyTitle: 'Speak or Type One Sentence Above',
+    muddyEmptySub: 'Separate actions with "and", commas, "ಮತ್ತು", or "और" to split labour, spray PHI, expenses, and diary notes automatically.',
+    muddyKindLabour: 'Labour / Wage',
+    muddyKindSpray: 'Spray PHI',
+    muddyKindFinance: 'Expense / Income',
+    muddyKindDiary: 'Farm Diary',
+    muddyAmountInrLabel: 'Amount (₹)',
+    muddyWageTypeLabel: 'Attendance / Payment Type',
+    muddyModeAdvance: 'Advance',
+    muddyDiaryTitleLabel: 'Activity Title',
+    muddyDefaultSprayChem: 'Spray Medicine',
+    muddySaveAllBtn: 'Save All ({count}) Entries',
+    muddySavedAllToast: 'Saved {count} farm entries to your diary & registers.',
+    muddyErrEmpty: 'Speak or enter at least one activity before saving.',
+    muddyErrWorkerName: 'Entry #{num}: Please enter the worker name.',
+    muddyErrCropName: 'Entry #{num}: Please enter the crop name.',
+    muddyErrAmount: 'Entry #{num}: Please enter a valid ₹ amount.',
+    muddyErrTitle: 'Entry #{num}: Please enter an activity title.',
   },
   kn: {
     tagline: 'ಪ್ರತಿ ಹೊಲದ ಕಥೆ, ಒಂದೇ ಡೈರಿಯಲ್ಲಿ',
@@ -3861,6 +3933,42 @@ export const copy: Record<Language, Copy> = {
     passportErrFarmer: 'ದಯವಿಟ್ಟು ರೈತರ ಹೆಸರನ್ನು ನಮೂದಿಸಿ.',
     passportErrVillage: 'ದಯವಿಟ್ಟು ಗ್ರಾಮ ಅಥವಾ ತೋಟದ ವಿಳಾಸವನ್ನು ನಮೂದಿಸಿ.',
     sprayCreatePassportQrBtn: 'ಸುರಕ್ಷಿತ ಕೊಯ್ಲು QR ರಚಿಸಿ',
+
+    // Phase 3 Sprint 24: Muddy-Hands Single-Sentence Voice Splitter
+    muddyBtnTitle: 'ಧ್ವನಿ ತ್ವರಿತ ದಾಖಲೆ',
+    muddyBtnSub: 'ಒಂದೇ ವಾಕ್ಯದಲ್ಲಿ ಕೂಲಿ, ಸಿಂಪಡಣೆ ಮತ್ತು ಖರ್ಚು ದಾಖಲಿಸಿ',
+    muddyBtnSubShort: 'ಒಂದೇ ವಾಕ್ಯದ ದಾಖಲೆ',
+    muddyTitle: 'ಧ್ವನಿ ತ್ವರಿತ ದಾಖಲೆ (ಮಡ್ಡಿ-ಹ್ಯಾಂಡ್ಸ್)',
+    muddySubtitle: 'ಒಂದು ವಾಕ್ಯ ಹೇಳಿ — ಕೂಲಿ, ಸ್ಪ್ರೇ ಮತ್ತು ಖರ್ಚು ಸ್ವಯಂ ವಿಭಜನೆ',
+    muddySelectVoiceLang: 'ಮಾತನಾಡುವ ಭಾಷೆ ಆಯ್ಕೆಮಾಡಿ (ಆ್ಯಪ್ ಭಾಷೆಯಿಂದ ಪ್ರತ್ಯೇಕ)',
+    muddyTapToSpeak: 'ಮಾತನಾಡಲು ಒತ್ತಿ',
+    muddyListeningStop: 'ಕೇಳುತ್ತಿದೆ... ನಿಲ್ಲಿಸಲು ಒತ್ತಿ',
+    muddySpeakOneSentenceHint: 'ಕೂಲಿ, ಔಷಧಿ ಸಿಂಪಡಣೆ, ಖರೀದಿ ಅಥವಾ ಡೈರಿ ಟಿಪ್ಪಣಿ ಒಟ್ಟಿಗೆ ಹೇಳಿ',
+    muddySpokenSentenceLabel: 'ಹೇಳಿದ ವಾಕ್ಯ (ತಿದ್ದುಪಡಿ ಮಾಡಬಹುದು)',
+    muddyTryExampleBtn: 'ಉದಾಹರಣೆ ಪ್ರಯತ್ನಿಸಿ',
+    muddyClearBtn: 'ತೆರವುಗೊಳಿಸಿ',
+    muddyExampleEn: 'Paid Ramesh 500 coolie, sprayed Tomato 2 acres and bought fertilizer 1200',
+    muddyExampleKn: 'ರಮೇಶ್ಗೆ 500 ರೂಪಾಯಿ ಕೂಲಿ ಕೊಟ್ಟೆ ಮತ್ತು ಟೊಮೆಟೊಗೆ ಔಷಧಿ ಹೊಡೆದೆ ಮತ್ತು ಗೊಬ್ಬರ 1200 ರೂಪಾಯಿ',
+    muddyExampleHi: 'रमेश को 500 रुपये मजदूरी दी और टमाटर पर दवा छिड़की और खाद 1200 रुपये',
+    muddyDetectedCount: 'ಉಳಿಸಲು ಸಿದ್ಧವಿರುವ {count} ದಾಖಲೆಗಳು ಪತ್ತೆಯಾಗಿವೆ',
+    muddyEmptyTitle: 'ಮೇಲೆ ಒಂದು ವಾಕ್ಯ ಮಾತನಾಡಿ ಅಥವಾ ಟೈಪ್ ಮಾಡಿ',
+    muddyEmptySub: 'ಕೂಲಿ, ಸ್ಪ್ರೇ PHI, ಖರ್ಚು ಮತ್ತು ಡೈರಿ ಟಿಪ್ಪಣಿಗಳನ್ನು ವಿಭಜಿಸಲು "ಮತ್ತು", ಅಲ್ಪವಿರಾಮ ಅಥವಾ "and" ಬಳಸಿ.',
+    muddyKindLabour: 'ಕೂಲಿ / ಕಾರ್ಮಿಕರು',
+    muddyKindSpray: 'ಸ್ಪ್ರೇ PHI',
+    muddyKindFinance: 'ಖರ್ಚು / ಆದಾಯ',
+    muddyKindDiary: 'ಕೃಷಿ ಡೈರಿ',
+    muddyAmountInrLabel: 'ಮೊತ್ತ (₹)',
+    muddyWageTypeLabel: 'ಹಾಜರಾತಿ / ಪಾವತಿ ವಿಧ',
+    muddyModeAdvance: 'ಮುಂಗಡ',
+    muddyDiaryTitleLabel: 'ಚಟುವಟಿಕೆ ಶೀರ್ಷಿಕೆ',
+    muddyDefaultSprayChem: 'ಸಿಂಪಡಣೆ ಔಷಧಿ',
+    muddySaveAllBtn: 'ಎಲ್ಲಾ ({count}) ದಾಖಲೆಗಳನ್ನು ಉಳಿಸಿ',
+    muddySavedAllToast: '{count} ಕೃಷಿ ದಾಖಲೆಗಳನ್ನು ಯಶಸ್ವಿಯಾಗಿ ಉಳಿಸಲಾಗಿದೆ.',
+    muddyErrEmpty: 'ಉಳಿಸುವ ಮೊದಲು ಕನಿಷ್ಠ ಒಂದು ಚಟುವಟಿಕೆಯನ್ನು ಮಾತನಾಡಿ ಅಥವಾ ನಮೂದಿಸಿ.',
+    muddyErrWorkerName: 'ದಾಖಲೆ #{num}: ದಯವಿಟ್ಟು ಕಾರ್ಮಿಕರ ಹೆಸರನ್ನು ನಮೂದಿಸಿ.',
+    muddyErrCropName: 'ದಾಖಲೆ #{num}: ದಯವಿಟ್ಟು ಬೆಳೆಯ ಹೆಸರನ್ನು ನಮೂದಿಸಿ.',
+    muddyErrAmount: 'ದಾಖಲೆ #{num}: ದಯವಿಟ್ಟು ಸರಿಯಾದ ₹ ಮೊತ್ತ ನಮೂದಿಸಿ.',
+    muddyErrTitle: 'ದಾಖಲೆ #{num}: ದಯವಿಟ್ಟು ಚಟುವಟಿಕೆಯ ಶೀರ್ಷಿಕೆ ನಮೂದಿಸಿ.',
   },
   hi: {
     tagline: 'हर खेत की कहानी, एक ही डायरी में',
@@ -5153,5 +5261,41 @@ export const copy: Record<Language, Copy> = {
     passportErrFarmer: 'कृपया किसान का नाम दर्ज करें।',
     passportErrVillage: 'कृपया गाँव या खेत का पता दर्ज करें।',
     sprayCreatePassportQrBtn: 'सुरक्षित फसल QR बनाएं',
+
+    // Phase 3 Sprint 24: Muddy-Hands Single-Sentence Voice Splitter
+    muddyBtnTitle: 'बोलकर तुरंत लिखें',
+    muddyBtnSub: 'एक वाक्य बोलें — मजदूरी, स्प्रे और खर्च सब साथ दर्ज',
+    muddyBtnSubShort: '1-वाक्य मल्टी-लॉग',
+    muddyTitle: 'बोलकर तुरंत लिखें (मडी-हैंड्स)',
+    muddySubtitle: 'एक वाक्य बोलें — मजदूरी, स्प्रे और खर्च अपने आप अलग होंगे',
+    muddySelectVoiceLang: 'बोलने की भाषा चुनें (ऐप भाषा से अलग)',
+    muddyTapToSpeak: 'बोलने के लिए दबाएं',
+    muddyListeningStop: 'सुन रहा है... रोकने के लिए दबाएं',
+    muddySpeakOneSentenceHint: 'मजदूरी, दवा छिड़काव, खरीद या खेत की बात एक साथ बोलें',
+    muddySpokenSentenceLabel: 'बोला गया वाक्य (बदल सकते हैं)',
+    muddyTryExampleBtn: 'उदाहरण देखें',
+    muddyClearBtn: 'साफ करें',
+    muddyExampleEn: 'Paid Ramesh 500 coolie, sprayed Tomato 2 acres and bought fertilizer 1200',
+    muddyExampleKn: 'ರಮೇಶ್ಗೆ 500 ರೂಪಾಯಿ ಕೂಲಿ ಕೊಟ್ಟೆ ಮತ್ತು ಟೊಮೆಟೊಗೆ ಔಷಧಿ ಹೊಡೆದೆ ಮತ್ತು ಗೊಬ್ಬರ 1200 ರೂಪಾಯಿ',
+    muddyExampleHi: 'रमेश को 500 रुपये मजदूरी दी और टमाटर पर दवा छिड़की और खाद 1200 रुपये',
+    muddyDetectedCount: 'सेव के लिए तैयार {count} प्रविष्टियाँ मिलीं',
+    muddyEmptyTitle: 'ऊपर एक वाक्य बोलें या लिखें',
+    muddyEmptySub: 'मजदूरी, स्प्रे PHI, खर्च और डायरी नोट अलग करने के लिए "और", कॉमा या "and" का उपयोग करें।',
+    muddyKindLabour: 'मजदूरी / श्रमिक',
+    muddyKindSpray: 'स्प्रे PHI',
+    muddyKindFinance: 'खर्च / आय',
+    muddyKindDiary: 'खेत की डायरी',
+    muddyAmountInrLabel: 'राशि (₹)',
+    muddyWageTypeLabel: 'हाजिरी / भुगतान प्रकार',
+    muddyModeAdvance: 'एडवांस',
+    muddyDiaryTitleLabel: 'गतिविधि शीर्षक',
+    muddyDefaultSprayChem: 'स्प्रे दवाई',
+    muddySaveAllBtn: 'सभी ({count}) प्रविष्टियाँ सेव करें',
+    muddySavedAllToast: '{count} कृषि प्रविष्टियाँ सफलतापूर्वक सेव हो गईं।',
+    muddyErrEmpty: 'सेव करने से पहले कम से कम एक गतिविधि बोलें या लिखें।',
+    muddyErrWorkerName: 'प्रविष्टि #{num}: कृपया श्रमिक का नाम दर्ज करें।',
+    muddyErrCropName: 'प्रविष्टि #{num}: कृपया फसल का नाम दर्ज करें।',
+    muddyErrAmount: 'प्रविष्टि #{num}: कृपया सही ₹ राशि दर्ज करें।',
+    muddyErrTitle: 'प्रविष्टि #{num}: कृपया गतिविधि का शीर्षक दर्ज करें।',
   },
 };
