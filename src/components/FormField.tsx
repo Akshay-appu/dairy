@@ -13,6 +13,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { useActiveLanguage } from '../i18n/LanguageContext';
 import { useVoiceInput } from '../hooks/useVoiceInput';
 import { shared } from '../styles/shared';
+import { extractSpokenPrice, sanitizeTypedPrice } from '../utils/billing';
 import { useFormModalScroll } from './FormModal';
 
 function usePulseAnimation(active: boolean): Animated.Value {
@@ -194,6 +195,115 @@ export function VoiceMicButton({
   );
 }
 
+export type VoiceNumericMode = 'decimal' | 'integer' | 'phone';
+
+export function extractVoiceNumericValue(spoken: string, mode: VoiceNumericMode): string {
+  if (mode === 'phone') {
+    const normalized = sanitizeTypedPrice(spoken).replace(/\./g, '');
+    if (normalized) return normalized;
+    const digits = spoken.replace(/[^0-9+]/g, '');
+    return digits;
+  }
+  const extracted = extractSpokenPrice(spoken);
+  if (!extracted) return '';
+  if (mode === 'integer') {
+    const num = Math.round(Number(extracted));
+    return Number.isFinite(num) && num >= 0 ? String(num) : '';
+  }
+  return extracted;
+}
+
+export function VoiceTextInput({
+  value,
+  onChangeText,
+  placeholder,
+  placeholderTextColor = '#94a3b8',
+  keyboardType,
+  maxLength,
+  multiline,
+  numericMode,
+  language,
+  locale,
+  dark = false,
+  compact = true,
+  onStatusChange,
+  containerStyle,
+  inputStyle,
+}: {
+  value: string;
+  onChangeText: (next: string) => void;
+  placeholder?: string;
+  placeholderTextColor?: string;
+  keyboardType?: KeyboardTypeOptions;
+  maxLength?: number;
+  multiline?: boolean;
+  numericMode?: VoiceNumericMode;
+  language?: string;
+  locale?: string;
+  dark?: boolean;
+  compact?: boolean;
+  onStatusChange?: (status: {
+    isListening: boolean;
+    listeningLabel: string;
+    errorMessage: string | null;
+  }) => void;
+  containerStyle?: object;
+  inputStyle?: object;
+}) {
+  const handleTypedChange = (txt: string) => {
+    if (numericMode === 'decimal') {
+      onChangeText(sanitizeTypedPrice(txt));
+    } else if (numericMode === 'integer') {
+      onChangeText(sanitizeTypedPrice(txt).replace(/\./g, ''));
+    } else {
+      onChangeText(txt);
+    }
+  };
+
+  const handleVoiceChange = (spoken: string) => {
+    if (numericMode) {
+      const parsed = extractVoiceNumericValue(spoken, numericMode);
+      if (parsed) onChangeText(parsed);
+      return;
+    }
+    onChangeText(spoken);
+  };
+
+  return (
+    <View style={[styles.voiceInputBox, dark && styles.voiceInputBoxDark, containerStyle]}>
+      <TextInput
+        value={value}
+        onChangeText={handleTypedChange}
+        placeholder={placeholder}
+        placeholderTextColor={placeholderTextColor}
+        keyboardType={
+          keyboardType ??
+          (numericMode === 'decimal'
+            ? 'decimal-pad'
+            : numericMode === 'integer'
+              ? 'number-pad'
+              : numericMode === 'phone'
+                ? 'phone-pad'
+                : undefined)
+        }
+        maxLength={maxLength}
+        multiline={multiline}
+        style={[styles.voiceInputText, dark && { color: '#EEF7F0' }, inputStyle]}
+      />
+      <VoiceMicButton
+        value={numericMode ? '' : value}
+        onChangeText={handleVoiceChange}
+        language={language}
+        locale={locale}
+        maxLength={maxLength}
+        dark={dark}
+        compact={compact}
+        onStatusChange={onStatusChange}
+      />
+    </View>
+  );
+}
+
 export function FormField({
   label,
   value,
@@ -205,11 +315,7 @@ export function FormField({
   error,
   required,
   secureTextEntry,
-  enableVoice = !secureTextEntry &&
-    keyboardType !== 'numeric' &&
-    keyboardType !== 'decimal-pad' &&
-    keyboardType !== 'number-pad' &&
-    keyboardType !== 'email-address',
+  enableVoice = !secureTextEntry && keyboardType !== 'email-address',
   language: propLanguage,
   locale: propLocale,
   onFocus,
@@ -238,12 +344,28 @@ export function FormField({
   const [isRevealed, setIsRevealed] = useState(false);
   const shouldMask = Boolean(secureTextEntry && !isRevealed);
 
+  const numericMode: VoiceNumericMode | undefined =
+    keyboardType === 'numeric' || keyboardType === 'decimal-pad'
+      ? 'decimal'
+      : keyboardType === 'number-pad'
+        ? 'integer'
+        : keyboardType === 'phone-pad'
+          ? 'phone'
+          : undefined;
+
   const { t } = useActiveLanguage();
   const voice = useVoiceInput({
     language: propLanguage,
     locale: propLocale,
-    value,
-    onChangeText,
+    value: numericMode ? '' : value,
+    onChangeText: spoken => {
+      if (numericMode) {
+        const parsed = extractVoiceNumericValue(spoken, numericMode);
+        if (parsed) onChangeText(parsed);
+        return;
+      }
+      onChangeText(spoken);
+    },
     maxLength,
     t,
   });
@@ -456,6 +578,29 @@ export function FormField({
 }
 
 const styles = StyleSheet.create({
+  voiceInputBox: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: '#f8fafc',
+    borderWidth: 1,
+    borderColor: '#cbd5e1',
+    borderRadius: 10,
+    paddingLeft: 10,
+    paddingRight: 4,
+    minHeight: 42,
+    gap: 4,
+  },
+  voiceInputBoxDark: {
+    backgroundColor: '#16281E',
+    borderColor: '#2E4C3A',
+  },
+  voiceInputText: {
+    flex: 1,
+    minWidth: 0,
+    fontSize: 14,
+    color: '#0f172a',
+    paddingVertical: 8,
+  },
   voiceControlsRow: {
     flexDirection: 'row',
     alignItems: 'center',

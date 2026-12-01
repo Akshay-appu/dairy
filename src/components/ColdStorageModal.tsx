@@ -26,7 +26,6 @@ import {
 import type { Crop } from '../db/schema';
 import type { Copy, Language } from '../i18n/copy';
 import { GREEN, INK, LIGHT_GREEN, MUTED } from '../theme';
-import { sanitizeTypedPrice } from '../utils/billing';
 import {
   formatINR,
   formatShortDate,
@@ -35,7 +34,7 @@ import {
   todayDateString,
 } from '../utils/format';
 import { PrimaryButton, SecondaryButton } from './Buttons';
-import { VoiceMicButton } from './FormField';
+import { VoiceTextInput } from './FormField';
 
 const STORAGE_CROP_PRESETS = ['Onion', 'Potato', 'Dry Chilli', 'Garlic', 'Turmeric', 'Tamarind'] as const;
 
@@ -378,38 +377,22 @@ export function ColdStorageModal({
               </View>
 
               <Text style={styles.fieldLabel}>{t.storageGodownNameLabel}</Text>
-              <View style={styles.inputWithMic}>
-                <TextInput
-                  style={[styles.input, { flex: 1 }]}
-                  value={godownName}
-                  onChangeText={setGodownName}
-                  placeholder={t.storageGodownPlaceholder}
-                  placeholderTextColor="#94a3b8"
-                />
-                <VoiceMicButton
-                  value={godownName}
-                  language={language}
-                  onChangeText={spoken => setGodownName(spoken)}
-                  onStatusChange={setVoiceStatus}
-                />
-              </View>
+              <VoiceTextInput
+                value={godownName}
+                onChangeText={setGodownName}
+                placeholder={t.storageGodownPlaceholder}
+                language={language}
+                onStatusChange={setVoiceStatus}
+              />
 
               <Text style={styles.fieldLabel}>{t.cropOpCropNameLabel}</Text>
-              <View style={styles.inputWithMic}>
-                <TextInput
-                  style={[styles.input, { flex: 1 }]}
-                  value={cropName}
-                  onChangeText={setCropName}
-                  placeholder={t.storageCropPlaceholder}
-                  placeholderTextColor="#94a3b8"
-                />
-                <VoiceMicButton
-                  value={cropName}
-                  language={language}
-                  onChangeText={spoken => setCropName(spoken)}
-                  onStatusChange={setVoiceStatus}
-                />
-              </View>
+              <VoiceTextInput
+                value={cropName}
+                onChangeText={setCropName}
+                placeholder={t.storageCropPlaceholder}
+                language={language}
+                onStatusChange={setVoiceStatus}
+              />
               <View style={styles.chipWrap}>
                 {cropChips.map(name => (
                   <TouchableOpacity
@@ -437,12 +420,12 @@ export function ColdStorageModal({
               <View style={[styles.twoColRow, isMobile && styles.twoColRowStack]}>
                 <View style={{ flex: 1 }}>
                   <Text style={styles.fieldLabel}>{t.storageLotNumberOptional}</Text>
-                  <TextInput
-                    style={styles.input}
+                  <VoiceTextInput
                     value={lotNumber}
                     onChangeText={setLotNumber}
                     placeholder="LOT-104"
-                    placeholderTextColor="#94a3b8"
+                    language={language}
+                    onStatusChange={setVoiceStatus}
                   />
                 </View>
                 <View style={{ flex: 1 }}>
@@ -457,63 +440,63 @@ export function ColdStorageModal({
                 </View>
               </View>
 
-              <View style={styles.twoColRow}>
+              <View style={[styles.twoColRow, isMobile && styles.twoColRowStack]}>
                 <View style={{ flex: 1 }}>
                   <Text style={styles.fieldLabel}>{t.storageTotalBagsLabel}</Text>
-                  <TextInput
-                    style={styles.input}
+                  <VoiceTextInput
                     value={totalBagsText}
-                    onChangeText={txt => setTotalBagsText(txt.replace(/[^0-9]/g, ''))}
-                    keyboardType="number-pad"
+                    onChangeText={setTotalBagsText}
+                    numericMode="integer"
                     placeholder="100"
-                    placeholderTextColor="#94a3b8"
+                    language={language}
+                    onStatusChange={setVoiceStatus}
                   />
                 </View>
                 <View style={{ flex: 1 }}>
                   <Text style={styles.fieldLabel}>{t.storageBagWeightOptional}</Text>
-                  <TextInput
-                    style={styles.input}
+                  <VoiceTextInput
                     value={bagWeightText}
-                    onChangeText={txt => setBagWeightText(sanitizeTypedPrice(txt))}
-                    keyboardType="decimal-pad"
+                    onChangeText={setBagWeightText}
+                    numericMode="decimal"
                     placeholder="50"
-                    placeholderTextColor="#94a3b8"
+                    language={language}
+                    onStatusChange={setVoiceStatus}
                   />
                 </View>
               </View>
 
-              <View style={styles.twoColRow}>
+              <View style={[styles.twoColRow, isMobile && styles.twoColRowStack]}>
                 <View style={{ flex: 1 }}>
                   <Text style={styles.fieldLabel}>{t.storageMonthlyRentLabel}</Text>
-                  <TextInput
-                    style={styles.input}
+                  <VoiceTextInput
                     value={monthlyRentText}
-                    onChangeText={txt => setMonthlyRentText(sanitizeTypedPrice(txt))}
-                    keyboardType="decimal-pad"
+                    onChangeText={setMonthlyRentText}
+                    numericMode="decimal"
                     placeholder="35"
-                    placeholderTextColor="#94a3b8"
+                    language={language}
+                    onStatusChange={setVoiceStatus}
                   />
                 </View>
                 <View style={{ flex: 1 }}>
                   <Text style={styles.fieldLabel}>{t.storageCostPerKgOptional}</Text>
-                  <TextInput
-                    style={styles.input}
+                  <VoiceTextInput
                     value={costPerKgText}
-                    onChangeText={txt => setCostPerKgText(sanitizeTypedPrice(txt))}
-                    keyboardType="decimal-pad"
+                    onChangeText={setCostPerKgText}
+                    numericMode="decimal"
                     placeholder="18"
-                    placeholderTextColor="#94a3b8"
+                    language={language}
+                    onStatusChange={setVoiceStatus}
                   />
                 </View>
               </View>
 
               <Text style={styles.fieldLabel}>{t.notesOptional}</Text>
-              <TextInput
-                style={styles.input}
+              <VoiceTextInput
                 value={note}
                 onChangeText={setNote}
                 placeholder={t.storageNotePlaceholder}
-                placeholderTextColor="#94a3b8"
+                language={language}
+                onStatusChange={setVoiceStatus}
               />
 
               {formError ? <Text style={styles.errorText}>{formError}</Text> : null}
@@ -637,13 +620,14 @@ export function ColdStorageModal({
 
                   {withdrawLotId === lot.id && !isCleared ? (
                     <View style={styles.withdrawDrawer}>
-                      <TextInput
-                        style={[styles.input, { flex: 1, paddingVertical: 7 }]}
+                      <VoiceTextInput
                         value={withdrawQtyText}
-                        onChangeText={txt => setWithdrawQtyText(txt.replace(/[^0-9]/g, ''))}
-                        keyboardType="number-pad"
+                        onChangeText={setWithdrawQtyText}
+                        numericMode="integer"
                         placeholder={String(lot.remainingBags)}
-                        placeholderTextColor="#94a3b8"
+                        language={language}
+                        onStatusChange={setVoiceStatus}
+                        containerStyle={{ flex: 1, minHeight: 38 }}
                       />
                       <TouchableOpacity
                         onPress={() => setWithdrawQtyText(String(lot.remainingBags))}

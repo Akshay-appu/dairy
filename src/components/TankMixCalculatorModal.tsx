@@ -8,7 +8,6 @@ import {
   StatusBar,
   StyleSheet,
   Text,
-  TextInput,
   TouchableOpacity,
   View,
 } from 'react-native';
@@ -16,9 +15,9 @@ import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { Copy } from '../i18n/copy';
 import { GREEN, INK, LIGHT_GREEN, MUTED } from '../theme';
-import { sanitizeTypedPrice } from '../utils/billing';
 import { formatINR, parseAmount } from '../utils/format';
 import { copyToClipboard } from '../utils/share';
+import { VoiceTextInput } from './FormField';
 
 type CalcMode = 'spray' | 'fertiliser';
 type PlotUnit = 'acre' | 'gunta';
@@ -70,6 +69,11 @@ export function TankMixCalculatorModal({
   const [fertName, setFertName] = useState('Urea');
   const [kgPerAcreText, setKgPerAcreText] = useState('50');
   const [bagPriceText, setBagPriceText] = useState('');
+  const [voiceStatus, setVoiceStatus] = useState<{
+    isListening: boolean;
+    listeningLabel: string;
+    errorMessage: string | null;
+  }>({ isListening: false, listeningLabel: '', errorMessage: null });
 
   const showToast = useCallback((msg: string) => {
     setToastMsg(msg);
@@ -232,6 +236,29 @@ export function TankMixCalculatorModal({
           </View>
         ) : null}
 
+        {voiceStatus.isListening || voiceStatus.errorMessage ? (
+          <View
+            style={[
+              styles.voiceBanner,
+              voiceStatus.errorMessage ? styles.voiceBannerErr : styles.voiceBannerActive,
+            ]}
+          >
+            <Ionicons
+              name={voiceStatus.errorMessage ? 'alert-circle-outline' : 'mic'}
+              size={16}
+              color={voiceStatus.errorMessage ? '#991b1b' : GREEN}
+            />
+            <Text
+              style={[
+                styles.voiceBannerText,
+                voiceStatus.errorMessage ? { color: '#991b1b' } : { color: GREEN },
+              ]}
+            >
+              {voiceStatus.errorMessage || voiceStatus.listeningLabel}
+            </Text>
+          </View>
+        ) : null}
+
         <ScrollView
           style={styles.scroll}
           contentContainerStyle={[
@@ -275,14 +302,14 @@ export function TankMixCalculatorModal({
           {/* Shared Plot Size Input Card */}
           <View style={styles.card}>
             <Text style={styles.fieldLabel}>{t.tankCalcPlotSizeLabel}</Text>
-            <View style={styles.areaInputRow}>
-              <TextInput
-                style={[styles.input, { flex: 1 }]}
+            <View style={[styles.areaInputRow, isMobile && styles.twoColRowStack]}>
+              <VoiceTextInput
                 value={areaText}
-                onChangeText={txt => setAreaText(sanitizeTypedPrice(txt))}
-                keyboardType="decimal-pad"
+                onChangeText={setAreaText}
+                numericMode="decimal"
                 placeholder="1"
-                placeholderTextColor="#94a3b8"
+                onStatusChange={setVoiceStatus}
+                containerStyle={{ flex: 1 }}
               />
               <View style={styles.unitToggle}>
                 <TouchableOpacity
@@ -314,24 +341,22 @@ export function TankMixCalculatorModal({
             {mode === 'spray' ? (
               <>
                 <Text style={styles.fieldLabel}>{t.tankCalcChemicalOptional}</Text>
-                <TextInput
-                  style={styles.input}
+                <VoiceTextInput
                   value={chemicalName}
                   onChangeText={setChemicalName}
                   placeholder={t.sprayChemicalPlaceholder}
-                  placeholderTextColor="#94a3b8"
+                  onStatusChange={setVoiceStatus}
                 />
 
                 <View style={[styles.twoColRow, isMobile && styles.twoColRowStack]}>
                   <View style={{ flex: 1 }}>
                     <Text style={styles.fieldLabel}>{t.tankCalcTankSizeLabel} (L)</Text>
-                    <TextInput
-                      style={styles.input}
+                    <VoiceTextInput
                       value={tankSizeText}
-                      onChangeText={txt => setTankSizeText(sanitizeTypedPrice(txt))}
-                      keyboardType="decimal-pad"
+                      onChangeText={setTankSizeText}
+                      numericMode="decimal"
                       placeholder="16"
-                      placeholderTextColor="#94a3b8"
+                      onStatusChange={setVoiceStatus}
                     />
                     <View style={styles.chipWrap}>
                       {TANK_PRESETS.map(size => (
@@ -358,26 +383,25 @@ export function TankMixCalculatorModal({
 
                   <View style={{ flex: 1 }}>
                     <Text style={styles.fieldLabel}>{t.tankCalcWaterPerAcreLabel} (L)</Text>
-                    <TextInput
-                      style={styles.input}
+                    <VoiceTextInput
                       value={waterPerAcreText}
-                      onChangeText={txt => setWaterPerAcreText(sanitizeTypedPrice(txt))}
-                      keyboardType="decimal-pad"
+                      onChangeText={setWaterPerAcreText}
+                      numericMode="decimal"
                       placeholder="200"
-                      placeholderTextColor="#94a3b8"
+                      onStatusChange={setVoiceStatus}
                     />
                   </View>
                 </View>
 
                 <Text style={styles.fieldLabel}>{t.tankCalcRecDoseLabel}</Text>
-                <View style={styles.doseRow}>
-                  <TextInput
-                    style={[styles.input, { width: 100 }]}
+                <View style={[styles.doseRow, isMobile && styles.twoColRowStack]}>
+                  <VoiceTextInput
                     value={doseText}
-                    onChangeText={txt => setDoseText(sanitizeTypedPrice(txt))}
-                    keyboardType="decimal-pad"
+                    onChangeText={setDoseText}
+                    numericMode="decimal"
                     placeholder="2"
-                    placeholderTextColor="#94a3b8"
+                    onStatusChange={setVoiceStatus}
+                    containerStyle={!isMobile ? { width: 165 } : undefined}
                   />
                   <View style={styles.doseUnitGroup}>
                     {(
@@ -413,24 +437,22 @@ export function TankMixCalculatorModal({
                     ? t.tankCalcPricePerKgOptional
                     : t.tankCalcPricePerLitreOptional}
                 </Text>
-                <TextInput
-                  style={styles.input}
+                <VoiceTextInput
                   value={productPriceText}
-                  onChangeText={txt => setProductPriceText(sanitizeTypedPrice(txt))}
-                  keyboardType="decimal-pad"
+                  onChangeText={setProductPriceText}
+                  numericMode="decimal"
                   placeholder="850"
-                  placeholderTextColor="#94a3b8"
+                  onStatusChange={setVoiceStatus}
                 />
               </>
             ) : (
               <>
                 <Text style={styles.fieldLabel}>{t.tankCalcFertNameLabel}</Text>
-                <TextInput
-                  style={styles.input}
+                <VoiceTextInput
                   value={fertName}
                   onChangeText={setFertName}
                   placeholder="Urea / DAP / MOP"
-                  placeholderTextColor="#94a3b8"
+                  onStatusChange={setVoiceStatus}
                 />
                 <View style={styles.chipWrap}>
                   {FERT_PRESETS.map(p => (
@@ -459,27 +481,25 @@ export function TankMixCalculatorModal({
                   ))}
                 </View>
 
-                <View style={styles.twoColRow}>
+                <View style={[styles.twoColRow, isMobile && styles.twoColRowStack]}>
                   <View style={{ flex: 1 }}>
                     <Text style={styles.fieldLabel}>{t.tankCalcRecKgPerAcre}</Text>
-                    <TextInput
-                      style={styles.input}
+                    <VoiceTextInput
                       value={kgPerAcreText}
-                      onChangeText={txt => setKgPerAcreText(sanitizeTypedPrice(txt))}
-                      keyboardType="decimal-pad"
+                      onChangeText={setKgPerAcreText}
+                      numericMode="decimal"
                       placeholder="50"
-                      placeholderTextColor="#94a3b8"
+                      onStatusChange={setVoiceStatus}
                     />
                   </View>
                   <View style={{ flex: 1 }}>
                     <Text style={styles.fieldLabel}>{t.tankCalcBagPriceOptional}</Text>
-                    <TextInput
-                      style={styles.input}
+                    <VoiceTextInput
                       value={bagPriceText}
-                      onChangeText={txt => setBagPriceText(sanitizeTypedPrice(txt))}
-                      keyboardType="decimal-pad"
+                      onChangeText={setBagPriceText}
+                      numericMode="decimal"
                       placeholder="266"
-                      placeholderTextColor="#94a3b8"
+                      onStatusChange={setVoiceStatus}
                     />
                   </View>
                 </View>
@@ -595,6 +615,16 @@ const styles = StyleSheet.create({
     paddingVertical: 9,
   },
   toastText: { color: GREEN, fontSize: 13, fontWeight: '700', flex: 1 },
+  voiceBanner: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    paddingHorizontal: 14,
+    paddingVertical: 8,
+  },
+  voiceBannerActive: { backgroundColor: LIGHT_GREEN },
+  voiceBannerErr: { backgroundColor: '#fee2e2' },
+  voiceBannerText: { fontSize: 12, fontWeight: '600', flex: 1 },
   scroll: { flex: 1 },
   scrollContent: { padding: 14, gap: 12 },
   modeRow: {

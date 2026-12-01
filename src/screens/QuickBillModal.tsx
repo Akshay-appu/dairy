@@ -1362,6 +1362,16 @@ export function QuickBillModal({
                     style={styles.inlineNumericInput}
                     maxLength={8}
                   />
+                  <VoiceMicButton
+                    value=""
+                    onChangeText={spoken => {
+                      const extracted = extractSpokenPrice(spoken);
+                      if (extracted) setFlatDiscountText(extracted);
+                    }}
+                    language={language}
+                    compact
+                    onStatusChange={setRowVoiceStatus}
+                  />
                 </View>
               )}
 
@@ -1445,36 +1455,62 @@ export function QuickBillModal({
                   </View>
 
                   {/* Qty & Deposit per Unit */}
-                  <View style={styles.twoColRow}>
+                  <View style={[styles.twoColRow, isMobile && { flexDirection: 'column' }]}>
                     <View style={{ flex: 1 }}>
                       <Text style={styles.miniFieldLabel}>{t.billContainerQtyLabel}</Text>
-                      <TextInput
-                        value={containerQtyText}
-                        onChangeText={v =>
-                          setContainerQtyText(sanitizeTypedPrice(v).replace(/\./g, ''))
-                        }
-                        placeholder="0"
-                        placeholderTextColor="#94A3B8"
-                        keyboardType="number-pad"
-                        style={styles.compactBoxInput}
-                        maxLength={4}
-                      />
+                      <View style={styles.flatDiscountInputRow}>
+                        <TextInput
+                          value={containerQtyText}
+                          onChangeText={v =>
+                            setContainerQtyText(sanitizeTypedPrice(v).replace(/\./g, ''))
+                          }
+                          placeholder="0"
+                          placeholderTextColor="#94A3B8"
+                          keyboardType="number-pad"
+                          style={styles.inlineNumericInput}
+                          maxLength={4}
+                        />
+                        <VoiceMicButton
+                          value=""
+                          onChangeText={spoken => {
+                            const extracted = extractSpokenPrice(spoken);
+                            if (extracted) {
+                              setContainerQtyText(String(Math.round(Number(extracted))));
+                            }
+                          }}
+                          language={language}
+                          compact
+                          onStatusChange={setRowVoiceStatus}
+                        />
+                      </View>
                     </View>
                     <View style={{ flex: 1 }}>
                       <Text style={styles.miniFieldLabel}>
                         {t.billContainerDepositUnitLabel}
                       </Text>
-                      <TextInput
-                        value={containerDepositUnitText}
-                        onChangeText={v =>
-                          setContainerDepositUnitText(sanitizeTypedPrice(v))
-                        }
-                        placeholder="30"
-                        placeholderTextColor="#94A3B8"
-                        keyboardType="decimal-pad"
-                        style={styles.compactBoxInput}
-                        maxLength={6}
-                      />
+                      <View style={styles.flatDiscountInputRow}>
+                        <TextInput
+                          value={containerDepositUnitText}
+                          onChangeText={v =>
+                            setContainerDepositUnitText(sanitizeTypedPrice(v))
+                          }
+                          placeholder="30"
+                          placeholderTextColor="#94A3B8"
+                          keyboardType="decimal-pad"
+                          style={styles.inlineNumericInput}
+                          maxLength={6}
+                        />
+                        <VoiceMicButton
+                          value=""
+                          onChangeText={spoken => {
+                            const extracted = extractSpokenPrice(spoken);
+                            if (extracted) setContainerDepositUnitText(extracted);
+                          }}
+                          language={language}
+                          compact
+                          onStatusChange={setRowVoiceStatus}
+                        />
+                      </View>
                     </View>
                   </View>
 
@@ -1750,6 +1786,16 @@ export function QuickBillModal({
                       keyboardType="decimal-pad"
                       style={styles.inlineNumericInput}
                       maxLength={7}
+                    />
+                    <VoiceMicButton
+                      value=""
+                      onChangeText={spoken => {
+                        const extracted = extractSpokenPrice(spoken);
+                        if (extracted) setChillarCustomText(extracted);
+                      }}
+                      language={language}
+                      compact
+                      onStatusChange={setRowVoiceStatus}
                     />
                   </View>
                 )}

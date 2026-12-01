@@ -501,7 +501,7 @@ export function FreshClearanceModal({
               {discountMode === 'custom_pct' && (
                 <View style={styles.customPctRow}>
                   <Text style={styles.customPctLabel}>{t.clearanceCustomPctInputLabel}</Text>
-                  <View style={styles.customPctBox}>
+                  <View style={[styles.customPctBox, { minWidth: 155 }]}>
                     <TextInput
                       value={customPctText}
                       onChangeText={handleCustomPctChange}
@@ -512,6 +512,16 @@ export function FreshClearanceModal({
                       maxLength={4}
                     />
                     <Text style={styles.pctSuffix}>%</Text>
+                    <VoiceMicButton
+                      value=""
+                      onChangeText={spoken => {
+                        const extracted = extractSpokenPrice(spoken);
+                        if (extracted) handleCustomPctChange(extracted);
+                      }}
+                      language={language}
+                      compact
+                      onStatusChange={setVoiceStatus}
+                    />
                   </View>
                 </View>
               )}
@@ -711,6 +721,16 @@ export function FreshClearanceModal({
                             style={styles.availQtyInput}
                             maxLength={24}
                           />
+                          <VoiceMicButton
+                            value=""
+                            onChangeText={spoken => {
+                              const extracted = extractSpokenPrice(spoken);
+                              updateRow(row.key, { availableQtyText: extracted || spoken });
+                            }}
+                            language={language}
+                            compact
+                            onStatusChange={setVoiceStatus}
+                          />
                         </View>
 
                         <View style={styles.unitChipsRow}>
@@ -793,14 +813,23 @@ export function FreshClearanceModal({
               </View>
 
               {validPreset === 'custom' && (
-                <TextInput
-                  value={customValidText}
-                  onChangeText={setCustomValidText}
-                  placeholder={t.clearanceValidCustomPlaceholder}
-                  placeholderTextColor="#94A3B8"
-                  style={styles.customValidInput}
-                  maxLength={60}
-                />
+                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 8 }}>
+                  <TextInput
+                    value={customValidText}
+                    onChangeText={setCustomValidText}
+                    placeholder={t.clearanceValidCustomPlaceholder}
+                    placeholderTextColor="#94A3B8"
+                    style={[styles.customValidInput, { flex: 1, marginTop: 0 }]}
+                    maxLength={60}
+                  />
+                  <VoiceMicButton
+                    value={customValidText}
+                    onChangeText={setCustomValidText}
+                    language={language}
+                    compact
+                    onStatusChange={setVoiceStatus}
+                  />
+                </View>
               )}
 
               <View style={{ marginTop: 10 }}>

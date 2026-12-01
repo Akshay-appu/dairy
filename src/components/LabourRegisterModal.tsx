@@ -42,7 +42,7 @@ import {
 } from '../utils/format';
 import { copyToClipboard, shareTextMessage } from '../utils/share';
 import { PrimaryButton, SecondaryButton } from './Buttons';
-import { VoiceMicButton } from './FormField';
+import { VoiceMicButton, VoiceTextInput } from './FormField';
 
 export function LabourRegisterModal({
   visible,
@@ -546,13 +546,13 @@ export function LabourRegisterModal({
 
                 <View style={{ flex: 1 }}>
                   <Text style={styles.fieldLabel}>{t.labourPhoneOptional}</Text>
-                  <TextInput
-                    style={styles.input}
+                  <VoiceTextInput
                     value={workerPhone}
                     onChangeText={setWorkerPhone}
-                    keyboardType="phone-pad"
+                    numericMode="phone"
                     placeholder="9876543210"
-                    placeholderTextColor="#94a3b8"
+                    language={language}
+                    onStatusChange={setVoiceStatus}
                   />
                 </View>
               </View>
@@ -733,18 +733,19 @@ export function LabourRegisterModal({
                       </View>
 
                       <View style={styles.advanceRow}>
-                        <TextInput
-                          style={[styles.input, styles.advanceInput]}
+                        <VoiceTextInput
                           value={advanceValue}
                           onChangeText={txt =>
                             setAdvanceDrafts(prev => ({
                               ...prev,
-                              [draftKey]: sanitizeTypedPrice(txt),
+                              [draftKey]: txt,
                             }))
                           }
-                          keyboardType="decimal-pad"
+                          numericMode="decimal"
                           placeholder={t.labourAdvancePlaceholder}
-                          placeholderTextColor="#94a3b8"
+                          language={language}
+                          onStatusChange={setVoiceStatus}
+                          containerStyle={{ flex: 1, minHeight: 38 }}
                         />
                         <TouchableOpacity
                           onPress={() => void handleSaveAdvance(worker)}

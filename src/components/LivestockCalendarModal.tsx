@@ -39,7 +39,7 @@ import {
   todayDateString,
 } from '../utils/format';
 import { PrimaryButton, SecondaryButton } from './Buttons';
-import { VoiceMicButton } from './FormField';
+import { VoiceMicButton, VoiceTextInput } from './FormField';
 
 const SPECIES_LIST: LivestockSpecies[] = ['cow', 'buffalo', 'goat', 'sheep', 'other'];
 const VACCINE_PRESETS = ['FMD', 'HS', 'BQ', 'Deworming'] as const;
@@ -463,12 +463,12 @@ export function LivestockCalendarModal({
               <View style={[styles.twoColRow, isMobile && styles.twoColRowStack]}>
                 <View style={{ flex: 1 }}>
                   <Text style={styles.fieldLabel}>{t.livestockBreedOptional}</Text>
-                  <TextInput
-                    style={styles.input}
+                  <VoiceTextInput
                     value={breed}
                     onChangeText={setBreed}
                     placeholder={t.livestockBreedPlaceholder}
-                    placeholderTextColor="#94a3b8"
+                    language={language}
+                    onStatusChange={setVoiceStatus}
                   />
                 </View>
                 <View style={{ flex: 1 }}>
@@ -495,12 +495,12 @@ export function LivestockCalendarModal({
 
               <View style={styles.vacSection}>
                 <Text style={styles.vacSectionTitle}>{t.livestockVaccinationLabel}</Text>
-                <TextInput
-                  style={styles.input}
+                <VoiceTextInput
                   value={lastVacName}
                   onChangeText={setLastVacName}
                   placeholder={t.livestockVaccinePlaceholder}
-                  placeholderTextColor="#94a3b8"
+                  language={language}
+                  onStatusChange={setVoiceStatus}
                 />
                 <View style={styles.chipWrap}>
                   {VACCINE_PRESETS.map(v => (
@@ -579,12 +579,12 @@ export function LivestockCalendarModal({
               </View>
 
               <Text style={styles.fieldLabel}>{t.notesOptional}</Text>
-              <TextInput
-                style={styles.input}
+              <VoiceTextInput
                 value={note}
                 onChangeText={setNote}
                 placeholder={t.livestockNotePlaceholder}
-                placeholderTextColor="#94a3b8"
+                language={language}
+                onStatusChange={setVoiceStatus}
               />
 
               {formError ? <Text style={styles.errorText}>{formError}</Text> : null}
@@ -688,12 +688,12 @@ export function LivestockCalendarModal({
 
                 {editingVacId === animal.id ? (
                   <View style={styles.vacEditDrawer}>
-                    <TextInput
-                      style={styles.input}
+                    <VoiceTextInput
                       value={vacDraftName}
                       onChangeText={setVacDraftName}
                       placeholder={t.livestockVaccinePlaceholder}
-                      placeholderTextColor="#94a3b8"
+                      language={language}
+                      onStatusChange={setVoiceStatus}
                     />
                     <View style={styles.twoColRow}>
                       <TextInput

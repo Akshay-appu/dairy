@@ -7,6 +7,10 @@
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "light",
+    "notification": {
+      "icon": "./assets/notification-icon.png",
+      "color": "#1B5E20"
+    },
     "ios": {
       "bundleIdentifier": "com.bhoomishakti.diary",
       "supportsTablet": true
@@ -51,7 +55,7 @@
       [
         "expo-notifications",
         {
-          "icon": "./assets/icon.png",
+          "icon": "./assets/notification-icon.png",
           "color": "#1B5E20",
           "defaultChannel": "farm-alarms-v3",
           "sounds": [

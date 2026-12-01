@@ -38,7 +38,7 @@ import {
   todayDateString,
 } from '../utils/format';
 import { PrimaryButton, SecondaryButton } from './Buttons';
-import { VoiceMicButton } from './FormField';
+import { VoiceMicButton, VoiceTextInput } from './FormField';
 import { TankMixCalculatorModal } from './TankMixCalculatorModal';
 
 const PHI_PRESETS = [3, 5, 7, 14] as const;
@@ -447,12 +447,12 @@ export function SpraySafetyModal({
               ) : null}
 
               <Text style={styles.fieldLabel}>{t.sprayPlotOptionalLabel}</Text>
-              <TextInput
-                style={styles.input}
+              <VoiceTextInput
                 value={plotName}
                 onChangeText={setPlotName}
                 placeholder={t.sprayPlotPlaceholder}
-                placeholderTextColor="#94a3b8"
+                language={language}
+                onStatusChange={setVoiceStatus}
               />
               {plotQuickChips.length > 0 ? (
                 <View style={styles.chipWrap}>
@@ -510,13 +510,13 @@ export function SpraySafetyModal({
                 </View>
                 <View style={{ flex: 1 }}>
                   <Text style={styles.fieldLabel}>{t.sprayPhiDaysLabel}</Text>
-                  <TextInput
-                    style={styles.input}
+                  <VoiceTextInput
                     value={phiDaysText}
-                    onChangeText={txt => setPhiDaysText(txt.replace(/[^0-9]/g, ''))}
-                    keyboardType="number-pad"
+                    onChangeText={setPhiDaysText}
+                    numericMode="integer"
                     placeholder="7"
-                    placeholderTextColor="#94a3b8"
+                    language={language}
+                    onStatusChange={setVoiceStatus}
                   />
                 </View>
               </View>
@@ -555,12 +555,12 @@ export function SpraySafetyModal({
               </View>
 
               <Text style={styles.fieldLabel}>{t.notesOptional}</Text>
-              <TextInput
-                style={styles.input}
+              <VoiceTextInput
                 value={note}
                 onChangeText={setNote}
                 placeholder={t.sprayNotePlaceholder}
-                placeholderTextColor="#94a3b8"
+                language={language}
+                onStatusChange={setVoiceStatus}
               />
 
               {formError ? <Text style={styles.errorText}>{formError}</Text> : null}

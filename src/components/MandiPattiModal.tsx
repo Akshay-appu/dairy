@@ -41,7 +41,6 @@ import {
   uploadFileToBsDiaryDriveFolder,
 } from '../services/googleDriveSync';
 import { GREEN, INK, LIGHT_GREEN, MUTED } from '../theme';
-import { sanitizeTypedPrice } from '../utils/billing';
 import {
   formatINR,
   formatShortDate,
@@ -51,7 +50,7 @@ import {
 } from '../utils/format';
 import { uuidv4 } from '../utils/uuid';
 import { PrimaryButton, SecondaryButton } from './Buttons';
-import { VoiceMicButton } from './FormField';
+import { VoiceTextInput } from './FormField';
 
 const COMMISSION_PRESETS = [4, 6, 8, 10] as const;
 const MANDI_UNITS: MandiUnit[] = ['kg', 'crates', 'bags'];
@@ -578,62 +577,46 @@ export function MandiPattiModal({
               </View>
 
               <Text style={styles.fieldLabel}>{t.pattiAgentNameLabel}</Text>
-              <View style={styles.inputWithMic}>
-                <TextInput
-                  style={[styles.input, { flex: 1 }]}
-                  value={agentName}
-                  onChangeText={setAgentName}
-                  placeholder={t.pattiAgentNamePlaceholder}
-                  placeholderTextColor="#94a3b8"
-                />
-                <VoiceMicButton
-                  value={agentName}
-                  language={language}
-                  onChangeText={spoken => setAgentName(spoken)}
-                  onStatusChange={setVoiceStatus}
-                />
-              </View>
+              <VoiceTextInput
+                value={agentName}
+                onChangeText={setAgentName}
+                placeholder={t.pattiAgentNamePlaceholder}
+                language={language}
+                onStatusChange={setVoiceStatus}
+              />
 
               <View style={[styles.twoColRow, isMobile && styles.twoColRowStack]}>
                 <View style={{ flex: 1 }}>
                   <Text style={styles.fieldLabel}>{t.pattiMandiNameLabel}</Text>
-                  <TextInput
-                    style={styles.input}
+                  <VoiceTextInput
                     value={mandiName}
                     onChangeText={setMandiName}
                     placeholder={t.pattiMandiPlaceholder}
-                    placeholderTextColor="#94a3b8"
+                    language={language}
+                    onStatusChange={setVoiceStatus}
                   />
                 </View>
                 <View style={{ flex: 1 }}>
                   <Text style={styles.fieldLabel}>{t.pattiAgentPhoneLabel}</Text>
-                  <TextInput
-                    style={styles.input}
+                  <VoiceTextInput
                     value={agentPhone}
                     onChangeText={setAgentPhone}
-                    keyboardType="phone-pad"
+                    numericMode="phone"
                     placeholder="9876543210"
-                    placeholderTextColor="#94a3b8"
+                    language={language}
+                    onStatusChange={setVoiceStatus}
                   />
                 </View>
               </View>
 
               <Text style={styles.fieldLabel}>{t.cropOpCropNameLabel}</Text>
-              <View style={styles.inputWithMic}>
-                <TextInput
-                  style={[styles.input, { flex: 1 }]}
-                  value={cropName}
-                  onChangeText={setCropName}
-                  placeholder={t.cropOpCropNamePlaceholder}
-                  placeholderTextColor="#94a3b8"
-                />
-                <VoiceMicButton
-                  value={cropName}
-                  language={language}
-                  onChangeText={spoken => setCropName(spoken)}
-                  onStatusChange={setVoiceStatus}
-                />
-              </View>
+              <VoiceTextInput
+                value={cropName}
+                onChangeText={setCropName}
+                placeholder={t.cropOpCropNamePlaceholder}
+                language={language}
+                onStatusChange={setVoiceStatus}
+              />
               {cropQuickChips.length > 0 ? (
                 <View style={styles.chipWrap}>
                   {cropQuickChips.map(name => (
@@ -689,31 +672,31 @@ export function MandiPattiModal({
                 </View>
               </View>
 
-              <View style={styles.twoColRow}>
+              <View style={[styles.twoColRow, isMobile && styles.twoColRowStack]}>
                 <View style={{ flex: 1 }}>
                   <Text style={styles.fieldLabel}>
                     {t.pattiQtyLabel} ({unitLabel(unit)})
                   </Text>
-                  <TextInput
-                    style={styles.input}
+                  <VoiceTextInput
                     value={qtyText}
-                    onChangeText={txt => setQtyText(sanitizeTypedPrice(txt))}
-                    keyboardType="decimal-pad"
+                    onChangeText={setQtyText}
+                    numericMode="decimal"
                     placeholder="20"
-                    placeholderTextColor="#94a3b8"
+                    language={language}
+                    onStatusChange={setVoiceStatus}
                   />
                 </View>
                 <View style={{ flex: 1 }}>
                   <Text style={styles.fieldLabel}>
                     {t.pattiRateLabel} (₹/{unitLabel(unit)})
                   </Text>
-                  <TextInput
-                    style={styles.input}
+                  <VoiceTextInput
                     value={rateText}
-                    onChangeText={txt => setRateText(sanitizeTypedPrice(txt))}
-                    keyboardType="decimal-pad"
+                    onChangeText={setRateText}
+                    numericMode="decimal"
                     placeholder="650"
-                    placeholderTextColor="#94a3b8"
+                    language={language}
+                    onStatusChange={setVoiceStatus}
                   />
                 </View>
               </View>
@@ -723,14 +706,15 @@ export function MandiPattiModal({
                 <Text style={styles.deductionsHeading}>{t.pattiDeductionsHeading}</Text>
 
                 <Text style={styles.fieldLabel}>{t.pattiCommissionPctLabel}</Text>
-                <View style={styles.commRow}>
-                  <TextInput
-                    style={[styles.input, { width: 82 }]}
+                <View style={[styles.commRow, isMobile && styles.twoColRowStack]}>
+                  <VoiceTextInput
                     value={commissionPctText}
-                    onChangeText={txt => setCommissionPctText(sanitizeTypedPrice(txt))}
-                    keyboardType="decimal-pad"
+                    onChangeText={setCommissionPctText}
+                    numericMode="decimal"
                     placeholder="6"
-                    placeholderTextColor="#94a3b8"
+                    language={language}
+                    onStatusChange={setVoiceStatus}
+                    containerStyle={!isMobile ? { width: 155 } : undefined}
                   />
                   <View style={styles.chipWrap}>
                     {COMMISSION_PRESETS.map(pct => (
@@ -755,52 +739,52 @@ export function MandiPattiModal({
                   </View>
                 </View>
 
-                <View style={styles.twoColRow}>
+                <View style={[styles.twoColRow, isMobile && styles.twoColRowStack]}>
                   <View style={{ flex: 1 }}>
                     <Text style={styles.fieldLabel}>{t.pattiHamaliLabel}</Text>
-                    <TextInput
-                      style={styles.input}
+                    <VoiceTextInput
                       value={hamaliText}
-                      onChangeText={txt => setHamaliText(sanitizeTypedPrice(txt))}
-                      keyboardType="decimal-pad"
+                      onChangeText={setHamaliText}
+                      numericMode="decimal"
                       placeholder="0"
-                      placeholderTextColor="#94a3b8"
+                      language={language}
+                      onStatusChange={setVoiceStatus}
                     />
                   </View>
                   <View style={{ flex: 1 }}>
                     <Text style={styles.fieldLabel}>{t.pattiWeighingLabel}</Text>
-                    <TextInput
-                      style={styles.input}
+                    <VoiceTextInput
                       value={weighingText}
-                      onChangeText={txt => setWeighingText(sanitizeTypedPrice(txt))}
-                      keyboardType="decimal-pad"
+                      onChangeText={setWeighingText}
+                      numericMode="decimal"
                       placeholder="0"
-                      placeholderTextColor="#94a3b8"
+                      language={language}
+                      onStatusChange={setVoiceStatus}
                     />
                   </View>
                 </View>
 
-                <View style={styles.twoColRow}>
+                <View style={[styles.twoColRow, isMobile && styles.twoColRowStack]}>
                   <View style={{ flex: 1 }}>
                     <Text style={styles.fieldLabel}>{t.pattiTransportLabel}</Text>
-                    <TextInput
-                      style={styles.input}
+                    <VoiceTextInput
                       value={transportText}
-                      onChangeText={txt => setTransportText(sanitizeTypedPrice(txt))}
-                      keyboardType="decimal-pad"
+                      onChangeText={setTransportText}
+                      numericMode="decimal"
                       placeholder="0"
-                      placeholderTextColor="#94a3b8"
+                      language={language}
+                      onStatusChange={setVoiceStatus}
                     />
                   </View>
                   <View style={{ flex: 1 }}>
                     <Text style={styles.fieldLabel}>{t.pattiOtherDedLabel}</Text>
-                    <TextInput
-                      style={styles.input}
+                    <VoiceTextInput
                       value={otherDedText}
-                      onChangeText={txt => setOtherDedText(sanitizeTypedPrice(txt))}
-                      keyboardType="decimal-pad"
+                      onChangeText={setOtherDedText}
+                      numericMode="decimal"
                       placeholder="0"
-                      placeholderTextColor="#94a3b8"
+                      language={language}
+                      onStatusChange={setVoiceStatus}
                     />
                   </View>
                 </View>
@@ -835,13 +819,13 @@ export function MandiPattiModal({
               </View>
 
               <Text style={styles.fieldLabel}>{t.pattiInitialReceivedLabel}</Text>
-              <TextInput
-                style={styles.input}
+              <VoiceTextInput
                 value={receivedText}
-                onChangeText={txt => setReceivedText(sanitizeTypedPrice(txt))}
-                keyboardType="decimal-pad"
+                onChangeText={setReceivedText}
+                numericMode="decimal"
                 placeholder="0"
-                placeholderTextColor="#94a3b8"
+                language={language}
+                onStatusChange={setVoiceStatus}
               />
 
               {/* Optional Patti Photo */}
@@ -882,12 +866,12 @@ export function MandiPattiModal({
               ) : null}
 
               <Text style={styles.fieldLabel}>{t.notesOptional}</Text>
-              <TextInput
-                style={styles.input}
+              <VoiceTextInput
                 value={note}
                 onChangeText={setNote}
                 placeholder={t.pattiNotePlaceholder}
-                placeholderTextColor="#94a3b8"
+                language={language}
+                onStatusChange={setVoiceStatus}
               />
 
               {formError ? <Text style={styles.errorText}>{formError}</Text> : null}
@@ -1175,13 +1159,14 @@ export function MandiPattiModal({
 
                   {payOpenId === patti.id && !isSettled ? (
                     <View style={styles.payDrawer}>
-                      <TextInput
-                        style={[styles.input, { flex: 1, paddingVertical: 7 }]}
+                      <VoiceTextInput
                         value={payDraftText}
-                        onChangeText={txt => setPayDraftText(sanitizeTypedPrice(txt))}
-                        keyboardType="decimal-pad"
+                        onChangeText={setPayDraftText}
+                        numericMode="decimal"
                         placeholder={String(metrics.pendingBalance)}
-                        placeholderTextColor="#94a3b8"
+                        language={language}
+                        onStatusChange={setVoiceStatus}
+                        containerStyle={{ flex: 1, minHeight: 38 }}
                       />
                       <TouchableOpacity
                         onPress={() => {

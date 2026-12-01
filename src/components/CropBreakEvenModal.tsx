@@ -42,7 +42,7 @@ import {
   todayDateString,
 } from '../utils/format';
 import { PrimaryButton, SecondaryButton } from './Buttons';
-import { VoiceMicButton } from './FormField';
+import { VoiceMicButton, VoiceTextInput } from './FormField';
 
 type ExpenseCategoryKey = 'seeds' | 'fertilizer' | 'labour' | 'diesel' | 'transport' | 'other';
 
@@ -547,12 +547,12 @@ export function CropBreakEvenModal({
                   ) : null}
 
                   <Text style={styles.fieldLabel}>{t.cropOpSeasonLabel}</Text>
-                  <TextInput
-                    style={styles.input}
+                  <VoiceTextInput
                     value={season}
                     onChangeText={setSeason}
                     placeholder={seasonPresets[0]}
-                    placeholderTextColor="#94a3b8"
+                    language={language}
+                    onStatusChange={setVoiceStatus}
                   />
                   <View style={styles.chipWrap}>
                     {seasonPresets.map(preset => (
@@ -579,14 +579,15 @@ export function CropBreakEvenModal({
                   <View style={[styles.twoColRow, isMobile && styles.twoColRowStack]}>
                     <View style={{ flex: 1 }}>
                       <Text style={styles.fieldLabel}>{t.cropOpAreaLabel}</Text>
-                      <View style={styles.areaInputRow}>
-                        <TextInput
-                          style={[styles.input, { flex: 1 }]}
+                      <View style={[styles.areaInputRow, isMobile && styles.twoColRowStack]}>
+                        <VoiceTextInput
                           value={areaValueText}
-                          onChangeText={txt => setAreaValueText(sanitizeTypedPrice(txt))}
-                          keyboardType="decimal-pad"
+                          onChangeText={setAreaValueText}
+                          numericMode="decimal"
                           placeholder="2"
-                          placeholderTextColor="#94a3b8"
+                          language={language}
+                          onStatusChange={setVoiceStatus}
+                          containerStyle={{ flex: 1 }}
                         />
                         <View style={styles.unitToggle}>
                           <TouchableOpacity
@@ -627,13 +628,13 @@ export function CropBreakEvenModal({
 
                     <View style={{ flex: 1 }}>
                       <Text style={styles.fieldLabel}>{t.cropOpExpectedYieldLabel}</Text>
-                      <TextInput
-                        style={styles.input}
+                      <VoiceTextInput
                         value={expectedYieldText}
-                        onChangeText={txt => setExpectedYieldText(sanitizeTypedPrice(txt))}
-                        keyboardType="decimal-pad"
+                        onChangeText={setExpectedYieldText}
+                        numericMode="decimal"
                         placeholder="5000"
-                        placeholderTextColor="#94a3b8"
+                        language={language}
+                        onStatusChange={setVoiceStatus}
                       />
                     </View>
                   </View>
@@ -981,12 +982,12 @@ export function CropBreakEvenModal({
                 </View>
 
                 <Text style={styles.fieldLabel}>{t.notesOptional}</Text>
-                <TextInput
-                  style={styles.input}
+                <VoiceTextInput
                   value={entryNote}
                   onChangeText={setEntryNote}
                   placeholder={t.cropOpNotePlaceholder}
-                  placeholderTextColor="#94a3b8"
+                  language={language}
+                  onStatusChange={setVoiceStatus}
                 />
 
                 {formError ? <Text style={styles.errorText}>{formError}</Text> : null}

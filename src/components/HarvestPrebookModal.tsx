@@ -33,7 +33,6 @@ import {
   shareHarvestPrebookCardPdf,
 } from '../services/billPdf';
 import { GREEN, INK, LIGHT_GREEN, MUTED } from '../theme';
-import { sanitizeTypedPrice } from '../utils/billing';
 import {
   formatINR,
   formatShortDate,
@@ -43,7 +42,7 @@ import {
 } from '../utils/format';
 import { copyToClipboard } from '../utils/share';
 import { PrimaryButton, SecondaryButton } from './Buttons';
-import { VoiceMicButton } from './FormField';
+import { VoiceTextInput } from './FormField';
 
 const GRADES: HarvestGrade[] = ['A', 'B', 'Mix'];
 const UNITS: MandiUnit[] = ['crates', 'bags', 'kg'];
@@ -421,21 +420,13 @@ export function HarvestPrebookModal({
               </View>
 
               <Text style={styles.fieldLabel}>{t.cropOpCropNameLabel}</Text>
-              <View style={styles.inputWithMic}>
-                <TextInput
-                  style={[styles.input, { flex: 1 }]}
-                  value={cropName}
-                  onChangeText={setCropName}
-                  placeholder={t.cropOpCropNamePlaceholder}
-                  placeholderTextColor="#94a3b8"
-                />
-                <VoiceMicButton
-                  value={cropName}
-                  language={language}
-                  onChangeText={spoken => setCropName(spoken)}
-                  onStatusChange={setVoiceStatus}
-                />
-              </View>
+              <VoiceTextInput
+                value={cropName}
+                onChangeText={setCropName}
+                placeholder={t.cropOpCropNamePlaceholder}
+                language={language}
+                onStatusChange={setVoiceStatus}
+              />
               {cropQuickChips.length > 0 ? (
                 <View style={styles.chipWrap}>
                   {cropQuickChips.map(name => (
@@ -496,31 +487,31 @@ export function HarvestPrebookModal({
                 ))}
               </View>
 
-              <View style={styles.twoColRow}>
+              <View style={[styles.twoColRow, isMobile && styles.twoColRowStack]}>
                 <View style={{ flex: 1 }}>
                   <Text style={styles.fieldLabel}>
                     {t.prebookAvailQtyLabel} ({unitLabel(unit)})
                   </Text>
-                  <TextInput
-                    style={styles.input}
+                  <VoiceTextInput
                     value={qtyText}
-                    onChangeText={txt => setQtyText(sanitizeTypedPrice(txt))}
-                    keyboardType="decimal-pad"
+                    onChangeText={setQtyText}
+                    numericMode="decimal"
                     placeholder="25"
-                    placeholderTextColor="#94a3b8"
+                    language={language}
+                    onStatusChange={setVoiceStatus}
                   />
                 </View>
                 <View style={{ flex: 1 }}>
                   <Text style={styles.fieldLabel}>
                     {t.prebookFarmGateRateLabel} (₹/{unitLabel(unit)})
                   </Text>
-                  <TextInput
-                    style={styles.input}
+                  <VoiceTextInput
                     value={rateText}
-                    onChangeText={txt => setRateText(sanitizeTypedPrice(txt))}
-                    keyboardType="decimal-pad"
+                    onChangeText={setRateText}
+                    numericMode="decimal"
                     placeholder="550"
-                    placeholderTextColor="#94a3b8"
+                    language={language}
+                    onStatusChange={setVoiceStatus}
                   />
                 </View>
               </View>
@@ -576,12 +567,12 @@ export function HarvestPrebookModal({
               </View>
 
               <Text style={styles.fieldLabel}>{t.prebookPickupWindowLabel}</Text>
-              <TextInput
-                style={styles.input}
+              <VoiceTextInput
                 value={pickupWindow}
                 onChangeText={setPickupWindow}
                 placeholder={PICKUP_WINDOWS[0]}
-                placeholderTextColor="#94a3b8"
+                language={language}
+                onStatusChange={setVoiceStatus}
               />
               <View style={styles.chipWrap}>
                 {PICKUP_WINDOWS.map(win => (
@@ -605,34 +596,34 @@ export function HarvestPrebookModal({
               <View style={[styles.twoColRow, isMobile && styles.twoColRowStack]}>
                 <View style={{ flex: 1 }}>
                   <Text style={styles.fieldLabel}>{t.prebookLocationLabel}</Text>
-                  <TextInput
-                    style={styles.input}
+                  <VoiceTextInput
                     value={farmLocation}
                     onChangeText={setFarmLocation}
                     placeholder={t.prebookLocationPlaceholder}
-                    placeholderTextColor="#94a3b8"
+                    language={language}
+                    onStatusChange={setVoiceStatus}
                   />
                 </View>
                 <View style={{ flex: 1 }}>
                   <Text style={styles.fieldLabel}>{t.prebookContactLabel}</Text>
-                  <TextInput
-                    style={styles.input}
+                  <VoiceTextInput
                     value={contactPhone}
                     onChangeText={setContactPhone}
-                    keyboardType="phone-pad"
+                    numericMode="phone"
                     placeholder="9876543210"
-                    placeholderTextColor="#94a3b8"
+                    language={language}
+                    onStatusChange={setVoiceStatus}
                   />
                 </View>
               </View>
 
               <Text style={styles.fieldLabel}>{t.notesOptional}</Text>
-              <TextInput
-                style={styles.input}
+              <VoiceTextInput
                 value={note}
                 onChangeText={setNote}
                 placeholder={t.prebookNotePlaceholder}
-                placeholderTextColor="#94a3b8"
+                language={language}
+                onStatusChange={setVoiceStatus}
               />
 
               {formError ? <Text style={styles.errorText}>{formError}</Text> : null}
