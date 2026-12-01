@@ -489,6 +489,187 @@ export async function shareFreshStockPdf(params: {
 }
 
 
+export type FreshClearancePdfItem = {
+  name: string;
+  originalRate: number;
+  clearanceRate: number;
+  discountPct: number;
+  unitLabel: string;
+  availableQty?: string;
+};
+
+export function buildFreshClearanceHtml(params: {
+  shopIdentity: ResolvedShopIdentity;
+  locationLabel?: string;
+  dateFormatted: string;
+  validUntil: string;
+  items: FreshClearancePdfItem[];
+  pickupNote?: string;
+  t: Copy;
+  language: Language;
+}): string {
+  const {
+    shopIdentity,
+    locationLabel,
+    dateFormatted,
+    validUntil,
+    items,
+    pickupNote,
+    t,
+    language,
+  } = params;
+
+  const rowsHtml = items
+    .map((item, idx) => {
+      const hasDiscount = item.discountPct > 0 && item.originalRate > item.clearanceRate;
+      const origDisplay =
+        item.originalRate > 0
+          ? `<span style="text-decoration:line-through;color:#64748B;">${escapeHtml(formatINR(item.originalRate))}${escapeHtml(item.unitLabel)}</span>`
+          : '<span style="color:#94A3B8;">-</span>';
+      const dealDisplay = `${escapeHtml(formatINR(item.clearanceRate))}${escapeHtml(item.unitLabel)}`;
+      const discountBadge = hasDiscount
+        ? `<span style="display:inline-block;background:#FEF3C7;color:#92400E;border:1px solid #F59E0B;border-radius:6px;padding:2px 7px;font-size:11px;font-weight:800;white-space:nowrap;">-${item.discountPct}%</span>`
+        : '<span style="color:#64748B;">-</span>';
+      const qtyDisplay = item.availableQty?.trim()
+        ? escapeHtml(item.availableQty.trim())
+        : '<span style="color:#94A3B8;">-</span>';
+
+      return `
+      <tr>
+        <td style="padding:10px 7px;border-bottom:1px solid #E5EFE7;text-align:center;color:#1B5E20;font-weight:800;width:30px;">${idx + 1}</td>
+        <td style="padding:10px 7px;border-bottom:1px solid #E5EFE7;font-weight:800;color:#16241B;">${escapeHtml(item.name)}</td>
+        <td style="padding:10px 7px;border-bottom:1px solid #E5EFE7;text-align:right;font-size:12px;white-space:nowrap;">${origDisplay}</td>
+        <td style="padding:10px 7px;border-bottom:1px solid #E5EFE7;text-align:right;font-weight:900;font-size:15px;color:#1B5E20;white-space:nowrap;">${dealDisplay}</td>
+        <td style="padding:10px 7px;border-bottom:1px solid #E5EFE7;text-align:center;">${discountBadge}</td>
+        <td style="padding:10px 7px;border-bottom:1px solid #E5EFE7;text-align:right;font-size:12px;font-weight:700;color:#334155;white-space:nowrap;">${qtyDisplay}</td>
+      </tr>`;
+    })
+    .join('');
+
+  const ownerLineParts = [
+    shopIdentity.ownerName
+      ? `${escapeHtml(t.billOwnerLabel)}: ${escapeHtml(shopIdentity.ownerName)}`
+      : '',
+    shopIdentity.shopPhone
+      ? `${escapeHtml(t.billPhoneLabel)}: ${escapeHtml(shopIdentity.shopPhone)}`
+      : '',
+  ].filter(Boolean);
+
+  return `<!DOCTYPE html>
+<html lang="${escapeHtml(language)}">
+<head>
+  <meta charset="utf-8" />
+  <title>${escapeHtml(t.clearanceTitle)} - ${escapeHtml(shopIdentity.shopName)}</title>
+  <style>
+    @page { size: auto; margin: 12mm; }
+    body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; color: #16241B; margin: 0; padding: 0; }
+    .wrap { max-width: 620px; margin: 0 auto; border: 2px solid #1B5E20; border-radius: 16px; overflow: hidden; }
+    .hdr { background: linear-gradient(135deg, #14532D 0%, #1B5E20 100%); color: #FFFFFF; padding: 20px 22px; display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; }
+    .badge { display: inline-block; background: #F59E0B; color: #16241B; border-radius: 8px; padding: 4px 10px; font-size: 11px; font-weight: 900; letter-spacing: 0.6px; text-transform: uppercase; margin-bottom: 7px; }
+    .shop { margin: 0; font-size: 23px; font-weight: 900; line-height: 1.2; }
+    .owner { margin: 5px 0 0; font-size: 13px; font-weight: 600; color: #E8F5E9; }
+    .date-pill { background: rgba(255,255,255,0.16); border: 1px solid rgba(255,255,255,0.32); border-radius: 10px; padding: 7px 11px; font-size: 12px; font-weight: 800; white-space: nowrap; text-align: right; }
+    .meta { padding: 11px 22px; background: #F4FAF5; border-bottom: 1px solid #DCECE0; font-size: 13px; color: #183326; }
+    .body { padding: 16px 20px; }
+    .tbl { width: 100%; border-collapse: collapse; font-size: 13px; }
+    .tbl th { text-align: left; padding: 9px 7px; background: #EDF7EE; border-bottom: 2px solid #A5D6A7; color: #1B5E20; font-size: 11px; text-transform: uppercase; letter-spacing: 0.3px; }
+    .note-box { margin-top: 14px; padding: 11px 14px; border-radius: 10px; background: #F4FAF5; border: 1px solid #CBE0CF; font-size: 13px; line-height: 1.5; }
+    .note-title { font-size: 11px; font-weight: 800; text-transform: uppercase; color: #1B5E20; margin-bottom: 3px; }
+    .valid-box { margin-top: 14px; padding: 11px 14px; border-radius: 10px; background: #FFFBEB; border: 1.5px solid #F59E0B; color: #92400E; font-size: 13px; font-weight: 800; text-align: center; }
+    .ftr { padding: 11px 20px; text-align: center; font-size: 11px; color: #5C6F62; background: #F9FCF9; border-top: 1px solid #E5EFE7; font-weight: 600; }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <div class="hdr">
+      <div>
+        <div class="badge">${escapeHtml(t.clearanceBannerBadge)}</div>
+        <div class="shop">${escapeHtml(shopIdentity.shopName)}</div>
+        ${ownerLineParts.length > 0 ? `<div class="owner">${ownerLineParts.join(' &middot; ')}</div>` : ''}
+      </div>
+      <div class="date-pill">${escapeHtml(dateFormatted)}</div>
+    </div>
+    ${
+      locationLabel
+        ? `<div class="meta"><strong>${escapeHtml(t.freshStockMsgLocation)}:</strong> ${escapeHtml(locationLabel)}</div>`
+        : ''
+    }
+    <div class="body">
+      <table class="tbl">
+        <thead>
+          <tr>
+            <th style="text-align:center;width:30px;">#</th>
+            <th>${escapeHtml(t.freshStockItemCol)}</th>
+            <th style="text-align:right;">${escapeHtml(t.clearanceOrigRateCol)}</th>
+            <th style="text-align:right;">${escapeHtml(t.clearanceDealRateCol)}</th>
+            <th style="text-align:center;">${escapeHtml(t.clearanceDiscountCol)}</th>
+            <th style="text-align:right;">${escapeHtml(t.clearanceAvailQtyCol)}</th>
+          </tr>
+        </thead>
+        <tbody>${rowsHtml}</tbody>
+      </table>
+      ${
+        pickupNote?.trim()
+          ? `<div class="note-box">
+               <div class="note-title">${escapeHtml(t.clearanceNoteLabel)}</div>
+               <div>${escapeHtml(pickupNote.trim())}</div>
+             </div>`
+          : ''
+      }
+      <div class="valid-box">${escapeHtml(t.clearanceValidPrefix)} ${escapeHtml(validUntil)}</div>
+    </div>
+    <div class="ftr">${escapeHtml(t.webReceiptPoweredBy)}</div>
+  </div>
+</body>
+</html>`;
+}
+
+export async function shareFreshClearancePdf(params: {
+  shopIdentity: ResolvedShopIdentity;
+  locationLabel?: string;
+  dateFormatted: string;
+  validUntil: string;
+  items: FreshClearancePdfItem[];
+  pickupNote?: string;
+  t: Copy;
+  language: Language;
+}): Promise<void> {
+  const html = buildFreshClearanceHtml(params);
+
+  if (Platform.OS === 'web') {
+    printHtmlOnWeb(html);
+    return;
+  }
+
+  const { uri } = await Print.printToFileAsync({ html, base64: false });
+  const baseDir = FileSystem.cacheDirectory ?? FileSystem.documentDirectory;
+  let finalUri = uri;
+
+  if (baseDir) {
+    const safeShop = sanitizeFilenamePart(params.shopIdentity.shopName);
+    const namedUri = `${baseDir}BhoomiShakti-Evening-Clearance-${safeShop}-${todayDateString()}.pdf`;
+    try {
+      await FileSystem.deleteAsync(namedUri, { idempotent: true });
+      await FileSystem.moveAsync({ from: uri, to: namedUri });
+      finalUri = namedUri;
+    } catch {
+      finalUri = uri;
+    }
+  }
+
+  const canShare = await Sharing.isAvailableAsync();
+  if (!canShare) {
+    throw new Error(params.t.exportSharingUnavailable);
+  }
+
+  await Sharing.shareAsync(finalUri, {
+    mimeType: 'application/pdf',
+    dialogTitle: params.t.clearancePdfDialogTitle,
+    UTI: 'com.adobe.pdf',
+  });
+}
+
+
 export function buildDailyGallaHtml(params: {
   summary: DailyGallaSummary;
   shopIdentity: ResolvedShopIdentity;

@@ -12,6 +12,7 @@ import * as SQLite from 'expo-sqlite';
 import { PrimaryButton, SecondaryButton } from '../components/Buttons';
 import { CustomerKhataModal } from '../components/CustomerKhataModal';
 import { EmptyState } from '../components/EmptyState';
+import { FreshClearanceModal } from '../components/FreshClearanceModal';
 import { FreshStockShareModal } from '../components/FreshStockShareModal';
 import { GallaSummaryModal } from '../components/GallaSummaryModal';
 import { OwnerLockModal } from '../components/OwnerLockModal';
@@ -122,6 +123,7 @@ export function MarketScreen({
 
   const [modalVisible, setModalVisible] = useState(false);
   const [freshStockVisible, setFreshStockVisible] = useState(false);
+  const [freshClearanceVisible, setFreshClearanceVisible] = useState(false);
   const [rateBookVisible, setRateBookVisible] = useState(false);
   const [gallaVisible, setGallaVisible] = useState(false);
   const [khataVisible, setKhataVisible] = useState(false);
@@ -336,6 +338,13 @@ export function MarketScreen({
             icon={<Ionicons name="leaf-outline" size={16} color={GREEN} />}
             label={t.freshStockBtn}
             onPress={() => setFreshStockVisible(true)}
+          />
+        </View>
+        <View style={{ flex: 1, minWidth: 165 }}>
+          <SecondaryButton
+            icon={<Ionicons name="flash-outline" size={16} color={GREEN} />}
+            label={t.clearanceBtn}
+            onPress={() => setFreshClearanceVisible(true)}
           />
         </View>
         <View style={{ flex: 1, minWidth: 165 }}>
@@ -794,6 +803,19 @@ export function MarketScreen({
         t={t}
         language={language}
         onClose={() => setFreshStockVisible(false)}
+        onError={onError}
+      />
+
+      <FreshClearanceModal
+        visible={freshClearanceVisible}
+        isMobile={isMobile}
+        db={db ?? null}
+        workspaceId={workspaceId}
+        workspaceName={workspaceName}
+        farmProfile={farmProfile}
+        t={t}
+        language={language}
+        onClose={() => setFreshClearanceVisible(false)}
         onError={onError}
       />
 

@@ -808,6 +808,47 @@ export type Copy = {
   gallaAverageMargin: string;
   gallaTopProfitableItem: string;
   gallaProfitEmptyHint: string;
+
+  // Phase 2 Sprint 16 — 6 PM Evening Fresh Clearance WhatsApp Status Generator
+  clearanceBtn: string;
+  clearanceTitle: string;
+  clearanceSubtitle: string;
+  clearanceBannerBadge: string;
+  clearanceDiscountPresetLabel: string;
+  clearancePreset10: string;
+  clearancePreset20: string;
+  clearancePreset30: string;
+  clearancePresetCustomPct: string;
+  clearancePresetDirectPrice: string;
+  clearanceCustomPctInputLabel: string;
+  clearanceFromRateBook: string;
+  clearanceRegularPriceLabel: string;
+  clearanceDealPriceLabel: string;
+  clearanceAvailQtyPlaceholder: string;
+  clearanceAddCustomItemBtn: string;
+  clearanceValidUntilLabel: string;
+  clearanceValid9Pm: string;
+  clearanceValid8Pm: string;
+  clearanceValidWhileStockLasts: string;
+  clearanceValidCustom: string;
+  clearanceValidCustomPlaceholder: string;
+  clearanceValidPrefix: string;
+  clearanceNoteLabel: string;
+  clearanceNotePlaceholder: string;
+  clearancePreviewHeading: string;
+  clearanceSharePdfBtn: string;
+  clearanceCopyStatusBtn: string;
+  clearancePdfDialogTitle: string;
+  clearancePdfReadyToast: string;
+  clearanceCopiedToast: string;
+  clearanceEmptyError: string;
+  clearanceOrigRateCol: string;
+  clearanceDealRateCol: string;
+  clearanceDiscountCol: string;
+  clearanceAvailQtyCol: string;
+  clearanceWasLabel: string;
+  clearanceOffWord: string;
+  clearanceQtyShort: string;
 };
 
 export const copy: Record<Language, Copy> = {
@@ -1636,6 +1677,46 @@ export const copy: Record<Language, Copy> = {
     gallaAverageMargin: 'Average Margin',
     gallaTopProfitableItem: 'Top Profitable Item Today',
     gallaProfitEmptyHint: 'Add optional Buy/Cost prices in your Rate Book to track daily net profit automatically.',
+
+    clearanceBtn: 'Evening Fresh Clearance',
+    clearanceTitle: 'Evening Fresh Clearance',
+    clearanceSubtitle: 'Create a 6 PM deal card and WhatsApp Status post to clear remaining fresh stock fast.',
+    clearanceBannerBadge: 'EVENING FRESH CLEARANCE',
+    clearanceDiscountPresetLabel: 'Quick Discount Preset',
+    clearancePreset10: '10% Off',
+    clearancePreset20: '20% Off',
+    clearancePreset30: '30% Off',
+    clearancePresetCustomPct: 'Custom %',
+    clearancePresetDirectPrice: 'Direct ₹',
+    clearanceCustomPctInputLabel: 'Custom Discount (%)',
+    clearanceFromRateBook: 'Pick from Rate Book',
+    clearanceRegularPriceLabel: 'Regular Rate (₹)',
+    clearanceDealPriceLabel: 'Clearance Rate (₹)',
+    clearanceAvailQtyPlaceholder: 'Qty left (e.g. 15 kg)',
+    clearanceAddCustomItemBtn: 'Add Custom Item',
+    clearanceValidUntilLabel: 'Offer Valid Until',
+    clearanceValid9Pm: 'Today till 9:00 PM',
+    clearanceValid8Pm: 'Today till 8:00 PM',
+    clearanceValidWhileStockLasts: 'While stock lasts',
+    clearanceValidCustom: 'Custom',
+    clearanceValidCustomPlaceholder: 'e.g. Today till 10:00 PM',
+    clearanceValidPrefix: 'Valid till:',
+    clearanceNoteLabel: 'Pickup / Shop Note (optional)',
+    clearanceNotePlaceholder: 'e.g. Fresh harvest at counter, call before coming',
+    clearancePreviewHeading: 'WhatsApp Status Preview',
+    clearanceSharePdfBtn: 'Share Deal Card (PDF / WhatsApp)',
+    clearanceCopyStatusBtn: 'Copy WhatsApp Status Text',
+    clearancePdfDialogTitle: 'Share Evening Fresh Clearance Deal Card',
+    clearancePdfReadyToast: 'Evening clearance deal card PDF ready to share.',
+    clearanceCopiedToast: 'WhatsApp Status deal text copied!',
+    clearanceEmptyError: 'Add at least one item with a clearance price first.',
+    clearanceOrigRateCol: 'Regular',
+    clearanceDealRateCol: 'Clearance',
+    clearanceDiscountCol: 'Off',
+    clearanceAvailQtyCol: 'Avail. Qty',
+    clearanceWasLabel: 'was',
+    clearanceOffWord: 'OFF',
+    clearanceQtyShort: 'Qty',
   },
   kn: {
     tagline: 'ಪ್ರತಿ ಹೊಲದ ಕಥೆ, ಒಂದೇ ಡೈರಿಯಲ್ಲಿ',
@@ -2462,6 +2543,46 @@ export const copy: Record<Language, Copy> = {
     gallaAverageMargin: 'ಸರಾಸರಿ ಲಾಭಾಂಶ',
     gallaTopProfitableItem: 'ಇಂದಿನ ಹೆಚ್ಚು ಲಾಭದ ವಸ್ತು',
     gallaProfitEmptyHint: 'ದೈನಂದಿನ ನಿವ್ವಳ ಲಾಭವನ್ನು ಸ್ವಯಂಚಾಲಿತವಾಗಿ ಲೆಕ್ಕಹಾಕಲು ನಿಮ್ಮ ದರ ಪಟ್ಟಿಯಲ್ಲಿ ಐಚ್ಛಿಕ ಖರೀದಿ/ವೆಚ್ಚ ದರಗಳನ್ನು ಸೇರಿಸಿ.',
+
+    clearanceBtn: 'ಸಂಜೆಯ ತಾಜಾ ರಿಯಾಯಿತಿ',
+    clearanceTitle: 'ಸಂಜೆಯ ತಾಜಾ ರಿಯಾಯಿತಿ (ಕ್ಲಿಯರೆನ್ಸ್)',
+    clearanceSubtitle: 'ಉಳಿದ ತಾಜಾ ತರಕಾರಿ ಬೇಗ ಮಾರಲು ಸಂಜೆ 6 ಗಂಟೆಯ ಡೀಲ್ ಕಾರ್ಡ್ ಮತ್ತು WhatsApp ಸ್ಟೇಟಸ್ ರಚಿಸಿ.',
+    clearanceBannerBadge: 'ಸಂಜೆಯ ತಾಜಾ ರಿಯಾಯಿತಿ ಆಫರ್',
+    clearanceDiscountPresetLabel: 'ತ್ವರಿತ ರಿಯಾಯಿತಿ ಆಯ್ಕೆ',
+    clearancePreset10: '10% ರಿಯಾಯಿತಿ',
+    clearancePreset20: '20% ರಿಯಾಯಿತಿ',
+    clearancePreset30: '30% ರಿಯಾಯಿತಿ',
+    clearancePresetCustomPct: 'ಸ್ವಂತ %',
+    clearancePresetDirectPrice: 'ನೇರ ದರ ₹',
+    clearanceCustomPctInputLabel: 'ಸ್ವಂತ ರಿಯಾಯಿತಿ (%)',
+    clearanceFromRateBook: 'ದರ ಪಟ್ಟಿಯಿಂದ ಆಯ್ಕೆಮಾಡಿ',
+    clearanceRegularPriceLabel: 'ಸಾಮಾನ್ಯ ದರ (₹)',
+    clearanceDealPriceLabel: 'ರಿಯಾಯಿತಿ ದರ (₹)',
+    clearanceAvailQtyPlaceholder: 'ಲಭ್ಯ ಪ್ರಮಾಣ (ಉದಾ. 15 ಕೆ.ಜಿ)',
+    clearanceAddCustomItemBtn: 'ಇತರೆ ವಸ್ತು ಸೇರಿಸಿ',
+    clearanceValidUntilLabel: 'ಆಫರ್ ಮಾನ್ಯತೆ ಅವಧಿ',
+    clearanceValid9Pm: 'ಇಂದು ರಾತ್ರಿ 9:00 ರವರೆಗೆ',
+    clearanceValid8Pm: 'ಇಂದು ರಾತ್ರಿ 8:00 ರವರೆಗೆ',
+    clearanceValidWhileStockLasts: 'ಸ್ಟಾಕ್ ಇರುವವರೆಗೆ ಮಾತ್ರ',
+    clearanceValidCustom: 'ಸ್ವಂತ ಸಮಯ',
+    clearanceValidCustomPlaceholder: 'ಉದಾ. ಇಂದು ರಾತ್ರಿ 10:00 ರವರೆಗೆ',
+    clearanceValidPrefix: 'ಮಾನ್ಯತೆ:',
+    clearanceNoteLabel: 'ಅಂಗಡಿ / ಪಿಕಪ್ ಸೂಚನೆ (ಐಚ್ಛಿಕ)',
+    clearanceNotePlaceholder: 'ಉದಾ. ತಾಜಾ ಸರಕು ಲಭ್ಯವಿದೆ, ಬರುವ ಮೊದಲು ಕರೆ ಮಾಡಿ',
+    clearancePreviewHeading: 'WhatsApp ಸ್ಟೇಟಸ್ ಪೂರ್ವವೀಕ್ಷಣೆ',
+    clearanceSharePdfBtn: 'ಡೀಲ್ ಕಾರ್ಡ್ ಹಂಚಿಕೊಳ್ಳಿ (PDF / WhatsApp)',
+    clearanceCopyStatusBtn: 'WhatsApp ಸ್ಟೇಟಸ್ ಪಠ್ಯ ನಕಲಿಸಿ',
+    clearancePdfDialogTitle: 'ಸಂಜೆಯ ತಾಜಾ ರಿಯಾಯಿತಿ ಡೀಲ್ ಕಾರ್ಡ್ ಹಂಚಿಕೊಳ್ಳಿ',
+    clearancePdfReadyToast: 'ರಿಯಾಯಿತಿ ಡೀಲ್ ಕಾರ್ಡ್ PDF ಹಂಚಲು ಸಿದ್ಧವಾಗಿದೆ.',
+    clearanceCopiedToast: 'WhatsApp ಸ್ಟೇಟಸ್ ಪಠ್ಯ ನಕಲಿಸಲಾಗಿದೆ!',
+    clearanceEmptyError: 'ಮೊದಲು ಕನಿಷ್ಠ ಒಂದು ವಸ್ತು ಮತ್ತು ರಿಯಾಯಿತಿ ದರ ನಮೂದಿಸಿ.',
+    clearanceOrigRateCol: 'ಸಾಮಾನ್ಯ ದರ',
+    clearanceDealRateCol: 'ಆಫರ್ ದರ',
+    clearanceDiscountCol: 'ರಿಯಾಯಿತಿ',
+    clearanceAvailQtyCol: 'ಲಭ್ಯ ಪ್ರಮಾಣ',
+    clearanceWasLabel: 'ಮೊದಲು',
+    clearanceOffWord: 'ರಿಯಾಯಿತಿ',
+    clearanceQtyShort: 'ಪ್ರಮಾಣ',
   },
   hi: {
     tagline: 'हर खेत की कहानी, एक ही डायरी में',
@@ -3288,5 +3409,45 @@ export const copy: Record<Language, Copy> = {
     gallaAverageMargin: 'औसत मार्जिन',
     gallaTopProfitableItem: 'आज का सबसे लाभदायक आइटम',
     gallaProfitEmptyHint: 'दैनिक शुद्ध लाभ को स्वतः ट्रैक करने के लिए अपनी रेट बुक में वैकल्पिक खरीद/लागत मूल्य जोड़ें।',
+
+    clearanceBtn: 'शाम की ताज़ा छूट',
+    clearanceTitle: 'शाम की ताज़ा छूट (क्लियरेंस)',
+    clearanceSubtitle: 'बचा हुआ ताज़ा माल जल्दी बेचने के लिए शाम 6 बजे का डील कार्ड और WhatsApp स्टेटस बनाएं।',
+    clearanceBannerBadge: 'शाम की ताज़ा क्लियरेंस डील',
+    clearanceDiscountPresetLabel: 'त्वरित छूट विकल्प',
+    clearancePreset10: '10% छूट',
+    clearancePreset20: '20% छूट',
+    clearancePreset30: '30% छूट',
+    clearancePresetCustomPct: 'कस्टम %',
+    clearancePresetDirectPrice: 'सीधा भाव ₹',
+    clearanceCustomPctInputLabel: 'कस्टम छूट (%)',
+    clearanceFromRateBook: 'रेट बुक से चुनें',
+    clearanceRegularPriceLabel: 'सामान्य भाव (₹)',
+    clearanceDealPriceLabel: 'छूट भाव (₹)',
+    clearanceAvailQtyPlaceholder: 'बची मात्रा (जैसे 15 किलो)',
+    clearanceAddCustomItemBtn: 'अन्य आइटम जोड़ें',
+    clearanceValidUntilLabel: 'ऑफ़र की समय सीमा',
+    clearanceValid9Pm: 'आज रात 9:00 बजे तक',
+    clearanceValid8Pm: 'आज रात 8:00 बजे तक',
+    clearanceValidWhileStockLasts: 'स्टॉक रहने तक',
+    clearanceValidCustom: 'कस्टम',
+    clearanceValidCustomPlaceholder: 'जैसे आज रात 10:00 बजे तक',
+    clearanceValidPrefix: 'मान्य समय:',
+    clearanceNoteLabel: 'दुकान / पिकअप नोट (वैकल्पिक)',
+    clearanceNotePlaceholder: 'जैसे ताज़ा माल काउंटर पर उपलब्ध है, आने से पहले कॉल करें',
+    clearancePreviewHeading: 'WhatsApp स्टेटस प्रीव्यू',
+    clearanceSharePdfBtn: 'डील कार्ड शेयर करें (PDF / WhatsApp)',
+    clearanceCopyStatusBtn: 'WhatsApp स्टेटस टेक्स्ट कॉपी करें',
+    clearancePdfDialogTitle: 'शाम की ताज़ा क्लियरेंस डील कार्ड शेयर करें',
+    clearancePdfReadyToast: 'क्लियरेंस डील कार्ड PDF शेयर के लिए तैयार है।',
+    clearanceCopiedToast: 'WhatsApp स्टेटस टेक्स्ट कॉपी हो गया!',
+    clearanceEmptyError: 'कृपया पहले छूट भाव के साथ कम से कम एक आइटम जोड़ें।',
+    clearanceOrigRateCol: 'सामान्य भाव',
+    clearanceDealRateCol: 'छूट भाव',
+    clearanceDiscountCol: 'छूट',
+    clearanceAvailQtyCol: 'उपलब्ध मात्रा',
+    clearanceWasLabel: 'पहले',
+    clearanceOffWord: 'छूट',
+    clearanceQtyShort: 'मात्रा',
   },
 };
