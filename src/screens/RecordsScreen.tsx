@@ -207,6 +207,7 @@ export function RecordsScreen({
           workspaceId={workspaceId}
           workspaceName={workspaceName}
           farmProfile={farmProfile}
+          crops={crops}
           marketRecords={marketRecords}
           drive={drive}
           onDeleteMarketConfirm={onDeleteMarketConfirm}

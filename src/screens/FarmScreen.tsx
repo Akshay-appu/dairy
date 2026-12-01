@@ -8,13 +8,16 @@ import { CropBreakEvenModal } from '../components/CropBreakEvenModal';
 import { EmptyState } from '../components/EmptyState';
 import { FormField } from '../components/FormField';
 import { GridList } from '../components/GridList';
+import { HarvestPrebookModal } from '../components/HarvestPrebookModal';
 import { LabourRegisterModal } from '../components/LabourRegisterModal';
 import { ListCard } from '../components/ListCard';
+import { MandiPattiModal } from '../components/MandiPattiModal';
 import { SegmentedTabs } from '../components/SegmentedTabs';
 import { SpraySafetyModal } from '../components/SpraySafetyModal';
-import { Crop, Plot } from '../db/schema';
+import { Crop, FarmProfile, Plot } from '../db/schema';
 import { Copy, Language } from '../i18n/copy';
 import { areaUnitLabel, areaUnitLabels, areaUnits, seasonLabel } from '../i18n/vocab';
+import type { GoogleDriveController } from '../services/googleDriveAuth';
 import { CropFormModal, CropFormState } from './CropFormModal';
 import { PlotFormModal, PlotFormState } from './PlotFormModal';
 import { shared } from '../styles/shared';
@@ -37,7 +40,7 @@ const EMPTY_CROP: CropFormState = { cropName: '', season: 'kharif', plotId: null
 
 export function FarmScreen({
   t, language, lg, isMobile, gridColumns, cardWidth,
-  db, workspaceId,
+  db, workspaceId, workspaceName, farmProfile, drive,
   profile, plots, crops, onDeletePlotConfirm, onDeleteCropConfirm, onError,
 }: {
   t: Copy;
@@ -48,6 +51,9 @@ export function FarmScreen({
   cardWidth: DimensionValue;
   db: SQLite.SQLiteDatabase | null;
   workspaceId: string;
+  workspaceName?: string;
+  farmProfile?: FarmProfile | null;
+  drive?: GoogleDriveController;
   profile: { profile: { farmName: string; farmerName: string; village: string; taluk?: string; district: string; state: string; totalArea: number | null; areaUnit: string } | null; loading: boolean; save: (input: ProfileDraftParsed) => Promise<void> };
   plots: { items: Plot[]; loading: boolean; add: (input: { name: string; area: number | null; areaUnit: string; notes: string }) => Promise<void>; update: (id: number, input: { name: string; area: number | null; areaUnit: string; notes: string }) => Promise<void> };
   crops: { items: Crop[]; loading: boolean; add: (input: { cropName: string; season: string; plotId: number | null; sowingDate: string; expectedHarvestDate: string | null }) => Promise<void>; update: (id: number, input: { cropName: string; season: string; plotId: number | null; sowingDate: string; expectedHarvestDate: string | null }) => Promise<void> };
@@ -59,6 +65,8 @@ export function FarmScreen({
   const [showCropBreakEven, setShowCropBreakEven] = useState(false);
   const [showLabourRegister, setShowLabourRegister] = useState(false);
   const [showSpraySafety, setShowSpraySafety] = useState(false);
+  const [showMandiPatti, setShowMandiPatti] = useState(false);
+  const [showHarvestPrebook, setShowHarvestPrebook] = useState(false);
 
   // --- Profile ---
   // Seed the editable draft from the loaded record the moment it arrives,
@@ -226,6 +234,38 @@ export function FarmScreen({
               {t.sprayBtnSub}
             </Text>
           </TouchableOpacity>
+
+          <TouchableOpacity
+            style={opsStyles.opBtn}
+            onPress={() => setShowMandiPatti(true)}
+            activeOpacity={0.85}
+          >
+            <View style={[opsStyles.opIconWrap, { backgroundColor: '#dbeafe' }]}>
+              <Ionicons name="document-text-outline" size={20} color="#1d4ed8" />
+            </View>
+            <Text style={opsStyles.opBtnTitle} numberOfLines={2}>
+              {t.pattiBtnTitle}
+            </Text>
+            <Text style={opsStyles.opBtnSub} numberOfLines={1}>
+              {t.pattiBtnSub}
+            </Text>
+          </TouchableOpacity>
+
+          <TouchableOpacity
+            style={opsStyles.opBtn}
+            onPress={() => setShowHarvestPrebook(true)}
+            activeOpacity={0.85}
+          >
+            <View style={[opsStyles.opIconWrap, { backgroundColor: '#ecfdf5' }]}>
+              <Ionicons name="megaphone-outline" size={20} color="#047857" />
+            </View>
+            <Text style={opsStyles.opBtnTitle} numberOfLines={2}>
+              {t.prebookBtnTitle}
+            </Text>
+            <Text style={opsStyles.opBtnSub} numberOfLines={1}>
+              {t.prebookBtnSub}
+            </Text>
+          </TouchableOpacity>
         </View>
       </View>
 
@@ -366,6 +406,31 @@ export function FarmScreen({
         t={t}
         language={language}
         onClose={() => setShowSpraySafety(false)}
+        onError={onError}
+      />
+      <MandiPattiModal
+        visible={showMandiPatti}
+        isMobile={isMobile}
+        db={db}
+        workspaceId={workspaceId}
+        crops={crops.items}
+        drive={drive}
+        t={t}
+        language={language}
+        onClose={() => setShowMandiPatti(false)}
+        onError={onError}
+      />
+      <HarvestPrebookModal
+        visible={showHarvestPrebook}
+        isMobile={isMobile}
+        db={db}
+        workspaceId={workspaceId}
+        workspaceName={workspaceName}
+        farmProfile={farmProfile}
+        crops={crops.items}
+        t={t}
+        language={language}
+        onClose={() => setShowHarvestPrebook(false)}
         onError={onError}
       />
     </>

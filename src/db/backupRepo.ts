@@ -37,6 +37,15 @@ import {
   type SprayLog,
   type WorkerAttendance,
 } from './farmOpsRepo';
+import {
+  calculateMandiPattiTotals,
+  listHarvestPrebooks,
+  listMandiPattis,
+  normalizeHarvestGrade,
+  normalizeMandiUnit,
+  type HarvestPrebook,
+  type MandiPatti,
+} from './mandiPrebookRepo';
 import { listMarketRecords } from './marketRecordsRepo';
 import { getProfile } from './profileRepo';
 import { listRateBookItems, normalizeRateBookUnit, type RateBookItem } from './rateBookRepo';
@@ -68,6 +77,8 @@ export type BackupData = {
   farmWorkers?: FarmWorker[];
   workerAttendance?: WorkerAttendance[];
   sprayLogs?: SprayLog[];
+  mandiPattis?: MandiPatti[];
+  harvestPrebooks?: HarvestPrebook[];
 };
 
 export type BackupCounts = {
@@ -87,6 +98,8 @@ export type BackupCounts = {
   cropBatches: number;
   farmWorkers: number;
   sprayLogs: number;
+  mandiPattis: number;
+  harvestPrebooks: number;
 };
 
 export function countBackup(data: BackupData): BackupCounts {
@@ -107,6 +120,8 @@ export function countBackup(data: BackupData): BackupCounts {
     cropBatches: (data.cropBatches ?? []).length,
     farmWorkers: (data.farmWorkers ?? []).length,
     sprayLogs: (data.sprayLogs ?? []).length,
+    mandiPattis: (data.mandiPattis ?? []).length,
+    harvestPrebooks: (data.harvestPrebooks ?? []).length,
   };
 }
 
@@ -132,6 +147,8 @@ export async function buildBackup(db: SQLite.SQLiteDatabase, ownerId: string | n
     farmWorkers,
     workerAttendance,
     sprayLogs,
+    mandiPattis,
+    harvestPrebooks,
   ] = await Promise.all([
     getProfile(db, ownerId, workspaceId),
     db.getAllAsync<Plot>('SELECT * FROM plots WHERE deletedAt IS NULL AND (userId IS ?) AND workspaceId = ?', ownerId, workspaceId),
@@ -151,6 +168,8 @@ export async function buildBackup(db: SQLite.SQLiteDatabase, ownerId: string | n
     listFarmWorkers(db, workspaceId),
     listAllWorkspaceAttendance(db, workspaceId),
     listSprayLogs(db, workspaceId),
+    listMandiPattis(db, workspaceId),
+    listHarvestPrebooks(db, workspaceId),
   ]);
   return {
     format: BACKUP_FORMAT,
@@ -174,6 +193,8 @@ export async function buildBackup(db: SQLite.SQLiteDatabase, ownerId: string | n
     farmWorkers,
     workerAttendance,
     sprayLogs,
+    mandiPattis,
+    harvestPrebooks,
   };
 }
 
@@ -206,7 +227,9 @@ export function parseBackup(text: string): BackupData {
     (obj.cropBatchEntries !== undefined && !Array.isArray(obj.cropBatchEntries)) ||
     (obj.farmWorkers !== undefined && !Array.isArray(obj.farmWorkers)) ||
     (obj.workerAttendance !== undefined && !Array.isArray(obj.workerAttendance)) ||
-    (obj.sprayLogs !== undefined && !Array.isArray(obj.sprayLogs))
+    (obj.sprayLogs !== undefined && !Array.isArray(obj.sprayLogs)) ||
+    (obj.mandiPattis !== undefined && !Array.isArray(obj.mandiPattis)) ||
+    (obj.harvestPrebooks !== undefined && !Array.isArray(obj.harvestPrebooks))
   ) {
     throw new Error('invalid-shape');
   }
@@ -224,6 +247,8 @@ export function parseBackup(text: string): BackupData {
     farmWorkers: Array.isArray(obj.farmWorkers) ? (obj.farmWorkers as FarmWorker[]) : [],
     workerAttendance: Array.isArray(obj.workerAttendance) ? (obj.workerAttendance as WorkerAttendance[]) : [],
     sprayLogs: Array.isArray(obj.sprayLogs) ? (obj.sprayLogs as SprayLog[]) : [],
+    mandiPattis: Array.isArray(obj.mandiPattis) ? (obj.mandiPattis as MandiPatti[]) : [],
+    harvestPrebooks: Array.isArray(obj.harvestPrebooks) ? (obj.harvestPrebooks as HarvestPrebook[]) : [],
   };
 }
 
@@ -255,6 +280,8 @@ export async function restoreBackup(db: SQLite.SQLiteDatabase, data: BackupData,
     );
     await db.runAsync('DELETE FROM farm_workers WHERE workspaceId = ?', workspaceId);
     await db.runAsync('DELETE FROM spray_logs WHERE workspaceId = ?', workspaceId);
+    await db.runAsync('DELETE FROM mandi_pattis WHERE workspaceId = ?', workspaceId);
+    await db.runAsync('DELETE FROM harvest_prebooks WHERE workspaceId = ?', workspaceId);
     await db.runAsync('DELETE FROM crop_schedules WHERE workspaceId = ?', workspaceId);
     await db.runAsync('DELETE FROM vault_documents WHERE workspaceId = ?', workspaceId);
     await db.runAsync('DELETE FROM harvests WHERE (userId IS ?) AND workspaceId = ?', ownerId, workspaceId);
@@ -694,6 +721,88 @@ export async function restoreBackup(db: SQLite.SQLiteDatabase, data: BackupData,
         log.reminderScheduled ? 1 : 0,
         log.note?.trim() || null,
         log.createdAt || now
+      );
+    }
+
+    for (const patti of data.mandiPattis ?? []) {
+      const agentName = String(patti?.agentName ?? '').trim();
+      const cropName = String(patti?.cropName ?? '').trim();
+      if (!agentName || !cropName) continue;
+      const quantity = Math.max(0, Number(patti.quantity) || 0);
+      const ratePerUnit = Math.max(0, Number(patti.ratePerUnit) || 0);
+      const commissionPct = Math.max(0, Number(patti.commissionPct) || 0);
+      const hamali = Math.max(0, Number(patti.hamali) || 0);
+      const weighing = Math.max(0, Number(patti.weighing) || 0);
+      const transport = Math.max(0, Number(patti.transport) || 0);
+      const otherDeductions = Math.max(0, Number(patti.otherDeductions) || 0);
+      const amountReceived = Math.max(0, Number(patti.amountReceived) || 0);
+      const calc = calculateMandiPattiTotals({
+        quantity,
+        ratePerUnit,
+        commissionPct,
+        hamali,
+        weighing,
+        transport,
+        otherDeductions,
+        amountReceived,
+      });
+      await db.runAsync(
+        `INSERT OR REPLACE INTO mandi_pattis (
+           id, workspaceId, agentName, agentPhone, mandiName, cropName, date,
+           quantity, unit, ratePerUnit, grossAmount, commissionPct, commissionAmount,
+           hamali, weighing, transport, otherDeductions, netReceivable, amountReceived,
+           status, pattiImageUri, driveFileId, note, createdAt
+         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        patti.id || uuidv4(),
+        workspaceId,
+        agentName,
+        patti.agentPhone?.trim() || null,
+        patti.mandiName?.trim() || null,
+        cropName,
+        patti.date?.trim() || now.slice(0, 10),
+        quantity,
+        normalizeMandiUnit(patti.unit),
+        ratePerUnit,
+        Number.isFinite(Number(patti.grossAmount)) ? Math.max(0, Number(patti.grossAmount)) : calc.grossAmount,
+        commissionPct,
+        Number.isFinite(Number(patti.commissionAmount)) ? Math.max(0, Number(patti.commissionAmount)) : calc.commissionAmount,
+        hamali,
+        weighing,
+        transport,
+        otherDeductions,
+        Number.isFinite(Number(patti.netReceivable)) ? Math.max(0, Number(patti.netReceivable)) : calc.netReceivable,
+        amountReceived,
+        patti.status === 'settled' || patti.status === 'partial' || patti.status === 'pending'
+          ? patti.status
+          : calc.status,
+        patti.pattiImageUri?.trim() || null,
+        patti.driveFileId?.trim() || null,
+        patti.note?.trim() || null,
+        patti.createdAt || now
+      );
+    }
+
+    for (const prebook of data.harvestPrebooks ?? []) {
+      const cropName = String(prebook?.cropName ?? '').trim();
+      if (!cropName) continue;
+      await db.runAsync(
+        `INSERT OR REPLACE INTO harvest_prebooks (
+           id, workspaceId, cropName, grade, quantity, unit, farmGateRate,
+           harvestDate, pickupWindow, farmLocation, contactPhone, note, createdAt
+         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        prebook.id || uuidv4(),
+        workspaceId,
+        cropName,
+        normalizeHarvestGrade(prebook.grade),
+        Math.max(0, Number(prebook.quantity) || 0),
+        normalizeMandiUnit(prebook.unit),
+        Math.max(0, Number(prebook.farmGateRate) || 0),
+        prebook.harvestDate?.trim() || now.slice(0, 10),
+        prebook.pickupWindow?.trim() || '6:00 AM - 9:00 AM',
+        prebook.farmLocation?.trim() || null,
+        prebook.contactPhone?.trim() || null,
+        prebook.note?.trim() || null,
+        prebook.createdAt || now
       );
     }
   });

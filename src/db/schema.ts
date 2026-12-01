@@ -7,6 +7,7 @@ export * from './marketRecordsRepo';
 export * from './customerBillsRepo';
 export * from './customerWalletsRepo';
 export * from './farmOpsRepo';
+export * from './mandiPrebookRepo';
 export * from './rateBookRepo';
 
 // Sync bookkeeping columns shared by every syncable table:
@@ -103,7 +104,7 @@ export type Harvest = {
   updatedAt: string;
 } & SyncColumns;
 
-const SCHEMA_VERSION = 16;
+const SCHEMA_VERSION = 17;
 
 // Every syncable table except farm_profile (singleton, no uuid/tombstone needed).
 const SYNCABLE_TABLES = ['plots', 'crops', 'diary_entries', 'finance_entries', 'harvests'] as const;
@@ -652,6 +653,51 @@ async function createFreshV8Schema(database: SQLite.SQLiteDatabase): Promise<voi
       createdAt TEXT NOT NULL
     );
     CREATE INDEX IF NOT EXISTS idx_spray_logs_workspace ON spray_logs(workspaceId, safeHarvestDate DESC);
+
+    CREATE TABLE IF NOT EXISTS mandi_pattis (
+      id TEXT PRIMARY KEY,
+      workspaceId TEXT NOT NULL DEFAULT 'default',
+      agentName TEXT NOT NULL,
+      agentPhone TEXT,
+      mandiName TEXT,
+      cropName TEXT NOT NULL,
+      date TEXT NOT NULL,
+      quantity REAL NOT NULL DEFAULT 0,
+      unit TEXT NOT NULL DEFAULT 'kg' CHECK (unit IN ('kg', 'crates', 'bags')),
+      ratePerUnit REAL NOT NULL DEFAULT 0,
+      grossAmount REAL NOT NULL DEFAULT 0,
+      commissionPct REAL NOT NULL DEFAULT 0,
+      commissionAmount REAL NOT NULL DEFAULT 0,
+      hamali REAL NOT NULL DEFAULT 0,
+      weighing REAL NOT NULL DEFAULT 0,
+      transport REAL NOT NULL DEFAULT 0,
+      otherDeductions REAL NOT NULL DEFAULT 0,
+      netReceivable REAL NOT NULL DEFAULT 0,
+      amountReceived REAL NOT NULL DEFAULT 0,
+      status TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'partial', 'settled')),
+      pattiImageUri TEXT,
+      driveFileId TEXT,
+      note TEXT,
+      createdAt TEXT NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS idx_mandi_pattis_workspace ON mandi_pattis(workspaceId, date DESC);
+
+    CREATE TABLE IF NOT EXISTS harvest_prebooks (
+      id TEXT PRIMARY KEY,
+      workspaceId TEXT NOT NULL DEFAULT 'default',
+      cropName TEXT NOT NULL,
+      grade TEXT NOT NULL DEFAULT 'A' CHECK (grade IN ('A', 'B', 'Mix')),
+      quantity REAL NOT NULL DEFAULT 0,
+      unit TEXT NOT NULL DEFAULT 'crates' CHECK (unit IN ('kg', 'crates', 'bags')),
+      farmGateRate REAL NOT NULL DEFAULT 0,
+      harvestDate TEXT NOT NULL,
+      pickupWindow TEXT NOT NULL DEFAULT '6:00 AM - 9:00 AM',
+      farmLocation TEXT,
+      contactPhone TEXT,
+      note TEXT,
+      createdAt TEXT NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS idx_harvest_prebooks_workspace ON harvest_prebooks(workspaceId, harvestDate DESC);
   `);
 
   const now = new Date().toISOString();
@@ -1043,6 +1089,56 @@ async function migrateToV16(database: SQLite.SQLiteDatabase): Promise<void> {
   `);
 }
 
+// V17: Mandi Patti Settlement Tracker & Direct Farm-to-Shop Harvest Tomorrow Pre-Book Cards.
+async function migrateToV17(database: SQLite.SQLiteDatabase): Promise<void> {
+  await database.execAsync(`
+    CREATE TABLE IF NOT EXISTS mandi_pattis (
+      id TEXT PRIMARY KEY,
+      workspaceId TEXT NOT NULL DEFAULT 'default',
+      agentName TEXT NOT NULL,
+      agentPhone TEXT,
+      mandiName TEXT,
+      cropName TEXT NOT NULL,
+      date TEXT NOT NULL,
+      quantity REAL NOT NULL DEFAULT 0,
+      unit TEXT NOT NULL DEFAULT 'kg' CHECK (unit IN ('kg', 'crates', 'bags')),
+      ratePerUnit REAL NOT NULL DEFAULT 0,
+      grossAmount REAL NOT NULL DEFAULT 0,
+      commissionPct REAL NOT NULL DEFAULT 0,
+      commissionAmount REAL NOT NULL DEFAULT 0,
+      hamali REAL NOT NULL DEFAULT 0,
+      weighing REAL NOT NULL DEFAULT 0,
+      transport REAL NOT NULL DEFAULT 0,
+      otherDeductions REAL NOT NULL DEFAULT 0,
+      netReceivable REAL NOT NULL DEFAULT 0,
+      amountReceived REAL NOT NULL DEFAULT 0,
+      status TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'partial', 'settled')),
+      pattiImageUri TEXT,
+      driveFileId TEXT,
+      note TEXT,
+      createdAt TEXT NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS idx_mandi_pattis_workspace ON mandi_pattis(workspaceId, date DESC);
+
+    CREATE TABLE IF NOT EXISTS harvest_prebooks (
+      id TEXT PRIMARY KEY,
+      workspaceId TEXT NOT NULL DEFAULT 'default',
+      cropName TEXT NOT NULL,
+      grade TEXT NOT NULL DEFAULT 'A' CHECK (grade IN ('A', 'B', 'Mix')),
+      quantity REAL NOT NULL DEFAULT 0,
+      unit TEXT NOT NULL DEFAULT 'crates' CHECK (unit IN ('kg', 'crates', 'bags')),
+      farmGateRate REAL NOT NULL DEFAULT 0,
+      harvestDate TEXT NOT NULL,
+      pickupWindow TEXT NOT NULL DEFAULT '6:00 AM - 9:00 AM',
+      farmLocation TEXT,
+      contactPhone TEXT,
+      note TEXT,
+      createdAt TEXT NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS idx_harvest_prebooks_workspace ON harvest_prebooks(workspaceId, harvestDate DESC);
+  `);
+}
+
 function sleep(ms: number): Promise<void> {
   return new Promise(resolve => setTimeout(resolve, ms));
 }
@@ -1099,6 +1195,11 @@ async function openAndMigrateDatabase(dbName: string): Promise<SQLite.SQLiteData
       const hasSprayLogs = await tableExists(database, 'spray_logs');
       if (!hasCropBatches || !hasFarmWorkers || !hasSprayLogs) {
         await migrateToV16(database);
+      }
+      const hasMandiPattis = await tableExists(database, 'mandi_pattis');
+      const hasHarvestPrebooks = await tableExists(database, 'harvest_prebooks');
+      if (!hasMandiPattis || !hasHarvestPrebooks) {
+        await migrateToV17(database);
       }
     }
     return database;
@@ -1187,6 +1288,10 @@ async function openAndMigrateDatabase(dbName: string): Promise<SQLite.SQLiteData
   }
   if (version < 16) {
     await migrateToV16(database);
+    version = 16;
+  }
+  if (version < 17) {
+    await migrateToV17(database);
   }
 
   await database.execAsync(`PRAGMA user_version = ${SCHEMA_VERSION}`);

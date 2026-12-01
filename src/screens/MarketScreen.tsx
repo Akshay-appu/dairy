@@ -15,6 +15,8 @@ import { EmptyState } from '../components/EmptyState';
 import { FreshClearanceModal } from '../components/FreshClearanceModal';
 import { FreshStockShareModal } from '../components/FreshStockShareModal';
 import { GallaSummaryModal } from '../components/GallaSummaryModal';
+import { HarvestPrebookModal } from '../components/HarvestPrebookModal';
+import { MandiPattiModal } from '../components/MandiPattiModal';
 import { OwnerLockModal } from '../components/OwnerLockModal';
 import { RateBookModal } from '../components/RateBookModal';
 import { Stat } from '../components/Stat';
@@ -25,7 +27,7 @@ import {
   type MarketRecord,
   type MarketRecordInput,
 } from '../db/marketRecordsRepo';
-import type { FarmProfile } from '../db/schema';
+import type { Crop, FarmProfile } from '../db/schema';
 import type { Copy, Language } from '../i18n/copy';
 import { marketPaymentStatusLabel, marketUnitLabel } from '../i18n/vocab';
 import {
@@ -59,6 +61,7 @@ export function MarketScreen({
   workspaceId = 'default',
   workspaceName,
   farmProfile,
+  crops,
   marketRecords,
   drive,
   onDeleteMarketConfirm,
@@ -75,6 +78,7 @@ export function MarketScreen({
   workspaceId?: string;
   workspaceName: string;
   farmProfile?: FarmProfile | null;
+  crops?: Crop[];
   marketRecords: {
     items: MarketRecord[];
     loading: boolean;
@@ -127,6 +131,8 @@ export function MarketScreen({
   const [rateBookVisible, setRateBookVisible] = useState(false);
   const [gallaVisible, setGallaVisible] = useState(false);
   const [khataVisible, setKhataVisible] = useState(false);
+  const [mandiPattiVisible, setMandiPattiVisible] = useState(false);
+  const [harvestPrebookVisible, setHarvestPrebookVisible] = useState(false);
   const [pendingProtectedTarget, setPendingProtectedTarget] = useState<'galla' | 'khata' | null>(
     null
   );
@@ -345,6 +351,20 @@ export function MarketScreen({
             icon={<Ionicons name="flash-outline" size={16} color={GREEN} />}
             label={t.clearanceBtn}
             onPress={() => setFreshClearanceVisible(true)}
+          />
+        </View>
+        <View style={{ flex: 1, minWidth: 165 }}>
+          <SecondaryButton
+            icon={<Ionicons name="document-text-outline" size={16} color={GREEN} />}
+            label={t.pattiBtnTitle}
+            onPress={() => setMandiPattiVisible(true)}
+          />
+        </View>
+        <View style={{ flex: 1, minWidth: 165 }}>
+          <SecondaryButton
+            icon={<Ionicons name="megaphone-outline" size={16} color={GREEN} />}
+            label={t.prebookBtnTitle}
+            onPress={() => setHarvestPrebookVisible(true)}
           />
         </View>
         <View style={{ flex: 1, minWidth: 165 }}>
@@ -853,6 +873,33 @@ export function MarketScreen({
         t={t}
         language={language}
         onClose={() => setKhataVisible(false)}
+        onError={onError}
+      />
+
+      <MandiPattiModal
+        visible={mandiPattiVisible}
+        isMobile={isMobile}
+        db={db ?? null}
+        workspaceId={workspaceId}
+        crops={crops}
+        drive={drive}
+        t={t}
+        language={language}
+        onClose={() => setMandiPattiVisible(false)}
+        onError={onError}
+      />
+
+      <HarvestPrebookModal
+        visible={harvestPrebookVisible}
+        isMobile={isMobile}
+        db={db ?? null}
+        workspaceId={workspaceId}
+        workspaceName={workspaceName}
+        farmProfile={farmProfile}
+        crops={crops}
+        t={t}
+        language={language}
+        onClose={() => setHarvestPrebookVisible(false)}
         onError={onError}
       />
 

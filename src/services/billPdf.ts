@@ -7,6 +7,7 @@ import type {
   CustomerKhataSummary,
   DailyGallaSummary,
 } from '../db/customerBillsRepo';
+import type { HarvestGrade, HarvestPrebook, MandiUnit } from '../db/mandiPrebookRepo';
 import type { Copy, Language } from '../i18n/copy';
 import {
   formatReturnDeadlineDisplay,
@@ -1193,6 +1194,203 @@ export async function shareCustomerKhataPdf(params: {
   await Sharing.shareAsync(finalUri, {
     mimeType: 'application/pdf',
     dialogTitle: params.t.khataPdfDialogTitle,
+    UTI: 'com.adobe.pdf',
+  });
+}
+
+// ==================== HARVEST TOMORROW PRE-BOOK CARD ====================
+
+function prebookUnitLabel(unit: MandiUnit, t: Copy): string {
+  if (unit === 'crates') return t.pattiUnitCrates;
+  if (unit === 'bags') return t.pattiUnitBags;
+  return t.pattiUnitKg;
+}
+
+function prebookGradeLabel(grade: HarvestGrade, t: Copy): string {
+  if (grade === 'B') return t.prebookGradeB;
+  if (grade === 'Mix') return t.prebookGradeMix;
+  return t.prebookGradeA;
+}
+
+export function buildHarvestPrebookWhatsAppText(params: {
+  prebook: HarvestPrebook;
+  farmName: string;
+  locale: string;
+  t: Copy;
+}): string {
+  const { prebook, farmName, locale, t } = params;
+  const uLabel = prebookUnitLabel(prebook.unit, t);
+  const gLabel = prebookGradeLabel(prebook.grade, t);
+  const lines: string[] = [
+    `*${t.prebookCardBadge}*`,
+    farmName ? `${t.prebookFromFarm}: ${farmName}` : '',
+    '',
+    `${t.cropOpCropNameLabel}: ${prebook.cropName} (${gLabel})`,
+    `${t.prebookAvailQtyLabel}: ${prebook.quantity} ${uLabel}`,
+    `${t.prebookFarmGateRateLabel}: ${formatINR(prebook.farmGateRate)} / ${uLabel}`,
+    `${t.prebookHarvestDateLabel}: ${formatShortDate(prebook.harvestDate, locale)} (${prebook.harvestDate})`,
+    `${t.prebookPickupWindowLabel}: ${prebook.pickupWindow}`,
+  ];
+
+  if (prebook.farmLocation) {
+    lines.push(`${t.prebookLocationLabel}: ${prebook.farmLocation}`);
+  }
+  if (prebook.contactPhone) {
+    lines.push(`${t.prebookContactLabel}: ${prebook.contactPhone}`);
+  }
+  if (prebook.note) {
+    lines.push(`${t.notes}: ${prebook.note}`);
+  }
+
+  lines.push('');
+  lines.push(t.prebookWaCallToAction);
+  lines.push(t.webReceiptPoweredBy);
+  return lines.filter((line, idx) => line !== '' || idx === 2 || idx === lines.length - 3).join('\n');
+}
+
+export function buildHarvestPrebookCardHtml(params: {
+  prebook: HarvestPrebook;
+  farmName: string;
+  farmerName?: string;
+  locale: string;
+  t: Copy;
+  language: Language;
+}): string {
+  const { prebook, farmName, farmerName, locale, t, language } = params;
+  const uLabel = prebookUnitLabel(prebook.unit, t);
+  const gLabel = prebookGradeLabel(prebook.grade, t);
+  const formattedDate = formatShortDate(prebook.harvestDate, locale);
+  const estimatedValue = Math.round(prebook.quantity * prebook.farmGateRate * 100) / 100;
+
+  return `<!DOCTYPE html>
+<html lang="${escapeHtml(language)}">
+<head>
+  <meta charset="utf-8" />
+  <title>${escapeHtml(t.prebookCardBadge)} - ${escapeHtml(prebook.cropName)}</title>
+  <style>
+    @page { size: auto; margin: 12mm; }
+    body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; color: #16241B; margin: 0; padding: 0; background: #F5FBF6; }
+    .card { max-width: 560px; margin: 0 auto; background: #FFFFFF; border: 2px solid #1B5E20; border-radius: 18px; overflow: hidden; }
+    .hdr { background: linear-gradient(135deg, #1B5E20 0%, #2E7D32 100%); color: #FFFFFF; padding: 20px 22px; }
+    .pill { display: inline-block; background: #FEF3C7; color: #92400E; font-size: 11px; font-weight: 900; letter-spacing: 0.8px; text-transform: uppercase; padding: 5px 11px; border-radius: 999px; margin-bottom: 10px; }
+    .crop { margin: 0; font-size: 28px; font-weight: 900; line-height: 1.2; }
+    .farm { margin: 6px 0 0; font-size: 14px; font-weight: 600; color: #DCFCE7; }
+    .body { padding: 20px 22px; }
+    .hero-grid { display: flex; gap: 12px; margin-bottom: 16px; }
+    .hero-box { flex: 1; background: #F0FDF4; border: 1.5px solid #BBF7D0; border-radius: 14px; padding: 13px 14px; }
+    .hero-box-rate { background: #FFFBEB; border-color: #FCD34D; }
+    .hero-lbl { font-size: 11px; font-weight: 700; color: #5C6F62; text-transform: uppercase; }
+    .hero-val { font-size: 22px; font-weight: 900; color: #1B5E20; margin-top: 4px; }
+    .hero-box-rate .hero-val { color: #92400E; }
+    .grade-tag { display: inline-block; margin-top: 6px; padding: 3px 9px; border-radius: 999px; background: #1B5E20; color: #FFFFFF; font-size: 11px; font-weight: 800; }
+    .details { border: 1px solid #E2ECE4; border-radius: 14px; padding: 14px 16px; background: #FAFDFB; }
+    .row { display: flex; justify-content: space-between; align-items: baseline; padding: 7px 0; border-bottom: 1px solid #E8F1EA; gap: 12px; }
+    .row:last-child { border-bottom: none; }
+    .row-lbl { font-size: 12px; font-weight: 700; color: #5C6F62; }
+    .row-val { font-size: 14px; font-weight: 800; color: #16241B; text-align: right; }
+    .note-box { margin-top: 14px; padding: 11px 14px; border-radius: 10px; background: #F8FAFC; border: 1px solid #E2E8F0; font-size: 13px; color: #334155; }
+    .cta { margin-top: 16px; padding: 13px 16px; border-radius: 12px; background: #1B5E20; color: #FFFFFF; text-align: center; font-size: 14px; font-weight: 800; }
+    .ftr { padding: 11px 20px; text-align: center; font-size: 11px; color: #5C6F62; background: #F4FAF5; border-top: 1px solid #E5EFE7; }
+  </style>
+</head>
+<body>
+  <div class="card">
+    <div class="hdr">
+      <div class="pill">${escapeHtml(t.prebookCardBadge)}</div>
+      <h1 class="crop">${escapeHtml(prebook.cropName)}</h1>
+      <div class="farm">${escapeHtml(farmName)}${farmerName ? ` &middot; ${escapeHtml(farmerName)}` : ''}</div>
+    </div>
+    <div class="body">
+      <div class="hero-grid">
+        <div class="hero-box">
+          <div class="hero-lbl">${escapeHtml(t.prebookAvailQtyLabel)}</div>
+          <div class="hero-val">${escapeHtml(prebook.quantity)} ${escapeHtml(uLabel)}</div>
+          <div class="grade-tag">${escapeHtml(gLabel)}</div>
+        </div>
+        <div class="hero-box hero-box-rate">
+          <div class="hero-lbl">${escapeHtml(t.prebookFarmGateRateLabel)}</div>
+          <div class="hero-val">${escapeHtml(formatINR(prebook.farmGateRate))}/${escapeHtml(uLabel)}</div>
+          ${estimatedValue > 0 ? `<div style="font-size:11px;font-weight:700;color:#78350F;margin-top:6px;">${escapeHtml(t.prebookEstLotValue)}: ${escapeHtml(formatINR(estimatedValue))}</div>` : ''}
+        </div>
+      </div>
+
+      <div class="details">
+        <div class="row">
+          <span class="row-lbl">${escapeHtml(t.prebookHarvestDateLabel)}</span>
+          <span class="row-val">${escapeHtml(formattedDate)} (${escapeHtml(prebook.harvestDate)})</span>
+        </div>
+        <div class="row">
+          <span class="row-lbl">${escapeHtml(t.prebookPickupWindowLabel)}</span>
+          <span class="row-val">${escapeHtml(prebook.pickupWindow)}</span>
+        </div>
+        ${
+          prebook.farmLocation
+            ? `<div class="row">
+          <span class="row-lbl">${escapeHtml(t.prebookLocationLabel)}</span>
+          <span class="row-val">${escapeHtml(prebook.farmLocation)}</span>
+        </div>`
+            : ''
+        }
+        ${
+          prebook.contactPhone
+            ? `<div class="row">
+          <span class="row-lbl">${escapeHtml(t.prebookContactLabel)}</span>
+          <span class="row-val">${escapeHtml(prebook.contactPhone)}</span>
+        </div>`
+            : ''
+        }
+      </div>
+
+      ${prebook.note ? `<div class="note-box"><strong>${escapeHtml(t.notes)}:</strong> ${escapeHtml(prebook.note)}</div>` : ''}
+
+      <div class="cta">${escapeHtml(t.prebookWaCallToAction)}${prebook.contactPhone ? ` &middot; ${escapeHtml(prebook.contactPhone)}` : ''}</div>
+    </div>
+    <div class="ftr">${escapeHtml(t.webReceiptPoweredBy)}</div>
+  </div>
+</body>
+</html>`;
+}
+
+export async function shareHarvestPrebookCardPdf(params: {
+  prebook: HarvestPrebook;
+  farmName: string;
+  farmerName?: string;
+  locale: string;
+  t: Copy;
+  language: Language;
+}): Promise<void> {
+  const html = buildHarvestPrebookCardHtml(params);
+
+  if (Platform.OS === 'web') {
+    printHtmlOnWeb(html);
+    return;
+  }
+
+  const { uri } = await Print.printToFileAsync({ html, base64: false });
+  const baseDir = FileSystem.cacheDirectory ?? FileSystem.documentDirectory;
+  let finalUri = uri;
+
+  if (baseDir) {
+    const safeCrop = sanitizeFilenamePart(params.prebook.cropName);
+    const safeDate = sanitizeFilenamePart(params.prebook.harvestDate);
+    const namedUri = `${baseDir}BhoomiShakti-HarvestPrebook-${safeCrop}-${safeDate}.pdf`;
+    try {
+      await FileSystem.deleteAsync(namedUri, { idempotent: true });
+      await FileSystem.moveAsync({ from: uri, to: namedUri });
+      finalUri = namedUri;
+    } catch {
+      finalUri = uri;
+    }
+  }
+
+  const canShare = await Sharing.isAvailableAsync();
+  if (!canShare) {
+    throw new Error(params.t.exportSharingUnavailable);
+  }
+
+  await Sharing.shareAsync(finalUri, {
+    mimeType: 'application/pdf',
+    dialogTitle: params.t.prebookPdfDialogTitle,
     UTI: 'com.adobe.pdf',
   });
 }

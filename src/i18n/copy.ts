@@ -1014,6 +1014,100 @@ export type Copy = {
   sprayErrPhiDays: string;
   sprayPhiNotifTitle: string;
   sprayPhiNotifBody: string;
+
+  // Phase 3 Sprint 19: Mandi Patti Settlement Tracker & Harvest Tomorrow Pre-Book Card
+  pattiBtnTitle: string;
+  pattiBtnSub: string;
+  pattiTitle: string;
+  pattiSubtitle: string;
+  pattiNewBtn: string;
+  pattiFormTitle: string;
+  pattiTotalPending: string;
+  pattiTotalReceived: string;
+  pattiAgentNameLabel: string;
+  pattiAgentNamePlaceholder: string;
+  pattiMandiNameLabel: string;
+  pattiMandiPlaceholder: string;
+  pattiAgentPhoneLabel: string;
+  pattiUnitLabel: string;
+  pattiUnitKg: string;
+  pattiUnitCrates: string;
+  pattiUnitBags: string;
+  pattiQtyLabel: string;
+  pattiRateLabel: string;
+  pattiDeductionsHeading: string;
+  pattiCommissionPctLabel: string;
+  pattiHamaliLabel: string;
+  pattiWeighingLabel: string;
+  pattiTransportLabel: string;
+  pattiOtherDedLabel: string;
+  pattiGrossAmount: string;
+  pattiTotalDeductions: string;
+  pattiDeductionsShort: string;
+  pattiNetReceivable: string;
+  pattiHighDeductionAlert: string;
+  pattiHighDeductionBadge: string;
+  pattiInitialReceivedLabel: string;
+  pattiPhotoOptional: string;
+  pattiTakePhoto: string;
+  pattiChoosePhoto: string;
+  pattiNotePlaceholder: string;
+  pattiSaveBtn: string;
+  pattiSavedToast: string;
+  pattiPaymentRecordedToast: string;
+  pattiDriveArchivedToast: string;
+  pattiDriveArchivedBadge: string;
+  pattiArchiveToDriveBtn: string;
+  pattiTabList: string;
+  pattiTabByAgent: string;
+  pattiEmptyTitle: string;
+  pattiEmptySub: string;
+  pattiStatusPending: string;
+  pattiStatusPartial: string;
+  pattiStatusSettled: string;
+  pattiReceivedLabel: string;
+  pattiPendingBalance: string;
+  pattiPendingShort: string;
+  pattiRecordPaymentBtn: string;
+  pattiMarkFullPaid: string;
+  pattiWaFollowUpBtn: string;
+  pattiWaReminderText: string;
+  pattiErrAgent: string;
+  pattiErrQtyRate: string;
+
+  prebookBtnTitle: string;
+  prebookBtnSub: string;
+  prebookTitle: string;
+  prebookSubtitle: string;
+  prebookNewBtn: string;
+  prebookFormTitle: string;
+  prebookCardBadge: string;
+  prebookFromFarm: string;
+  prebookGradeLabel: string;
+  prebookGradeA: string;
+  prebookGradeB: string;
+  prebookGradeMix: string;
+  prebookAvailQtyLabel: string;
+  prebookFarmGateRateLabel: string;
+  prebookEstLotValue: string;
+  prebookHarvestDateLabel: string;
+  prebookTomorrow: string;
+  prebookDayAfter: string;
+  prebookPickupWindowLabel: string;
+  prebookLocationLabel: string;
+  prebookLocationPlaceholder: string;
+  prebookContactLabel: string;
+  prebookNotePlaceholder: string;
+  prebookSaveBtn: string;
+  prebookSavedToast: string;
+  prebookEmptyTitle: string;
+  prebookEmptySub: string;
+  prebookSharePdfBtn: string;
+  prebookCopyWaBtn: string;
+  prebookShareWaLabel: string;
+  prebookCopiedToast: string;
+  prebookWaCallToAction: string;
+  prebookPdfDialogTitle: string;
 };
 
 export const copy: Record<Language, Copy> = {
@@ -2046,6 +2140,101 @@ export const copy: Record<Language, Copy> = {
     sprayErrPhiDays: 'Please enter valid PHI waiting days (0-180).',
     sprayPhiNotifTitle: 'Safe to Harvest: {crop}',
     sprayPhiNotifBody: 'The {days}-day PHI waiting period for {chemical} on {crop} is complete today.',
+
+    // Phase 3 Sprint 19: Mandi Patti Settlement Tracker
+    pattiBtnTitle: 'Mandi Patti',
+    pattiBtnSub: 'Agent cuts & dues',
+    pattiTitle: 'Mandi Patti Settlement',
+    pattiSubtitle: 'Track APMC sales, deductions & agent pending dues',
+    pattiNewBtn: 'New Patti',
+    pattiFormTitle: 'Record Mandi Patti',
+    pattiTotalPending: 'Pending from Agents',
+    pattiTotalReceived: 'Total Received',
+    pattiAgentNameLabel: 'Commission Agent / Dalal Name',
+    pattiAgentNamePlaceholder: 'e.g. Sri Basaveshwara Traders',
+    pattiMandiNameLabel: 'APMC / Mandi Name (optional)',
+    pattiMandiPlaceholder: 'e.g. Kolar APMC, Yeshwanthpur',
+    pattiAgentPhoneLabel: 'Agent Phone (optional)',
+    pattiUnitLabel: 'Unit',
+    pattiUnitKg: 'kg',
+    pattiUnitCrates: 'Crates',
+    pattiUnitBags: 'Bags',
+    pattiQtyLabel: 'Quantity',
+    pattiRateLabel: 'Rate',
+    pattiDeductionsHeading: 'Mandi Deductions',
+    pattiCommissionPctLabel: 'Commission (%)',
+    pattiHamaliLabel: 'Hamali (₹)',
+    pattiWeighingLabel: 'Weighing (₹)',
+    pattiTransportLabel: 'Transport (₹)',
+    pattiOtherDedLabel: 'Other Cuts (₹)',
+    pattiGrossAmount: 'Gross Amount',
+    pattiTotalDeductions: 'Total Deductions',
+    pattiDeductionsShort: 'Deductions',
+    pattiNetReceivable: 'Net Receivable',
+    pattiHighDeductionAlert: 'High Deduction Alert: Total cuts are {pct}% (above 12% of gross).',
+    pattiHighDeductionBadge: 'High Deduction: {pct}% of gross (>12%)',
+    pattiInitialReceivedLabel: 'Amount Received Now (₹, optional)',
+    pattiPhotoOptional: 'Patti Photo (optional)',
+    pattiTakePhoto: 'Take Photo',
+    pattiChoosePhoto: 'Gallery',
+    pattiNotePlaceholder: 'Lot number, vehicle, or settlement remark',
+    pattiSaveBtn: 'Save Mandi Patti',
+    pattiSavedToast: 'Mandi patti saved.',
+    pattiPaymentRecordedToast: 'Agent payment recorded.',
+    pattiDriveArchivedToast: 'Patti photo archived to BS Diary folder on Google Drive.',
+    pattiDriveArchivedBadge: 'Archived in BS Diary',
+    pattiArchiveToDriveBtn: 'Archive to Drive (BS Diary)',
+    pattiTabList: 'Pattis',
+    pattiTabByAgent: 'By Agent',
+    pattiEmptyTitle: 'No mandi pattis recorded',
+    pattiEmptySub: 'Record APMC/dalal pattis to verify deductions and track pending settlements.',
+    pattiStatusPending: 'Pending',
+    pattiStatusPartial: 'Partial',
+    pattiStatusSettled: 'Settled',
+    pattiReceivedLabel: 'Received',
+    pattiPendingBalance: 'Pending',
+    pattiPendingShort: 'Due',
+    pattiRecordPaymentBtn: 'Add Payment',
+    pattiMarkFullPaid: 'Mark Paid',
+    pattiWaFollowUpBtn: 'Send WhatsApp Balance Reminder',
+    pattiWaReminderText: 'Namaste {agent}, gentle reminder regarding pending Mandi Patti settlement of {amount}. Please confirm payment date.',
+    pattiErrAgent: 'Please enter the agent or dalal name.',
+    pattiErrQtyRate: 'Please enter valid quantity and rate greater than 0.',
+
+    // Harvest Tomorrow Pre-Book Card
+    prebookBtnTitle: 'Harvest Tomorrow',
+    prebookBtnSub: 'Direct buyer card',
+    prebookTitle: 'Harvest Tomorrow Pre-Book',
+    prebookSubtitle: 'Share farm-gate harvest lots directly with local shops & buyers',
+    prebookNewBtn: 'New Card',
+    prebookFormTitle: 'Create Harvest Pre-Book Card',
+    prebookCardBadge: 'HARVEST TOMORROW - PRE-BOOK',
+    prebookFromFarm: 'Farm',
+    prebookGradeLabel: 'Quality Grade',
+    prebookGradeA: 'Grade A',
+    prebookGradeB: 'Grade B',
+    prebookGradeMix: 'Mix',
+    prebookAvailQtyLabel: 'Available Qty',
+    prebookFarmGateRateLabel: 'Farm-Gate Rate',
+    prebookEstLotValue: 'Est. Lot Value',
+    prebookHarvestDateLabel: 'Harvest / Pickup Date',
+    prebookTomorrow: 'Tomorrow',
+    prebookDayAfter: 'Day After',
+    prebookPickupWindowLabel: 'Pickup Window',
+    prebookLocationLabel: 'Farm Location (optional)',
+    prebookLocationPlaceholder: 'Village, landmark, or taluk',
+    prebookContactLabel: 'Contact Phone (optional)',
+    prebookNotePlaceholder: 'Freshly harvested, crates provided, bulk discount, etc.',
+    prebookSaveBtn: 'Create Pre-Book Card',
+    prebookSavedToast: 'Harvest pre-book card created.',
+    prebookEmptyTitle: 'No pre-book cards yet',
+    prebookEmptySub: 'Create a Harvest Tomorrow card to share farm-gate rates with wholesalers and retail shops.',
+    prebookSharePdfBtn: 'Share Card (PDF)',
+    prebookCopyWaBtn: 'Copy WhatsApp',
+    prebookShareWaLabel: 'Open in WhatsApp',
+    prebookCopiedToast: 'WhatsApp pre-book message copied.',
+    prebookWaCallToAction: 'Direct Farm-Gate Supply - Call or WhatsApp to pre-book your lot.',
+    prebookPdfDialogTitle: 'Share Harvest Pre-Book Card',
   },
   kn: {
     tagline: 'ಪ್ರತಿ ಹೊಲದ ಕಥೆ, ಒಂದೇ ಡೈರಿಯಲ್ಲಿ',
@@ -3076,6 +3265,101 @@ export const copy: Record<Language, Copy> = {
     sprayErrPhiDays: 'ದಯವಿಟ್ಟು ಸರಿಯಾದ ಕಾಯುವ ದಿನಗಳನ್ನು ನಮೂದಿಸಿ (0-180).',
     sprayPhiNotifTitle: 'ಕೊಯ್ಲಿಗೆ ಸುರಕ್ಷಿತ: {crop}',
     sprayPhiNotifBody: '{crop} ಬೆಳೆಗೆ ಸಿಂಪಡಿಸಿದ {chemical} ನ {days} ದಿನಗಳ PHI ಕಾಯುವ ಅವಧಿ ಇಂದು ಪೂರ್ಣಗೊಂಡಿದೆ.',
+
+    // Phase 3 Sprint 19: Mandi Patti Settlement Tracker
+    pattiBtnTitle: 'ಮಂಡಿ ಪಟ್ಟಿ',
+    pattiBtnSub: 'ದಲ್ಲಾಳಿ ಕಡಿತ & ಬಾಕಿ',
+    pattiTitle: 'ಮಂಡಿ ಪಟ್ಟಿ ಚುಕ್ತಾ ಲೆಕ್ಕ',
+    pattiSubtitle: 'ಎಪಿಎಂಸಿ ಮಾರಾಟ, ಕಡಿತ ಮತ್ತು ದಲ್ಲಾಳಿ ಬಾಕಿ ಪಾವತಿ',
+    pattiNewBtn: 'ಹೊಸ ಪಟ್ಟಿ',
+    pattiFormTitle: 'ಮಂಡಿ ಪಟ್ಟಿ ದಾಖಲಿಸಿ',
+    pattiTotalPending: 'ದಲ್ಲಾಳಿಗಳಿಂದ ಬರಬೇಕಾದ ಬಾಕಿ',
+    pattiTotalReceived: 'ಒಟ್ಟು ಸ್ವೀಕರಿಸಿದ ಹಣ',
+    pattiAgentNameLabel: 'ಕಮಿಷನ್ ಏಜೆಂಟ್ / ದಲ್ಲಾಳಿ ಹೆಸರು',
+    pattiAgentNamePlaceholder: 'ಉದಾ: ಶ್ರೀ ಬಸವೇಶ್ವರ ಟ್ರೇಡರ್ಸ್',
+    pattiMandiNameLabel: 'ಎಪಿಎಂಸಿ / ಮಂಡಿ ಹೆಸರು (ಐಚ್ಛಿಕ)',
+    pattiMandiPlaceholder: 'ಉದಾ: ಕೋಲಾರ ಎಪಿಎಂಸಿ, ಯಶವಂತಪುರ',
+    pattiAgentPhoneLabel: 'ದಲ್ಲಾಳಿ ಫೋನ್ (ಐಚ್ಛಿಕ)',
+    pattiUnitLabel: 'ಘಟಕ',
+    pattiUnitKg: 'ಕೆಜಿ',
+    pattiUnitCrates: 'ಕ್ರೇಟ್',
+    pattiUnitBags: 'ಚೀಲ',
+    pattiQtyLabel: 'ಪ್ರಮಾಣ',
+    pattiRateLabel: 'ದರ',
+    pattiDeductionsHeading: 'ಮಂಡಿ ಕಡಿತಗಳು',
+    pattiCommissionPctLabel: 'ಕಮಿಷನ್ (%)',
+    pattiHamaliLabel: 'ಹಮಾಲಿ (₹)',
+    pattiWeighingLabel: 'ತೂಕದ ವೆಚ್ಚ (₹)',
+    pattiTransportLabel: 'ಸಾಗಾಣಿಕೆ (₹)',
+    pattiOtherDedLabel: 'ಇತರೆ ಕಡಿತ (₹)',
+    pattiGrossAmount: 'ಒಟ್ಟು ಮಾರಾಟ ಮೊತ್ತ',
+    pattiTotalDeductions: 'ಒಟ್ಟು ಕಡಿತ',
+    pattiDeductionsShort: 'ಕಡಿತ',
+    pattiNetReceivable: 'ನಿವ್ವಳ ಬರಬೇಕಾದ ಹಣ',
+    pattiHighDeductionAlert: 'ಹೆಚ್ಚಿನ ಕಡಿತ ಎಚ್ಚರಿಕೆ: ಒಟ್ಟು ಕಡಿತ {pct}% (12% ಕ್ಕಿಂತ ಹೆಚ್ಚು).',
+    pattiHighDeductionBadge: 'ಹೆಚ್ಚಿನ ಕಡಿತ: ಒಟ್ಟು ಮೊತ್ತದ {pct}% (>12%)',
+    pattiInitialReceivedLabel: 'ಈಗ ಪಡೆದ ಹಣ (₹, ಐಚ್ಛಿಕ)',
+    pattiPhotoOptional: 'ಪಟ್ಟಿ ಫೋಟೋ (ಐಚ್ಛಿಕ)',
+    pattiTakePhoto: 'ಫೋಟೋ ತೆಗೆಯಿರಿ',
+    pattiChoosePhoto: 'ಗ್ಯಾಲರಿ',
+    pattiNotePlaceholder: 'ಲಾಟ್ ಸಂಖ್ಯೆ, ವಾಹನ ಅಥವಾ ಟಿಪ್ಪಣಿ',
+    pattiSaveBtn: 'ಮಂಡಿ ಪಟ್ಟಿ ಉಳಿಸಿ',
+    pattiSavedToast: 'ಮಂಡಿ ಪಟ್ಟಿ ಉಳಿಸಲಾಗಿದೆ.',
+    pattiPaymentRecordedToast: 'ದಲ್ಲಾಳಿ ಪಾವತಿ ದಾಖಲಾಗಿದೆ.',
+    pattiDriveArchivedToast: 'ಪಟ್ಟಿ ಫೋಟೋ ಗೂಗಲ್ ಡ್ರೈವ್ BS Diary ಫೋಲ್ಡರ್‌ಗೆ ಉಳಿಸಲಾಗಿದೆ.',
+    pattiDriveArchivedBadge: 'BS Diary ನಲ್ಲಿ ಉಳಿಸಲಾಗಿದೆ',
+    pattiArchiveToDriveBtn: 'ಡ್ರೈವ್‌ಗೆ ಉಳಿಸಿ (BS Diary)',
+    pattiTabList: 'ಪಟ್ಟಿಗಳು',
+    pattiTabByAgent: 'ದಲ್ಲಾಳಿವಾರು',
+    pattiEmptyTitle: 'ಯಾವುದೇ ಮಂಡಿ ಪಟ್ಟಿ ದಾಖಲಾಗಿಲ್ಲ',
+    pattiEmptySub: 'ಮಂಡಿ ಕಡಿತ ಪರಿಶೀಲಿಸಲು ಮತ್ತು ಬಾಕಿ ಹಣ ಟ್ರ್ಯಾಕ್ ಮಾಡಲು ಪಟ್ಟಿ ದಾಖಲಿಸಿ.',
+    pattiStatusPending: 'ಬಾಕಿ',
+    pattiStatusPartial: 'ಭಾಗಶಃ',
+    pattiStatusSettled: 'ಚುಕ್ತಾ',
+    pattiReceivedLabel: 'ಪಡೆದಿದ್ದು',
+    pattiPendingBalance: 'ಬಾಕಿ ಮೊತ್ತ',
+    pattiPendingShort: 'ಬಾಕಿ',
+    pattiRecordPaymentBtn: 'ಪಾವತಿ ಸೇರಿಸಿ',
+    pattiMarkFullPaid: 'ಪೂರ್ತಿ ಪಾವತಿ',
+    pattiWaFollowUpBtn: 'ವಾಟ್ಸಾಪ್ ಬಾಕಿ ಜ್ಞಾಪನೆ ಕಳುಹಿಸಿ',
+    pattiWaReminderText: 'ನಮಸ್ಕಾರ {agent}, ಬಾಕಿ ಇರುವ ಮಂಡಿ ಪಟ್ಟಿ ಮೊತ್ತ {amount} ಪಾವತಿ ಕುರಿತು ಜ್ಞಾಪನೆ. ದಯವಿಟ್ಟು ಪಾವತಿ ದಿನಾಂಕ ತಿಳಿಸಿ.',
+    pattiErrAgent: 'ದಯವಿಟ್ಟು ದಲ್ಲಾಳಿ ಅಥವಾ ಏಜೆಂಟ್ ಹೆಸರನ್ನು ನಮೂದಿಸಿ.',
+    pattiErrQtyRate: 'ದಯವಿಟ್ಟು 0 ಗಿಂತ ಹೆಚ್ಚಿನ ಪ್ರಮಾಣ ಮತ್ತು ದರ ನಮೂದಿಸಿ.',
+
+    // Harvest Tomorrow Pre-Book Card
+    prebookBtnTitle: 'ನಾಳಿನ ಕೊಯ್ಲು',
+    prebookBtnSub: 'ನೇರ ಮಾರಾಟ ಕಾರ್ಡ್',
+    prebookTitle: 'ನಾಳಿನ ಕೊಯ್ಲು ಪ್ರೀ-ಬುಕ್ ಕಾರ್ಡ್',
+    prebookSubtitle: 'ಸ್ಥಳೀಯ ಅಂಗಡಿಗಳು ಮತ್ತು ಖರೀದಿದಾರರಿಗೆ ನೇರ ಹೊಲದ ದರ ಹಂಚಿಕೊಳ್ಳಿ',
+    prebookNewBtn: 'ಹೊಸ ಕಾರ್ಡ್',
+    prebookFormTitle: 'ಕೊಯ್ಲು ಪ್ರೀ-ಬುಕ್ ಕಾರ್ಡ್ ರಚಿಸಿ',
+    prebookCardBadge: 'ನಾಳಿನ ತಾಜಾ ಕೊಯ್ಲು - ಪ್ರೀ-ಬುಕ್',
+    prebookFromFarm: 'ತೋಟ',
+    prebookGradeLabel: 'ಗುಣಮಟ್ಟದ ಗ್ರೇಡ್',
+    prebookGradeA: 'ಗ್ರೇಡ್ A',
+    prebookGradeB: 'ಗ್ರೇಡ್ B',
+    prebookGradeMix: 'ಮಿಶ್ರ',
+    prebookAvailQtyLabel: 'ಲಭ್ಯವಿರುವ ಪ್ರಮಾಣ',
+    prebookFarmGateRateLabel: 'ತೋಟದ ನೇರ ದರ',
+    prebookEstLotValue: 'ಅಂದಾಜು ಮೌಲ್ಯ',
+    prebookHarvestDateLabel: 'ಕೊಯ್ಲು / ಪಿಕಪ್ ದಿನಾಂಕ',
+    prebookTomorrow: 'ನಾಳೆ',
+    prebookDayAfter: 'ನಾಡಿದ್ದು',
+    prebookPickupWindowLabel: 'ಪಿಕಪ್ ಸಮಯ',
+    prebookLocationLabel: 'ತೋಟದ ಸ್ಥಳ (ಐಚ್ಛಿಕ)',
+    prebookLocationPlaceholder: 'ಗ್ರಾಮ, ಗುರುತು ಅಥವಾ ತಾಲೂಕು',
+    prebookContactLabel: 'ಸಂಪರ್ಕ ಫೋನ್ (ಐಚ್ಛಿಕ)',
+    prebookNotePlaceholder: 'ತಾಜಾ ಕೊಯ್ಲು, ಕ್ರೇಟ್ ಲಭ್ಯ, ಸಗಟು ರಿಯಾಯಿತಿ ಇತ್ಯಾದಿ',
+    prebookSaveBtn: 'ಪ್ರೀ-ಬುಕ್ ಕಾರ್ಡ್ ಉಳಿಸಿ',
+    prebookSavedToast: 'ಕೊಯ್ಲು ಪ್ರೀ-ಬುಕ್ ಕಾರ್ಡ್ ರಚಿಸಲಾಗಿದೆ.',
+    prebookEmptyTitle: 'ಯಾವುದೇ ಪ್ರೀ-ಬುಕ್ ಕಾರ್ಡ್ ಇಲ್ಲ',
+    prebookEmptySub: 'ವ್ಯಾಪಾರಿಗಳಿಗೆ ಮತ್ತು ಅಂಗಡಿಗಳಿಗೆ ನಾಳಿನ ತಾಜಾ ಕೊಯ್ಲು ವಿವರ ಕಳುಹಿಸಲು ಕಾರ್ಡ್ ರಚಿಸಿ.',
+    prebookSharePdfBtn: 'ಕಾರ್ಡ್ ಹಂಚಿ (PDF)',
+    prebookCopyWaBtn: 'ವಾಟ್ಸಾಪ್ ನಕಲಿಸಿ',
+    prebookShareWaLabel: 'ವಾಟ್ಸಾಪ್‌ನಲ್ಲಿ ತೆರೆಯಿರಿ',
+    prebookCopiedToast: 'ವಾಟ್ಸಾಪ್ ಪ್ರೀ-ಬುಕ್ ಸಂದೇಶ ನಕಲಾಗಿದೆ.',
+    prebookWaCallToAction: 'ನೇರ ತೋಟದಿಂದ ಪೂರೈಕೆ - ಮುಂಗಡ ಬುಕಿಂಗ್‌ಗಾಗಿ ಕರೆ ಅಥವಾ ವಾಟ್ಸಾಪ್ ಮಾಡಿ.',
+    prebookPdfDialogTitle: 'ಕೊಯ್ಲು ಪ್ರೀ-ಬುಕ್ ಕಾರ್ಡ್ ಹಂಚಿಕೊಳ್ಳಿ',
   },
   hi: {
     tagline: 'हर खेत की कहानी, एक ही डायरी में',
@@ -4106,5 +4390,100 @@ export const copy: Record<Language, Copy> = {
     sprayErrPhiDays: 'कृपया सही PHI प्रतीक्षा दिन दर्ज करें (0-180)।',
     sprayPhiNotifTitle: 'कटाई के लिए सुरक्षित: {crop}',
     sprayPhiNotifBody: '{crop} पर {chemical} के छिड़काव की {days} दिन की PHI प्रतीक्षा अवधि आज पूरी हो गई है।',
+
+    // Phase 3 Sprint 19: Mandi Patti Settlement Tracker
+    pattiBtnTitle: 'मंडी पट्टी',
+    pattiBtnSub: 'आढ़त कटौती व बकाया',
+    pattiTitle: 'मंडी पट्टी हिसाब-किताब',
+    pattiSubtitle: 'एपीएमसी बिक्री, कटौती और आढ़तिया बकाया ट्रैक करें',
+    pattiNewBtn: 'नई पट्टी',
+    pattiFormTitle: 'मंडी पट्टी दर्ज करें',
+    pattiTotalPending: 'आढ़तियों पर कुल बकाया',
+    pattiTotalReceived: 'कुल प्राप्त राशि',
+    pattiAgentNameLabel: 'कमीशन एजेंट / आढ़तिया नाम',
+    pattiAgentNamePlaceholder: 'जैसे: श्री बसवेश्वर ट्रेडर्स',
+    pattiMandiNameLabel: 'एपीएमसी / मंडी का नाम (वैकल्पिक)',
+    pattiMandiPlaceholder: 'जैसे: कोलार मंडी, आज़ादपुर मंडी',
+    pattiAgentPhoneLabel: 'एजेंट का फोन (वैकल्पिक)',
+    pattiUnitLabel: 'इकाई',
+    pattiUnitKg: 'किग्रा',
+    pattiUnitCrates: 'क्रेट',
+    pattiUnitBags: 'बोरी',
+    pattiQtyLabel: 'मात्रा',
+    pattiRateLabel: 'भाव',
+    pattiDeductionsHeading: 'मंडी कटौती',
+    pattiCommissionPctLabel: 'कमीशन / आढ़त (%)',
+    pattiHamaliLabel: 'हमाली (₹)',
+    pattiWeighingLabel: 'तुलाई (₹)',
+    pattiTransportLabel: 'भाड़ा / परिवहन (₹)',
+    pattiOtherDedLabel: 'अन्य कटौती (₹)',
+    pattiGrossAmount: 'कुल बिक्री राशि',
+    pattiTotalDeductions: 'कुल कटौती',
+    pattiDeductionsShort: 'कटौती',
+    pattiNetReceivable: 'शुद्ध प्राप्य राशि',
+    pattiHighDeductionAlert: 'अधिक कटौती चेतावनी: कुल कटौती {pct}% है (कुल राशि के 12% से अधिक)।',
+    pattiHighDeductionBadge: 'अधिक कटौती: कुल बिक्री का {pct}% (>12%)',
+    pattiInitialReceivedLabel: 'अभी प्राप्त राशि (₹, वैकल्पिक)',
+    pattiPhotoOptional: 'पट्टी की फोटो (वैकल्पिक)',
+    pattiTakePhoto: 'फोटो लें',
+    pattiChoosePhoto: 'गैलरी',
+    pattiNotePlaceholder: 'लॉट नंबर, गाड़ी या अन्य विवरण',
+    pattiSaveBtn: 'मंडी पट्टी सेव करें',
+    pattiSavedToast: 'मंडी पट्टी सेव हो गई।',
+    pattiPaymentRecordedToast: 'एजेंट भुगतान दर्ज हो गया।',
+    pattiDriveArchivedToast: 'पट्टी फोटो Google Drive के BS Diary फोल्डर में सेव हो गई।',
+    pattiDriveArchivedBadge: 'BS Diary में सुरक्षित',
+    pattiArchiveToDriveBtn: 'Drive में सेव करें (BS Diary)',
+    pattiTabList: 'पट्टियाँ',
+    pattiTabByAgent: 'एजेंट के अनुसार',
+    pattiEmptyTitle: 'अभी कोई मंडी पट्टी दर्ज नहीं है',
+    pattiEmptySub: 'कटौती जांचने और आढ़तिया बकाया ट्रैक करने के लिए मंडी पट्टी दर्ज करें।',
+    pattiStatusPending: 'बकाया',
+    pattiStatusPartial: 'आंशिक',
+    pattiStatusSettled: 'चुकता',
+    pattiReceivedLabel: 'प्राप्त',
+    pattiPendingBalance: 'बकाया',
+    pattiPendingShort: 'बकाया',
+    pattiRecordPaymentBtn: 'भुगतान जोड़ें',
+    pattiMarkFullPaid: 'पूरा भुगतान',
+    pattiWaFollowUpBtn: 'व्हाट्सएप बकाया रिमाइंडर भेजें',
+    pattiWaReminderText: 'नमस्ते {agent}, मंडी पट्टी की बकाया राशि {amount} के भुगतान के लिए विनम्र अनुस्मारक। कृपया भुगतान की तारीख बताएं।',
+    pattiErrAgent: 'कृपया एजेंट या आढ़तिया का नाम दर्ज करें।',
+    pattiErrQtyRate: 'कृपया 0 से अधिक सही मात्रा और भाव दर्ज करें।',
+
+    // Harvest Tomorrow Pre-Book Card
+    prebookBtnTitle: 'कल की कटाई',
+    prebookBtnSub: 'सीधा खरीदार कार्ड',
+    prebookTitle: 'कल की कटाई प्री-बुक कार्ड',
+    prebookSubtitle: 'स्थानीय दुकानों और थोक खरीदारों के साथ सीधा खेत भाव साझा करें',
+    prebookNewBtn: 'नया कार्ड',
+    prebookFormTitle: 'कटाई प्री-बुक कार्ड बनाएं',
+    prebookCardBadge: 'कल की ताज़ा कटाई - प्री-बुक',
+    prebookFromFarm: 'खेत',
+    prebookGradeLabel: 'क्वालिटी ग्रेड',
+    prebookGradeA: 'ग्रेड A',
+    prebookGradeB: 'ग्रेड B',
+    prebookGradeMix: 'मिक्स',
+    prebookAvailQtyLabel: 'उपलब्ध मात्रा',
+    prebookFarmGateRateLabel: 'खेत भाव (फार्म-गेट)',
+    prebookEstLotValue: 'अनुमानित मूल्य',
+    prebookHarvestDateLabel: 'कटाई / पिकअप तारीख',
+    prebookTomorrow: 'कल',
+    prebookDayAfter: 'परसों',
+    prebookPickupWindowLabel: 'पिकअप समय',
+    prebookLocationLabel: 'खेत का स्थान (वैकल्पिक)',
+    prebookLocationPlaceholder: 'गांव, पहचान या तहसील',
+    prebookContactLabel: 'संपर्क फोन (वैकल्पिक)',
+    prebookNotePlaceholder: 'ताज़ी तुड़ाई, क्रेट उपलब्ध, थोक छूट आदि',
+    prebookSaveBtn: 'प्री-बुक कार्ड बनाएं',
+    prebookSavedToast: 'कटाई प्री-बुक कार्ड बन गया।',
+    prebookEmptyTitle: 'अभी कोई प्री-बुक कार्ड नहीं है',
+    prebookEmptySub: 'दुकानदारों और थोक व्यापारियों को कल की ताज़ी उपज का भाव भेजने के लिए कार्ड बनाएं।',
+    prebookSharePdfBtn: 'कार्ड शेयर करें (PDF)',
+    prebookCopyWaBtn: 'व्हाट्सएप कॉपी करें',
+    prebookShareWaLabel: 'व्हाट्सएप में खोलें',
+    prebookCopiedToast: 'व्हाट्सएप प्री-बुक संदेश कॉपी हो गया।',
+    prebookWaCallToAction: 'सीधे खेत से ताज़ी सप्लाई - प्री-बुक करने के लिए कॉल या व्हाट्सएप करें।',
+    prebookPdfDialogTitle: 'कटाई प्री-बुक कार्ड शेयर करें',
   },
 };
