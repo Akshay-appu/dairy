@@ -7,6 +7,7 @@ import {
 import { SafeAreaProvider, useSafeAreaInsets, SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
 import { useFonts } from 'expo-font';
+import * as Linking from 'expo-linking';
 import * as SplashScreen from 'expo-splash-screen';
 import * as SQLite from 'expo-sqlite';
 import * as WebBrowser from 'expo-web-browser';
@@ -146,6 +147,7 @@ function MainApp() {
   const [showExportModal, setShowExportModal] = useState(false);
   const [showQuickBill, setShowQuickBill] = useState(false);
   const [showMuddyHandsVoice, setShowMuddyHandsVoice] = useState(false);
+  const [muddyHandsAutoStart, setMuddyHandsAutoStart] = useState(false);
   const [showAccountHub, setShowAccountHub] = useState(false);
   const [showAccountLockModal, setShowAccountLockModal] = useState(false);
   const [ownerLockEnabled, setOwnerLockEnabled] = useState(false);
@@ -232,6 +234,52 @@ function MainApp() {
       alive = false;
       unsubscribe();
     };
+  }, []);
+
+  useEffect(() => {
+    const triggerIfMuddyHands = (url: string | null | undefined) => {
+      if (!isMuddyHandsDeepLink(url)) return;
+      setMuddyHandsAutoStart(true);
+      setShowMuddyHandsVoice(true);
+    };
+
+    let alive = true;
+    void Linking.getInitialURL()
+      .then(initialUrl => {
+        if (!alive) return;
+        triggerIfMuddyHands(initialUrl);
+      })
+      .catch(() => {});
+
+    if (Platform.OS === 'web' && typeof window !== 'undefined') {
+      triggerIfMuddyHands(window.location.href);
+    }
+
+    const sub = Linking.addEventListener('url', event => {
+      triggerIfMuddyHands(event.url);
+    });
+
+    const handleWebHashChange = () => {
+      if (typeof window !== 'undefined') {
+        triggerIfMuddyHands(window.location.href);
+      }
+    };
+    if (Platform.OS === 'web' && typeof window !== 'undefined') {
+      window.addEventListener('hashchange', handleWebHashChange);
+    }
+
+    return () => {
+      alive = false;
+      sub.remove();
+      if (Platform.OS === 'web' && typeof window !== 'undefined') {
+        window.removeEventListener('hashchange', handleWebHashChange);
+      }
+    };
+  }, []);
+
+  const openMuddyHandsManual = useCallback(() => {
+    setMuddyHandsAutoStart(false);
+    setShowMuddyHandsVoice(true);
   }, []);
 
   const handleOpenAccountHub = useCallback(async () => {
@@ -498,7 +546,7 @@ function MainApp() {
             onOpenExport={() => setShowExportModal(true)}
             onOpenMarket={openMarketLedger}
             onOpenQuickBill={() => setShowQuickBill(true)}
-            onOpenVoiceLog={() => setShowMuddyHandsVoice(true)}
+            onOpenVoiceLog={openMuddyHandsManual}
           />
         )}
         {tab === 'Diary' && (
@@ -540,7 +588,7 @@ function MainApp() {
             crops={crops}
             onDeletePlotConfirm={deletePlotConfirm}
             onDeleteCropConfirm={deleteCropConfirm}
-            onOpenVoiceLog={() => setShowMuddyHandsVoice(true)}
+            onOpenVoiceLog={openMuddyHandsManual}
             onError={message => showAlert('Save failed', message)}
           />
         )}
@@ -737,10 +785,14 @@ function MainApp() {
         ownerId={ownerId}
         workspaceId={activeWsId}
         crops={crops.items}
+        autoStartListening={muddyHandsAutoStart}
         t={t}
         language={language}
         onSaved={refreshAllEntities}
-        onClose={() => setShowMuddyHandsVoice(false)}
+        onClose={() => {
+          setShowMuddyHandsVoice(false);
+          setMuddyHandsAutoStart(false);
+        }}
         onError={message => showAlert('Save failed', message)}
       />
 
@@ -748,6 +800,47 @@ function MainApp() {
     </SafeAreaView>
   </LanguageProvider>
   );
+}
+
+function isMuddyHandsDeepLink(url: string | null | undefined): boolean {
+  if (!url) return false;
+  const trimmed = url.trim();
+  if (!trimmed) return false;
+  const lower = trimmed.toLowerCase();
+
+  // Direct scheme match: bsdiary://muddy-hands (with optional trailing path/query/hash)
+  if (/^bsdiary:\/\/\/?muddy-hands(?:[/?#]|$)/.test(lower)) {
+    return true;
+  }
+
+  // Hash fragment match: #muddy-hands
+  if (/#\/?muddy-hands(?:[/?]|$)/.test(lower)) {
+    return true;
+  }
+
+  // Query param match: ?action=muddy-hands
+  try {
+    const parsed = Linking.parse(trimmed);
+    const parsedHost = (parsed.hostname || '').toLowerCase();
+    const parsedPath = (parsed.path || '').replace(/^\/+|\/+$/g, '').toLowerCase();
+    if (parsedHost === 'muddy-hands' || parsedPath === 'muddy-hands') {
+      return true;
+    }
+    const actionParam = parsed.queryParams?.action;
+    if (
+      (typeof actionParam === 'string' && actionParam.toLowerCase() === 'muddy-hands') ||
+      (Array.isArray(actionParam) &&
+        actionParam.some(v => typeof v === 'string' && v.toLowerCase() === 'muddy-hands'))
+    ) {
+      return true;
+    }
+  } catch {
+    if (/[?&]action=muddy-hands(?:&|#|$)/.test(lower)) {
+      return true;
+    }
+  }
+
+  return false;
 }
 
 function readInitialWebBillParam(): string | null {

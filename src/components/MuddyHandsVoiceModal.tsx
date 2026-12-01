@@ -97,6 +97,7 @@ export function MuddyHandsVoiceModal({
   ownerId,
   workspaceId,
   crops,
+  autoStartListening = false,
   t,
   language,
   onSaved,
@@ -109,6 +110,7 @@ export function MuddyHandsVoiceModal({
   ownerId: string | null;
   workspaceId: string;
   crops?: Crop[];
+  autoStartListening?: boolean;
   t: Copy;
   language: Language;
   onSaved?: () => void | Promise<void>;
@@ -173,6 +175,27 @@ export function MuddyHandsVoiceModal({
     onChangeText: handleTranscriptChange,
     t,
   });
+
+  const startListeningRef = useRef(mainVoice.startListening);
+  useEffect(() => {
+    startListeningRef.current = mainVoice.startListening;
+  }, [mainVoice.startListening]);
+
+  const autoStartFiredRef = useRef(false);
+  useEffect(() => {
+    if (!visible) {
+      autoStartFiredRef.current = false;
+      return;
+    }
+    if (!autoStartListening || autoStartFiredRef.current) {
+      return;
+    }
+    autoStartFiredRef.current = true;
+    const timer = setTimeout(() => {
+      void startListeningRef.current();
+    }, 350);
+    return () => clearTimeout(timer);
+  }, [visible, autoStartListening]);
 
   useEffect(() => {
     if (!mainVoice.isListening) {

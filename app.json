@@ -86,7 +86,8 @@
         {
           "faceIDPermission": "Allow BhoomiShakti Diary to use Fingerprint or Face ID to unlock owner financial records (Galla, Customer Khata, and Google Drive Backup)."
         }
-      ]
+      ],
+      "./plugins/withMuddyHandsShortcut"
     ],
     "extra": {
       "eas": {
