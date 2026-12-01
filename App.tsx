@@ -503,12 +503,18 @@ function MainApp() {
             t={t}
             language={language}
             lg={lg}
+            isMobile={isMobile}
             gridColumns={gridColumns}
             cardWidth={cardWidth}
+            db={db}
+            workspaceId={activeWsId}
+            crops={crops.items}
+            plots={plots.items}
             entries={activities.entries}
             onAddPress={openAddActivity}
             onEditEntry={openEditActivity}
             onDeleteEntry={id => deleteActivity(id)}
+            onError={message => showAlert('Save failed', message)}
           />
         )}
         {tab === 'Farm' && (
@@ -519,6 +525,8 @@ function MainApp() {
             isMobile={isMobile}
             gridColumns={gridColumns}
             cardWidth={cardWidth}
+            db={db}
+            workspaceId={activeWsId}
             profile={profile}
             plots={plots}
             crops={crops}

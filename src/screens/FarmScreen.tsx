@@ -1,20 +1,24 @@
 import React, { useState } from 'react';
-import { DimensionValue, Text } from 'react-native';
+import { DimensionValue, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
+import * as SQLite from 'expo-sqlite';
 import { PrimaryButton } from '../components/Buttons';
 import { ChipRow } from '../components/ChipRow';
+import { CropBreakEvenModal } from '../components/CropBreakEvenModal';
 import { EmptyState } from '../components/EmptyState';
 import { FormField } from '../components/FormField';
 import { GridList } from '../components/GridList';
+import { LabourRegisterModal } from '../components/LabourRegisterModal';
 import { ListCard } from '../components/ListCard';
 import { SegmentedTabs } from '../components/SegmentedTabs';
+import { SpraySafetyModal } from '../components/SpraySafetyModal';
 import { Crop, Plot } from '../db/schema';
 import { Copy, Language } from '../i18n/copy';
 import { areaUnitLabel, areaUnitLabels, areaUnits, seasonLabel } from '../i18n/vocab';
 import { CropFormModal, CropFormState } from './CropFormModal';
 import { PlotFormModal, PlotFormState } from './PlotFormModal';
 import { shared } from '../styles/shared';
-import { GREEN } from '../theme';
+import { GREEN, INK, LIGHT_GREEN, MUTED } from '../theme';
 import { isValidDateString, parseAmount, todayDateString } from '../utils/format';
 
 type FarmSection = 'profile' | 'plots' | 'crops';
@@ -33,6 +37,7 @@ const EMPTY_CROP: CropFormState = { cropName: '', season: 'kharif', plotId: null
 
 export function FarmScreen({
   t, language, lg, isMobile, gridColumns, cardWidth,
+  db, workspaceId,
   profile, plots, crops, onDeletePlotConfirm, onDeleteCropConfirm, onError,
 }: {
   t: Copy;
@@ -41,6 +46,8 @@ export function FarmScreen({
   isMobile: boolean;
   gridColumns: number;
   cardWidth: DimensionValue;
+  db: SQLite.SQLiteDatabase | null;
+  workspaceId: string;
   profile: { profile: { farmName: string; farmerName: string; village: string; taluk?: string; district: string; state: string; totalArea: number | null; areaUnit: string } | null; loading: boolean; save: (input: ProfileDraftParsed) => Promise<void> };
   plots: { items: Plot[]; loading: boolean; add: (input: { name: string; area: number | null; areaUnit: string; notes: string }) => Promise<void>; update: (id: number, input: { name: string; area: number | null; areaUnit: string; notes: string }) => Promise<void> };
   crops: { items: Crop[]; loading: boolean; add: (input: { cropName: string; season: string; plotId: number | null; sowingDate: string; expectedHarvestDate: string | null }) => Promise<void>; update: (id: number, input: { cropName: string; season: string; plotId: number | null; sowingDate: string; expectedHarvestDate: string | null }) => Promise<void> };
@@ -49,6 +56,9 @@ export function FarmScreen({
   onError: (message: string) => void;
 }) {
   const [section, setSection] = useState<FarmSection>('profile');
+  const [showCropBreakEven, setShowCropBreakEven] = useState(false);
+  const [showLabourRegister, setShowLabourRegister] = useState(false);
+  const [showSpraySafety, setShowSpraySafety] = useState(false);
 
   // --- Profile ---
   // Seed the editable draft from the loaded record the moment it arrives,
@@ -162,6 +172,63 @@ export function FarmScreen({
   return (
     <>
       <Text style={[shared.pageTitle, lg && shared.pageTitleLg]}>{t.myFarm}</Text>
+
+      <View style={opsStyles.card}>
+        <View style={opsStyles.cardHeader}>
+          <Ionicons name="construct-outline" size={16} color={GREEN} />
+          <Text style={opsStyles.cardTitle}>{t.farmOpsSectionTitle}</Text>
+        </View>
+        <View style={[opsStyles.btnGrid, isMobile && opsStyles.btnGridMobile]}>
+          <TouchableOpacity
+            style={opsStyles.opBtn}
+            onPress={() => setShowCropBreakEven(true)}
+            activeOpacity={0.85}
+          >
+            <View style={[opsStyles.opIconWrap, { backgroundColor: LIGHT_GREEN }]}>
+              <Ionicons name="calculator-outline" size={20} color={GREEN} />
+            </View>
+            <Text style={opsStyles.opBtnTitle} numberOfLines={2}>
+              {t.cropOpBtnTitle}
+            </Text>
+            <Text style={opsStyles.opBtnSub} numberOfLines={1}>
+              {t.cropOpBtnSub}
+            </Text>
+          </TouchableOpacity>
+
+          <TouchableOpacity
+            style={opsStyles.opBtn}
+            onPress={() => setShowLabourRegister(true)}
+            activeOpacity={0.85}
+          >
+            <View style={[opsStyles.opIconWrap, { backgroundColor: '#fef3c7' }]}>
+              <Ionicons name="people-outline" size={20} color="#b45309" />
+            </View>
+            <Text style={opsStyles.opBtnTitle} numberOfLines={2}>
+              {t.labourBtnTitle}
+            </Text>
+            <Text style={opsStyles.opBtnSub} numberOfLines={1}>
+              {t.labourBtnSub}
+            </Text>
+          </TouchableOpacity>
+
+          <TouchableOpacity
+            style={opsStyles.opBtn}
+            onPress={() => setShowSpraySafety(true)}
+            activeOpacity={0.85}
+          >
+            <View style={[opsStyles.opIconWrap, { backgroundColor: '#fee2e2' }]}>
+              <Ionicons name="shield-checkmark-outline" size={20} color="#dc2626" />
+            </View>
+            <Text style={opsStyles.opBtnTitle} numberOfLines={2}>
+              {t.sprayBtnTitle}
+            </Text>
+            <Text style={opsStyles.opBtnSub} numberOfLines={1}>
+              {t.sprayBtnSub}
+            </Text>
+          </TouchableOpacity>
+        </View>
+      </View>
+
       <SegmentedTabs
         options={[
           { key: 'profile', label: t.profileTab },
@@ -268,9 +335,78 @@ export function FarmScreen({
         onClose={() => setCropModalVisible(false)}
         errors={cropErrors}
       />
+      <CropBreakEvenModal
+        visible={showCropBreakEven}
+        isMobile={isMobile}
+        db={db}
+        workspaceId={workspaceId}
+        crops={crops.items}
+        t={t}
+        language={language}
+        onClose={() => setShowCropBreakEven(false)}
+        onError={onError}
+      />
+      <LabourRegisterModal
+        visible={showLabourRegister}
+        isMobile={isMobile}
+        db={db}
+        workspaceId={workspaceId}
+        t={t}
+        language={language}
+        onClose={() => setShowLabourRegister(false)}
+        onError={onError}
+      />
+      <SpraySafetyModal
+        visible={showSpraySafety}
+        isMobile={isMobile}
+        db={db}
+        workspaceId={workspaceId}
+        crops={crops.items}
+        plots={plots.items}
+        t={t}
+        language={language}
+        onClose={() => setShowSpraySafety(false)}
+        onError={onError}
+      />
     </>
   );
 }
+
+const opsStyles = StyleSheet.create({
+  card: {
+    backgroundColor: '#fff',
+    borderRadius: 16,
+    padding: 12,
+    borderWidth: 1,
+    borderColor: '#e2e8f0',
+    marginBottom: 14,
+    gap: 10,
+  },
+  cardHeader: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  cardTitle: { fontSize: 13, fontWeight: '800', color: INK },
+  btnGrid: { flexDirection: 'row', gap: 10 },
+  btnGridMobile: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  opBtn: {
+    flex: 1,
+    minWidth: 96,
+    backgroundColor: '#f8fafc',
+    borderRadius: 12,
+    padding: 10,
+    borderWidth: 1,
+    borderColor: '#e2e8f0',
+    gap: 4,
+  },
+  opIconWrap: {
+    width: 34,
+    height: 34,
+    borderRadius: 10,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: 2,
+  },
+  opBtnTitle: { fontSize: 12, fontWeight: '800', color: INK },
+  opBtnSub: { fontSize: 11, color: MUTED },
+});
 
 type ProfileDraftParsed = {
   farmName: string; farmerName: string; village: string; taluk: string; district: string; state: string;

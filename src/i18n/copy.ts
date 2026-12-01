@@ -871,6 +871,149 @@ export type Copy = {
   walletRecentHistoryHeading: string;
   walletTxnCreditLabel: string;
   walletTxnRedeemLabel: string;
+
+  // Phase 3 Sprint 18: Farmer Operations Pack (Crop Break-Even, Labour Register, Spray PHI Safety)
+  saving: string;
+  confirmDelete: string;
+  date: string;
+  notesOptional: string;
+  farmOpsSectionTitle: string;
+  farmOpsLoadError: string;
+  farmOpsSaveError: string;
+
+  // Crop Break-Even Ledger
+  cropOpBtnTitle: string;
+  cropOpBtnSub: string;
+  cropOpTitle: string;
+  cropOpSubtitle: string;
+  cropOpNewBatch: string;
+  cropOpCreateBatchTitle: string;
+  cropOpCropNameLabel: string;
+  cropOpCropNamePlaceholder: string;
+  cropOpSeasonLabel: string;
+  cropOpSeasonKharif: string;
+  cropOpSeasonRabi: string;
+  cropOpSeasonSummer: string;
+  cropOpAreaLabel: string;
+  cropOpUnitAcre: string;
+  cropOpUnitGunta: string;
+  cropOpExpectedYieldLabel: string;
+  cropOpExpectedShort: string;
+  cropOpSaveBatch: string;
+  cropOpStatusActive: string;
+  cropOpStatusHarvested: string;
+  cropOpEmptyTitle: string;
+  cropOpEmptySub: string;
+  cropOpTotalInvestment: string;
+  cropOpTotalRevenue: string;
+  cropOpNetProfitLoss: string;
+  cropOpCostPerKg: string;
+  cropOpBreakEvenRate: string;
+  cropOpHarvestedBasis: string;
+  cropOpAvgSellRate: string;
+  cropOpExpectedBasis: string;
+  cropOpNoYieldBasis: string;
+  cropOpAddExpense: string;
+  cropOpAddHarvestSale: string;
+  cropOpCategoryLabel: string;
+  cropOpCatSeeds: string;
+  cropOpCatFertilizer: string;
+  cropOpCatLabour: string;
+  cropOpCatDiesel: string;
+  cropOpCatTransport: string;
+  cropOpCatOther: string;
+  cropOpHarvestSale: string;
+  cropOpHarvestQtyLabel: string;
+  cropOpExpenseAmountLabel: string;
+  cropOpSaleAmountLabel: string;
+  cropOpNotePlaceholder: string;
+  cropOpSaveExpense: string;
+  cropOpSaveHarvestSale: string;
+  cropOpLedgerHistory: string;
+  cropOpNoEntriesYet: string;
+  cropOpErrCropName: string;
+  cropOpErrValidNumber: string;
+  cropOpErrAmount: string;
+  cropOpErrHarvestQty: string;
+  cropOpErrDate: string;
+
+  // Labour Attendance & Wage Register
+  labourBtnTitle: string;
+  labourBtnSub: string;
+  labourTitle: string;
+  labourSubtitle: string;
+  labourAddWorker: string;
+  labourAddWorkerTitle: string;
+  labourWorkerNameLabel: string;
+  labourWorkerNamePlaceholder: string;
+  labourDailyWageLabel: string;
+  labourPhoneOptional: string;
+  labourSaveWorker: string;
+  labourTotalPending: string;
+  labourWorkersCount: string;
+  labourToday: string;
+  labourYesterday: string;
+  labourEmptyTitle: string;
+  labourEmptySub: string;
+  labourDayUnit: string;
+  labourNetPayable: string;
+  labourFullShort: string;
+  labourHalfShort: string;
+  labourEarned: string;
+  labourAdvances: string;
+  labourAllSettled: string;
+  labourDateAlreadySettled: string;
+  labourMarkForDate: string;
+  labourFullDay: string;
+  labourHalfDay: string;
+  labourAbsent: string;
+  labourAdvancePlaceholder: string;
+  labourSaveAdvance: string;
+  labourAdvanceSaved: string;
+  labourShareSlip: string;
+  labourSlipHeader: string;
+  labourSlipCopied: string;
+  labourMarkSettled: string;
+  labourConfirmSettled: string;
+  labourSettledToast: string;
+  labourErrName: string;
+  labourErrWage: string;
+
+  // Spray & Harvest Safety (PHI)
+  sprayBtnTitle: string;
+  sprayBtnSub: string;
+  sprayTitle: string;
+  spraySubtitle: string;
+  sprayLogNew: string;
+  sprayAddFormTitle: string;
+  sprayPlotOptionalLabel: string;
+  sprayPlotPlaceholder: string;
+  sprayChemicalLabel: string;
+  sprayChemicalPlaceholder: string;
+  sprayDateLabel: string;
+  sprayPhiDaysLabel: string;
+  sprayDaysUnit: string;
+  spraySafeHarvestOn: string;
+  sprayReminderHint: string;
+  sprayNotePlaceholder: string;
+  spraySaveBtn: string;
+  spraySavedToast: string;
+  spraySavedWithReminder: string;
+  sprayActiveAlertBanner: string;
+  sprayActiveAlertSub: string;
+  sprayEmptyTitle: string;
+  sprayEmptySub: string;
+  sprayDaysLeftBadge: string;
+  spraySafeToHarvest: string;
+  sprayDoNotHarvestUntil: string;
+  spraySafeSince: string;
+  spraySprayedOn: string;
+  sprayReminderScheduled: string;
+  sprayErrCrop: string;
+  sprayErrChemical: string;
+  sprayErrPhiDays: string;
+  sprayPhiNotifTitle: string;
+  sprayPhiNotifBody: string;
 };
 
 export const copy: Record<Language, Copy> = {
@@ -1760,6 +1903,149 @@ export const copy: Record<Language, Copy> = {
     walletRecentHistoryHeading: 'Recent Wallet Activity',
     walletTxnCreditLabel: 'Chillar / Wallet Credit',
     walletTxnRedeemLabel: 'Wallet Redeemed',
+
+    // Phase 3 Sprint 18: Farmer Operations Pack
+    saving: 'Saving...',
+    confirmDelete: 'Tap to Delete',
+    date: 'Date',
+    notesOptional: 'Notes (optional)',
+    farmOpsSectionTitle: 'Farmer Operations',
+    farmOpsLoadError: 'Could not load farm operations data.',
+    farmOpsSaveError: 'Could not save changes. Please try again.',
+
+    // Crop Break-Even Ledger
+    cropOpBtnTitle: 'Crop Break-Even',
+    cropOpBtnSub: 'Cost/kg & profit',
+    cropOpTitle: 'Crop Break-Even Ledger',
+    cropOpSubtitle: 'Track season investment, harvest & minimum mandi rate',
+    cropOpNewBatch: 'New Batch',
+    cropOpCreateBatchTitle: 'Start a Crop Batch',
+    cropOpCropNameLabel: 'Crop Name',
+    cropOpCropNamePlaceholder: 'e.g. Tomato, Onion, Chilli',
+    cropOpSeasonLabel: 'Season',
+    cropOpSeasonKharif: 'Kharif',
+    cropOpSeasonRabi: 'Rabi',
+    cropOpSeasonSummer: 'Summer',
+    cropOpAreaLabel: 'Plot Area',
+    cropOpUnitAcre: 'Acre',
+    cropOpUnitGunta: 'Gunta',
+    cropOpExpectedYieldLabel: 'Expected Yield (kg, optional)',
+    cropOpExpectedShort: 'Est. Yield',
+    cropOpSaveBatch: 'Create Crop Batch',
+    cropOpStatusActive: 'Active',
+    cropOpStatusHarvested: 'Harvested',
+    cropOpEmptyTitle: 'No crop batches yet',
+    cropOpEmptySub: 'Create a season batch to calculate cost per kg and your break-even mandi price.',
+    cropOpTotalInvestment: 'Total Investment',
+    cropOpTotalRevenue: 'Harvest Revenue',
+    cropOpNetProfitLoss: 'Net Profit / Loss',
+    cropOpCostPerKg: 'Cost per kg',
+    cropOpBreakEvenRate: 'Break-Even Rate',
+    cropOpHarvestedBasis: 'Harvested',
+    cropOpAvgSellRate: 'Avg Sale',
+    cropOpExpectedBasis: 'Based on expected yield',
+    cropOpNoYieldBasis: 'Add expected yield or log a harvest sale to calculate break-even rate per kg.',
+    cropOpAddExpense: 'Input Expense',
+    cropOpAddHarvestSale: 'Harvest Sale',
+    cropOpCategoryLabel: 'Expense Category',
+    cropOpCatSeeds: 'Seeds',
+    cropOpCatFertilizer: 'Fertilizer',
+    cropOpCatLabour: 'Labour',
+    cropOpCatDiesel: 'Diesel',
+    cropOpCatTransport: 'Transport',
+    cropOpCatOther: 'Other',
+    cropOpHarvestSale: 'Harvest Sale',
+    cropOpHarvestQtyLabel: 'Harvest Quantity (kg)',
+    cropOpExpenseAmountLabel: 'Expense Amount (₹)',
+    cropOpSaleAmountLabel: 'Sale Amount (₹)',
+    cropOpNotePlaceholder: 'Shop name, mandi, or remark',
+    cropOpSaveExpense: 'Add Expense',
+    cropOpSaveHarvestSale: 'Add Harvest Sale',
+    cropOpLedgerHistory: 'Batch Ledger Entries',
+    cropOpNoEntriesYet: 'No expenses or harvest sales recorded in this batch yet.',
+    cropOpErrCropName: 'Please enter a crop name.',
+    cropOpErrValidNumber: 'Please enter a valid number.',
+    cropOpErrAmount: 'Please enter an amount greater than 0.',
+    cropOpErrHarvestQty: 'Please enter harvest quantity in kg.',
+    cropOpErrDate: 'Please enter a valid date (YYYY-MM-DD).',
+
+    // Labour Attendance & Wage Register
+    labourBtnTitle: 'Labour Register',
+    labourBtnSub: 'Coolie & wages',
+    labourTitle: 'Labour & Wage Register',
+    labourSubtitle: 'Daily attendance, advances & weekly coolie settlement',
+    labourAddWorker: 'Add Worker',
+    labourAddWorkerTitle: 'Add Farm Worker',
+    labourWorkerNameLabel: 'Worker Name',
+    labourWorkerNamePlaceholder: 'e.g. Ramesh, Savita',
+    labourDailyWageLabel: 'Daily Wage (₹)',
+    labourPhoneOptional: 'Phone (optional)',
+    labourSaveWorker: 'Save Worker',
+    labourTotalPending: 'Total Unsettled Payable',
+    labourWorkersCount: 'Workers',
+    labourToday: 'Today',
+    labourYesterday: 'Yesterday',
+    labourEmptyTitle: 'No workers added yet',
+    labourEmptySub: 'Add farm workers with their daily wage to mark 1-tap attendance and settle weekly pay.',
+    labourDayUnit: 'day',
+    labourNetPayable: 'Net Payable',
+    labourFullShort: 'Full',
+    labourHalfShort: 'Half',
+    labourEarned: 'Earned',
+    labourAdvances: 'Advance',
+    labourAllSettled: 'All wages settled',
+    labourDateAlreadySettled: 'Already settled for this date',
+    labourMarkForDate: 'Attendance for',
+    labourFullDay: 'Full Day',
+    labourHalfDay: 'Half Day',
+    labourAbsent: 'Absent',
+    labourAdvancePlaceholder: 'Cash advance given today (₹)',
+    labourSaveAdvance: 'Save Advance',
+    labourAdvanceSaved: 'Cash advance updated.',
+    labourShareSlip: 'Wage Slip',
+    labourSlipHeader: 'Farm Wage Slip',
+    labourSlipCopied: 'Wage slip copied to clipboard.',
+    labourMarkSettled: 'Mark Settled / Paid',
+    labourConfirmSettled: 'Confirm Paid?',
+    labourSettledToast: 'Wages marked as settled.',
+    labourErrName: 'Please enter worker name.',
+    labourErrWage: 'Please enter a daily wage greater than 0.',
+
+    // Spray & Harvest Safety (PHI)
+    sprayBtnTitle: 'Spray PHI Safety',
+    sprayBtnSub: 'Safe harvest wait',
+    sprayTitle: 'Spray & Harvest Safety (PHI)',
+    spraySubtitle: 'Track pesticide waiting periods & safe harvest dates',
+    sprayLogNew: 'Log Spray',
+    sprayAddFormTitle: 'Log Chemical Spray',
+    sprayPlotOptionalLabel: 'Plot / Field (optional)',
+    sprayPlotPlaceholder: 'e.g. North Plot, Borewell Field',
+    sprayChemicalLabel: 'Pesticide / Fungicide Name',
+    sprayChemicalPlaceholder: 'e.g. Imidacloprid, Mancozeb',
+    sprayDateLabel: 'Spray Date',
+    sprayPhiDaysLabel: 'Safe Wait Period (PHI Days)',
+    sprayDaysUnit: 'Days',
+    spraySafeHarvestOn: 'Safe to Harvest From',
+    sprayReminderHint: 'A 7:00 AM local reminder is automatically set for the safe harvest date on mobile.',
+    sprayNotePlaceholder: 'Dosage, sprayer tank count, or weather note',
+    spraySaveBtn: 'Save Spray Log',
+    spraySavedToast: 'Spray log saved.',
+    spraySavedWithReminder: 'Spray log saved and safe harvest reminder scheduled.',
+    sprayActiveAlertBanner: '{count} spray wait period(s) currently active',
+    sprayActiveAlertSub: 'Do not harvest restricted crops until the safe harvest date.',
+    sprayEmptyTitle: 'No spray logs recorded',
+    sprayEmptySub: 'Log pesticide or fungicide sprays with PHI waiting days to ensure residue-safe harvests.',
+    sprayDaysLeftBadge: '{days}d left',
+    spraySafeToHarvest: 'Safe to Harvest',
+    sprayDoNotHarvestUntil: 'Do Not Harvest Until',
+    spraySafeSince: 'Safe to harvest since',
+    spraySprayedOn: 'Sprayed',
+    sprayReminderScheduled: 'Reminder set (7:00 AM)',
+    sprayErrCrop: 'Please enter a crop name.',
+    sprayErrChemical: 'Please enter the pesticide or chemical name.',
+    sprayErrPhiDays: 'Please enter valid PHI waiting days (0-180).',
+    sprayPhiNotifTitle: 'Safe to Harvest: {crop}',
+    sprayPhiNotifBody: 'The {days}-day PHI waiting period for {chemical} on {crop} is complete today.',
   },
   kn: {
     tagline: 'ಪ್ರತಿ ಹೊಲದ ಕಥೆ, ಒಂದೇ ಡೈರಿಯಲ್ಲಿ',
@@ -2647,6 +2933,149 @@ export const copy: Record<Language, Copy> = {
     walletRecentHistoryHeading: 'ಇತ್ತೀಚಿನ ವಾಲೆಟ್ ವಹಿವಾಟುಗಳು',
     walletTxnCreditLabel: 'ಚಿಲ್ಲರೆ / ವಾಲೆಟ್ ಜಮೆ',
     walletTxnRedeemLabel: 'ವಾಲೆಟ್ ಬಳಕೆ',
+
+    // Phase 3 Sprint 18: Farmer Operations Pack
+    saving: 'ಉಳಿಸಲಾಗುತ್ತಿದೆ...',
+    confirmDelete: 'ಅಳಿಸಲು ಒತ್ತಿ',
+    date: 'ದಿನಾಂಕ',
+    notesOptional: 'ಟಿಪ್ಪಣಿ (ಐಚ್ಛಿಕ)',
+    farmOpsSectionTitle: 'ಕೃಷಿ ನಿರ್ವಹಣೆ',
+    farmOpsLoadError: 'ಕೃಷಿ ನಿರ್ವಹಣಾ ವಿವರ ಲೋಡ್ ಮಾಡಲು ಸಾಧ್ಯವಾಗಲಿಲ್ಲ.',
+    farmOpsSaveError: 'ಬದಲಾವಣೆಗಳನ್ನು ಉಳಿಸಲು ಸಾಧ್ಯವಾಗಲಿಲ್ಲ. ಮತ್ತೆ ಪ್ರಯತ್ನಿಸಿ.',
+
+    // Crop Break-Even Ledger
+    cropOpBtnTitle: 'ಬೆಳೆ ಲಾಭ-ನಷ್ಟ',
+    cropOpBtnSub: 'ಪ್ರತಿ ಕೆಜಿ ವೆಚ್ಚ',
+    cropOpTitle: 'ಬೆಳೆ ಬ್ರೇಕ್-ಈವನ್ ಲೆಕ್ಕ',
+    cropOpSubtitle: 'ಬೆಳೆ ಹೂಡಿಕೆ, ಕೊಯ್ಲು ಆದಾಯ ಮತ್ತು ಕನಿಷ್ಠ ಮಂಡಿ ದರ',
+    cropOpNewBatch: 'ಹೊಸ ಬೆಳೆ',
+    cropOpCreateBatchTitle: 'ಹೊಸ ಬೆಳೆ ಬ್ಯಾಚ್ ಪ್ರಾರಂಭಿಸಿ',
+    cropOpCropNameLabel: 'ಬೆಳೆಯ ಹೆಸರು',
+    cropOpCropNamePlaceholder: 'ಉದಾ: ಟೊಮ್ಯಾಟೋ, ಈರುಳ್ಳಿ, ಮೆಣಸಿನಕಾಯಿ',
+    cropOpSeasonLabel: 'ಹಂಗಾಮು',
+    cropOpSeasonKharif: 'ಮುಂಗಾರು',
+    cropOpSeasonRabi: 'ಹಿಂಗಾರು',
+    cropOpSeasonSummer: 'ಬೇಸಿಗೆ',
+    cropOpAreaLabel: 'ವಿಸ್ತೀರ್ಣ',
+    cropOpUnitAcre: 'ಎಕರೆ',
+    cropOpUnitGunta: 'ಗುಂಟೆ',
+    cropOpExpectedYieldLabel: 'ನಿರೀಕ್ಷಿತ ಇಳುವರಿ (ಕೆಜಿ, ಐಚ್ಛಿಕ)',
+    cropOpExpectedShort: 'ಅಂದಾಜು ಇಳುವರಿ',
+    cropOpSaveBatch: 'ಬೆಳೆ ಬ್ಯಾಚ್ ಉಳಿಸಿ',
+    cropOpStatusActive: 'ಚಾಲ್ತಿಯಲ್ಲಿದೆ',
+    cropOpStatusHarvested: 'ಕೊಯ್ಲು ಮುಗಿದಿದೆ',
+    cropOpEmptyTitle: 'ಯಾವುದೇ ಬೆಳೆ ಬ್ಯಾಚ್ ಇಲ್ಲ',
+    cropOpEmptySub: 'ಪ್ರತಿ ಕೆಜಿ ಉತ್ಪಾದನಾ ವೆಚ್ಚ ಮತ್ತು ಬ್ರೇಕ್-ಈವನ್ ಮಂಡಿ ದರ ತಿಳಿಯಲು ಹೊಸ ಬೆಳೆ ಬ್ಯಾಚ್ ಸೇರಿಸಿ.',
+    cropOpTotalInvestment: 'ಒಟ್ಟು ಹೂಡಿಕೆ',
+    cropOpTotalRevenue: 'ಕೊಯ್ಲು ಆದಾಯ',
+    cropOpNetProfitLoss: 'ನಿವ್ವಳ ಲಾಭ / ನಷ್ಟ',
+    cropOpCostPerKg: 'ಪ್ರತಿ ಕೆಜಿ ವೆಚ್ಚ',
+    cropOpBreakEvenRate: 'ಬ್ರೇಕ್-ಈವನ್ ದರ',
+    cropOpHarvestedBasis: 'ಕೊಯ್ಲು ಮಾಡಿದ್ದು',
+    cropOpAvgSellRate: 'ಸರಾಸರಿ ದರ',
+    cropOpExpectedBasis: 'ನಿರೀಕ್ಷಿತ ಇಳುವರಿ ಆಧಾರಿತ',
+    cropOpNoYieldBasis: 'ಪ್ರತಿ ಕೆಜಿ ಬ್ರೇಕ್-ಈವನ್ ದರ ಲೆಕ್ಕಿಸಲು ನಿರೀಕ್ಷಿತ ಇಳುವರಿ ಅಥವಾ ಕೊಯ್ಲು ಮಾರಾಟ ದಾಖಲಿಸಿ.',
+    cropOpAddExpense: 'ಬೆಳೆ ವೆಚ್ಚ',
+    cropOpAddHarvestSale: 'ಕೊಯ್ಲು ಮಾರಾಟ',
+    cropOpCategoryLabel: 'ವೆಚ್ಚದ ವರ್ಗ',
+    cropOpCatSeeds: 'ಬೀಜ',
+    cropOpCatFertilizer: 'ಗೊಬ್ಬರ',
+    cropOpCatLabour: 'ಕೂಲಿ',
+    cropOpCatDiesel: 'ಡೀಸೆಲ್',
+    cropOpCatTransport: 'ಸಾಗಾಣಿಕೆ',
+    cropOpCatOther: 'ಇತರೆ',
+    cropOpHarvestSale: 'ಕೊಯ್ಲು ಮಾರಾಟ',
+    cropOpHarvestQtyLabel: 'ಕೊಯ್ಲು ಪ್ರಮಾಣ (ಕೆಜಿ)',
+    cropOpExpenseAmountLabel: 'ವೆಚ್ಚದ ಮೊತ್ತ (₹)',
+    cropOpSaleAmountLabel: 'ಮಾರಾಟದ ಮೊತ್ತ (₹)',
+    cropOpNotePlaceholder: 'ಅಂಗಡಿ ಹೆಸರು, ಮಂಡಿ ಅಥವಾ ವಿವರ',
+    cropOpSaveExpense: 'ವೆಚ್ಚ ಸೇರಿಸಿ',
+    cropOpSaveHarvestSale: 'ಮಾರಾಟ ಸೇರಿಸಿ',
+    cropOpLedgerHistory: 'ಬೆಳೆ ಲೆಕ್ಕದ ದಾಖಲೆಗಳು',
+    cropOpNoEntriesYet: 'ಈ ಬೆಳೆ ಬ್ಯಾಚ್‌ನಲ್ಲಿ ಇನ್ನೂ ಯಾವುದೇ ವೆಚ್ಚ ಅಥವಾ ಮಾರಾಟ ದಾಖಲಾಗಿಲ್ಲ.',
+    cropOpErrCropName: 'ದಯವಿಟ್ಟು ಬೆಳೆಯ ಹೆಸರನ್ನು ನಮೂದಿಸಿ.',
+    cropOpErrValidNumber: 'ದಯವಿಟ್ಟು ಸರಿಯಾದ ಸಂಖ್ಯೆಯನ್ನು ನಮೂದಿಸಿ.',
+    cropOpErrAmount: 'ದಯವಿಟ್ಟು 0 ಗಿಂತ ಹೆಚ್ಚಿನ ಮೊತ್ತವನ್ನು ನಮೂದಿಸಿ.',
+    cropOpErrHarvestQty: 'ದಯವಿಟ್ಟು ಕೊಯ್ಲು ಪ್ರಮಾಣವನ್ನು ಕೆಜಿಯಲ್ಲಿ ನಮೂದಿಸಿ.',
+    cropOpErrDate: 'ದಯವಿಟ್ಟು ಸರಿಯಾದ ದಿನಾಂಕ ನಮೂದಿಸಿ (YYYY-MM-DD).',
+
+    // Labour Attendance & Wage Register
+    labourBtnTitle: 'ಕೂಲಿ ಹಾಜರಾತಿ',
+    labourBtnSub: 'ದಿನಗೂಲಿ ಲೆಕ್ಕ',
+    labourTitle: 'ಕೂಲಿ ಹಾಜರಾತಿ ಮತ್ತು ವೇತನ ಪುಸ್ತಕ',
+    labourSubtitle: 'ದೈನಂದಿನ ಹಾಜರಾತಿ, ಮುಂಗಡ ಮತ್ತು ವಾರದ ಕೂಲಿ ಪಾವತಿ',
+    labourAddWorker: 'ಕಾರ್ಮಿಕರನ್ನು ಸೇರಿಸಿ',
+    labourAddWorkerTitle: 'ಹೊಸ ಕೃಷಿ ಕಾರ್ಮಿಕರು',
+    labourWorkerNameLabel: 'ಕಾರ್ಮಿಕರ ಹೆಸರು',
+    labourWorkerNamePlaceholder: 'ಉದಾ: ರಮೇಶ್, ಸವಿತಾ',
+    labourDailyWageLabel: 'ದಿನದ ಕೂಲಿ (₹)',
+    labourPhoneOptional: 'ಫೋನ್ ಸಂಖ್ಯೆ (ಐಚ್ಛಿಕ)',
+    labourSaveWorker: 'ಕಾರ್ಮಿಕರನ್ನು ಉಳಿಸಿ',
+    labourTotalPending: 'ಒಟ್ಟು ಬಾಕಿ ಕೂಲಿ',
+    labourWorkersCount: 'ಕಾರ್ಮಿಕರು',
+    labourToday: 'ಇಂದು',
+    labourYesterday: 'ನಿನ್ನೆ',
+    labourEmptyTitle: 'ಯಾವುದೇ ಕಾರ್ಮಿಕರನ್ನು ಸೇರಿಸಿಲ್ಲ',
+    labourEmptySub: 'ದೈನಂದಿನ ಹಾಜರಾತಿ ಮತ್ತು ವಾರದ ಕೂಲಿ ಲೆಕ್ಕಿಸಲು ಕಾರ್ಮಿಕರನ್ನು ಸೇರಿಸಿ.',
+    labourDayUnit: 'ದಿನ',
+    labourNetPayable: 'ಪಾವತಿಸಬೇಕಾದ ಬಾಕಿ',
+    labourFullShort: 'ಪೂರ್ತಿ',
+    labourHalfShort: 'ಅರ್ಧ',
+    labourEarned: 'ಗಳಿಸಿದ ಕೂಲಿ',
+    labourAdvances: 'ಮುಂಗಡ',
+    labourAllSettled: 'ಎಲ್ಲಾ ಕೂಲಿ ಚುಕ್ತಾ ಆಗಿದೆ',
+    labourDateAlreadySettled: 'ಈ ದಿನದ ಕೂಲಿ ಈಗಾಗಲೇ ಚುಕ್ತಾ ಆಗಿದೆ',
+    labourMarkForDate: 'ಹಾಜರಾತಿ ದಿನಾಂಕ',
+    labourFullDay: 'ಪೂರ್ತಿ ದಿನ',
+    labourHalfDay: 'ಅರ್ಧ ದಿನ',
+    labourAbsent: 'ಗೈರು',
+    labourAdvancePlaceholder: 'ಇಂದು ನೀಡಿದ ಮುಂಗಡ (₹)',
+    labourSaveAdvance: 'ಮುಂಗಡ ಉಳಿಸಿ',
+    labourAdvanceSaved: 'ಮುಂಗಡ ಮೊತ್ತ ಉಳಿಸಲಾಗಿದೆ.',
+    labourShareSlip: 'ಕೂಲಿ ಚೀಟಿ',
+    labourSlipHeader: 'ಕೃಷಿ ಕೂಲಿ ವಿವರ',
+    labourSlipCopied: 'ಕೂಲಿ ವಿವರ ಕ್ಲಿಪ್‌ಬೋರ್ಡ್‌ಗೆ ನಕಲಾಗಿದೆ.',
+    labourMarkSettled: 'ಪಾವತಿ ಚುಕ್ತಾ ಮಾಡಿ',
+    labourConfirmSettled: 'ಚುಕ್ತಾ ಖಚಿತವೇ?',
+    labourSettledToast: 'ಕೂಲಿ ಪಾವತಿ ಚುಕ್ತಾ ಮಾಡಲಾಗಿದೆ.',
+    labourErrName: 'ದಯವಿಟ್ಟು ಕಾರ್ಮಿಕರ ಹೆಸರನ್ನು ನಮೂದಿಸಿ.',
+    labourErrWage: 'ದಯವಿಟ್ಟು 0 ಗಿಂತ ಹೆಚ್ಚಿನ ದಿನದ ಕೂಲಿ ನಮೂದಿಸಿ.',
+
+    // Spray & Harvest Safety (PHI)
+    sprayBtnTitle: 'ಸಿಂಪರಣೆ ಸುರಕ್ಷತೆ',
+    sprayBtnSub: 'ಕೊಯ್ಲು ಕಾಯುವಿಕೆ',
+    sprayTitle: 'ಸಿಂಪರಣೆ ಮತ್ತು ಸುರಕ್ಷಿತ ಕೊಯ್ಲು (PHI)',
+    spraySubtitle: 'ಕೀಟನಾಶಕ ಕಾಯುವ ಅವಧಿ ಮತ್ತು ಸುರಕ್ಷಿತ ಕೊಯ್ಲು ದಿನಾಂಕ',
+    sprayLogNew: 'ಸಿಂಪರಣೆ ದಾಖಲಿಸಿ',
+    sprayAddFormTitle: 'ಔಷಧ ಸಿಂಪರಣೆ ದಾಖಲಿಸಿ',
+    sprayPlotOptionalLabel: 'ತೋಟ / ಪ್ಲಾಟ್ (ಐಚ್ಛಿಕ)',
+    sprayPlotPlaceholder: 'ಉದಾ: ಉತ್ತರದ ಹೊಲ, ಬೋರ್‌ವೆಲ್ ಪ್ಲಾಟ್',
+    sprayChemicalLabel: 'ಕೀಟನಾಶಕ / ಶಿಲೀಂಧ್ರನಾಶಕ ಹೆಸರು',
+    sprayChemicalPlaceholder: 'ಉದಾ: ಇಮಿಡಾಕ್ಲೋಪ್ರಿಡ್, ಮ್ಯಾಂಕೋಜೆಬ್',
+    sprayDateLabel: 'ಸಿಂಪರಣೆ ದಿನಾಂಕ',
+    sprayPhiDaysLabel: 'ಸುರಕ್ಷಿತ ಕಾಯುವ ದಿನಗಳು (PHI)',
+    sprayDaysUnit: 'ದಿನಗಳು',
+    spraySafeHarvestOn: 'ಸುರಕ್ಷಿತ ಕೊಯ್ಲು ದಿನಾಂಕ',
+    sprayReminderHint: 'ಮೊಬೈಲ್‌ನಲ್ಲಿ ಸುರಕ್ಷಿತ ಕೊಯ್ಲು ದಿನದಂದು ಬೆಳಿಗ್ಗೆ 7:00 ಗಂಟೆಗೆ ಜ್ಞಾಪನೆ ಸ್ವಯಂಚಾಲಿತವಾಗಿ ಹೊಂದಿಸಲಾಗುತ್ತದೆ.',
+    sprayNotePlaceholder: 'ಪ್ರಮಾಣ, ಟ್ಯಾಂಕ್ ಸಂಖ್ಯೆ ಅಥವಾ ಟಿಪ್ಪಣಿ',
+    spraySaveBtn: 'ಸಿಂಪರಣೆ ದಾಖಲೆ ಉಳಿಸಿ',
+    spraySavedToast: 'ಸಿಂಪರಣೆ ದಾಖಲೆ ಉಳಿಸಲಾಗಿದೆ.',
+    spraySavedWithReminder: 'ಸಿಂಪರಣೆ ಉಳಿಸಲಾಗಿದೆ ಮತ್ತು ಸುರಕ್ಷಿತ ಕೊಯ್ಲು ಜ್ಞಾಪನೆ ಹೊಂದಿಸಲಾಗಿದೆ.',
+    sprayActiveAlertBanner: '{count} ಸಿಂಪರಣೆ ಕಾಯುವ ಅವಧಿ ಚಾಲ್ತಿಯಲ್ಲಿದೆ',
+    sprayActiveAlertSub: 'ಸುರಕ್ಷಿತ ಕೊಯ್ಲು ದಿನಾಂಕ ಬರುವವರೆಗೆ ಈ ಬೆಳೆಯನ್ನು ಕೊಯ್ಲು ಮಾಡಬೇಡಿ.',
+    sprayEmptyTitle: 'ಯಾವುದೇ ಸಿಂಪರಣೆ ದಾಖಲೆ ಇಲ್ಲ',
+    sprayEmptySub: 'ವಿಷಮುಕ್ತ ಮತ್ತು ಸುರಕ್ಷಿತ ಕೊಯ್ಲಿಗಾಗಿ ಔಷಧ ಸಿಂಪರಣೆ ಮತ್ತು PHI ದಿನಗಳನ್ನು ದಾಖಲಿಸಿ.',
+    sprayDaysLeftBadge: '{days} ದಿನ ಬಾಕಿ',
+    spraySafeToHarvest: 'ಕೊಯ್ಲಿಗೆ ಸುರಕ್ಷಿತ',
+    sprayDoNotHarvestUntil: 'ಈ ದಿನಾಂಕದವರೆಗೆ ಕೊಯ್ಲು ಬೇಡ',
+    spraySafeSince: 'ಸುರಕ್ಷಿತ ಕೊಯ್ಲು ಪ್ರಾರಂಭ',
+    spraySprayedOn: 'ಸಿಂಪರಣೆ ದಿನ',
+    sprayReminderScheduled: 'ಜ್ಞಾಪನೆ ಹೊಂದಿಸಲಾಗಿದೆ (7:00 AM)',
+    sprayErrCrop: 'ದಯವಿಟ್ಟು ಬೆಳೆಯ ಹೆಸರನ್ನು ನಮೂದಿಸಿ.',
+    sprayErrChemical: 'ದಯವಿಟ್ಟು ಔಷಧ / ರಾಸಾಯನಿಕದ ಹೆಸರನ್ನು ನಮೂದಿಸಿ.',
+    sprayErrPhiDays: 'ದಯವಿಟ್ಟು ಸರಿಯಾದ ಕಾಯುವ ದಿನಗಳನ್ನು ನಮೂದಿಸಿ (0-180).',
+    sprayPhiNotifTitle: 'ಕೊಯ್ಲಿಗೆ ಸುರಕ್ಷಿತ: {crop}',
+    sprayPhiNotifBody: '{crop} ಬೆಳೆಗೆ ಸಿಂಪಡಿಸಿದ {chemical} ನ {days} ದಿನಗಳ PHI ಕಾಯುವ ಅವಧಿ ಇಂದು ಪೂರ್ಣಗೊಂಡಿದೆ.',
   },
   hi: {
     tagline: 'हर खेत की कहानी, एक ही डायरी में',
@@ -3534,5 +3963,148 @@ export const copy: Record<Language, Copy> = {
     walletRecentHistoryHeading: 'हाल के वॉलेट लेनदेन',
     walletTxnCreditLabel: 'चिल्लर / वॉलेट जमा',
     walletTxnRedeemLabel: 'वॉलेट उपयोग',
+
+    // Phase 3 Sprint 18: Farmer Operations Pack
+    saving: 'सेव हो रहा है...',
+    confirmDelete: 'हटाने के लिए दबाएं',
+    date: 'तारीख',
+    notesOptional: 'नोट (वैकल्पिक)',
+    farmOpsSectionTitle: 'किसान संचालन',
+    farmOpsLoadError: 'किसान संचालन डेटा लोड नहीं हो सका।',
+    farmOpsSaveError: 'बदलाव सेव नहीं हो सके। कृपया पुनः प्रयास करें।',
+
+    // Crop Break-Even Ledger
+    cropOpBtnTitle: 'फसल लागत व लाभ',
+    cropOpBtnSub: 'लागत/किग्रा व मुनाफा',
+    cropOpTitle: 'फसल ब्रेक-ईवन खाता',
+    cropOpSubtitle: 'सीजन लागत, उपज बिक्री और न्यूनतम मंडी भाव जानें',
+    cropOpNewBatch: 'नया बैच',
+    cropOpCreateBatchTitle: 'नया फसल बैच शुरू करें',
+    cropOpCropNameLabel: 'फसल का नाम',
+    cropOpCropNamePlaceholder: 'जैसे: टमाटर, प्याज, मिर्च',
+    cropOpSeasonLabel: 'सीजन',
+    cropOpSeasonKharif: 'खरीफ',
+    cropOpSeasonRabi: 'रबी',
+    cropOpSeasonSummer: 'गर्मी / जायद',
+    cropOpAreaLabel: 'खेत का क्षेत्रफल',
+    cropOpUnitAcre: 'एकड़',
+    cropOpUnitGunta: 'गुंटा',
+    cropOpExpectedYieldLabel: 'अनुमानित उपज (किग्रा, वैकल्पिक)',
+    cropOpExpectedShort: 'अनुमानित उपज',
+    cropOpSaveBatch: 'फसल बैच बनाएं',
+    cropOpStatusActive: 'सक्रिय',
+    cropOpStatusHarvested: 'कटाई पूर्ण',
+    cropOpEmptyTitle: 'अभी कोई फसल बैच नहीं है',
+    cropOpEmptySub: 'प्रति किग्रा लागत और ब्रेक-ईवन मंडी भाव जानने के लिए एक फसल बैच बनाएं।',
+    cropOpTotalInvestment: 'कुल निवेश',
+    cropOpTotalRevenue: 'कुल बिक्री आय',
+    cropOpNetProfitLoss: 'शुद्ध लाभ / हानि',
+    cropOpCostPerKg: 'लागत प्रति किग्रा',
+    cropOpBreakEvenRate: 'ब्रेक-ईवन भाव',
+    cropOpHarvestedBasis: 'कटाई हुई उपज',
+    cropOpAvgSellRate: 'औसत बिक्री',
+    cropOpExpectedBasis: 'अनुमानित उपज के आधार पर',
+    cropOpNoYieldBasis: 'प्रति किग्रा ब्रेक-ईवन भाव जानने के लिए अनुमानित उपज या फसल बिक्री दर्ज करें।',
+    cropOpAddExpense: 'फसल खर्च',
+    cropOpAddHarvestSale: 'उपज बिक्री',
+    cropOpCategoryLabel: 'खर्च की श्रेणी',
+    cropOpCatSeeds: 'बीज',
+    cropOpCatFertilizer: 'खाद',
+    cropOpCatLabour: 'मजदूरी',
+    cropOpCatDiesel: 'डीजल',
+    cropOpCatTransport: 'परिवहन',
+    cropOpCatOther: 'अन्य',
+    cropOpHarvestSale: 'उपज बिक्री',
+    cropOpHarvestQtyLabel: 'उपज की मात्रा (किग्रा)',
+    cropOpExpenseAmountLabel: 'खर्च राशि (₹)',
+    cropOpSaleAmountLabel: 'बिक्री राशि (₹)',
+    cropOpNotePlaceholder: 'दुकान का नाम, मंडी या टिप्पणी',
+    cropOpSaveExpense: 'खर्च जोड़ें',
+    cropOpSaveHarvestSale: 'बिक्री जोड़ें',
+    cropOpLedgerHistory: 'फसल खाता प्रविष्टियाँ',
+    cropOpNoEntriesYet: 'इस बैच में अभी कोई खर्च या बिक्री दर्ज नहीं है।',
+    cropOpErrCropName: 'कृपया फसल का नाम दर्ज करें।',
+    cropOpErrValidNumber: 'कृपया सही संख्या दर्ज करें।',
+    cropOpErrAmount: 'कृपया 0 से अधिक राशि दर्ज करें।',
+    cropOpErrHarvestQty: 'कृपया उपज की मात्रा किग्रा में दर्ज करें।',
+    cropOpErrDate: 'कृपया सही तारीख दर्ज करें (YYYY-MM-DD)।',
+
+    // Labour Attendance & Wage Register
+    labourBtnTitle: 'मजदूर रजिस्टर',
+    labourBtnSub: 'हाजिरी व मजदूरी',
+    labourTitle: 'मजदूर हाजिरी व वेतन रजिस्टर',
+    labourSubtitle: 'दैनिक हाजिरी, एडवांस और साप्ताहिक मजदूरी हिसाब',
+    labourAddWorker: 'मजदूर जोड़ें',
+    labourAddWorkerTitle: 'नया खेत मजदूर जोड़ें',
+    labourWorkerNameLabel: 'मजदूर का नाम',
+    labourWorkerNamePlaceholder: 'जैसे: रमेश, सविता',
+    labourDailyWageLabel: 'दैनिक मजदूरी (₹)',
+    labourPhoneOptional: 'फोन नंबर (वैकल्पिक)',
+    labourSaveWorker: 'मजदूर सेव करें',
+    labourTotalPending: 'कुल बकाया मजदूरी',
+    labourWorkersCount: 'मजदूर',
+    labourToday: 'आज',
+    labourYesterday: 'कल',
+    labourEmptyTitle: 'अभी कोई मजदूर नहीं जोड़ा गया है',
+    labourEmptySub: 'दैनिक हाजिरी लगाने और साप्ताहिक मजदूरी तय करने के लिए मजदूर जोड़ें।',
+    labourDayUnit: 'दिन',
+    labourNetPayable: 'कुल देय',
+    labourFullShort: 'पूरा',
+    labourHalfShort: 'आधा',
+    labourEarned: 'कमाई',
+    labourAdvances: 'एडवांस',
+    labourAllSettled: 'सभी मजदूरी चुकता है',
+    labourDateAlreadySettled: 'इस तारीख की मजदूरी चुकता हो चुकी है',
+    labourMarkForDate: 'हाजिरी तारीख',
+    labourFullDay: 'पूरा दिन',
+    labourHalfDay: 'आधा दिन',
+    labourAbsent: 'अनुपस्थित',
+    labourAdvancePlaceholder: 'आज दिया गया नकद एडवांस (₹)',
+    labourSaveAdvance: 'एडवांस सेव करें',
+    labourAdvanceSaved: 'नकद एडवांस अपडेट हो गया।',
+    labourShareSlip: 'वेतन पर्ची',
+    labourSlipHeader: 'खेत मजदूरी पर्ची',
+    labourSlipCopied: 'वेतन पर्ची क्लिपबोर्ड पर कॉपी हो गई।',
+    labourMarkSettled: 'चुकता / भुगतान करें',
+    labourConfirmSettled: 'भुगतान पक्का?',
+    labourSettledToast: 'मजदूरी चुकता कर दी गई।',
+    labourErrName: 'कृपया मजदूर का नाम दर्ज करें।',
+    labourErrWage: 'कृपया 0 से अधिक दैनिक मजदूरी दर्ज करें।',
+
+    // Spray & Harvest Safety (PHI)
+    sprayBtnTitle: 'स्प्रे PHI सुरक्षा',
+    sprayBtnSub: 'सुरक्षित कटाई अवधि',
+    sprayTitle: 'स्प्रे और सुरक्षित कटाई (PHI)',
+    spraySubtitle: 'दवा छिड़काव की प्रतीक्षा अवधि और सुरक्षित कटाई तारीख',
+    sprayLogNew: 'स्प्रे दर्ज करें',
+    sprayAddFormTitle: 'रासायनिक स्प्रे दर्ज करें',
+    sprayPlotOptionalLabel: 'खेत / प्लॉट (वैकल्पिक)',
+    sprayPlotPlaceholder: 'जैसे: उत्तरी खेत, बोरवेल प्लॉट',
+    sprayChemicalLabel: 'कीटनाशक / फफूंदनाशी का नाम',
+    sprayChemicalPlaceholder: 'जैसे: इमिडाक्लोप्रिड, मैंकोज़ेब',
+    sprayDateLabel: 'स्प्रे की तारीख',
+    sprayPhiDaysLabel: 'सुरक्षित प्रतीक्षा अवधि (PHI दिन)',
+    sprayDaysUnit: 'दिन',
+    spraySafeHarvestOn: 'कटाई के लिए सुरक्षित तारीख',
+    sprayReminderHint: 'मोबाइल पर सुरक्षित कटाई की तारीख को सुबह 7:00 बजे रिमाइंडर अपने आप सेट हो जाएगा।',
+    sprayNotePlaceholder: 'मात्रा, टंकी संख्या या मौसम का नोट',
+    spraySaveBtn: 'स्प्रे लॉग सेव करें',
+    spraySavedToast: 'स्प्रे लॉग सेव हो गया।',
+    spraySavedWithReminder: 'स्प्रे सेव हो गया और सुरक्षित कटाई रिमाइंडर सेट हो गया।',
+    sprayActiveAlertBanner: '{count} स्प्रे प्रतीक्षा अवधि अभी सक्रिय है',
+    sprayActiveAlertSub: 'सुरक्षित कटाई तारीख से पहले इन फसलों की तुड़ाई न करें।',
+    sprayEmptyTitle: 'अभी कोई स्प्रे लॉग दर्ज नहीं है',
+    sprayEmptySub: 'सुरक्षित और अवशेष-मुक्त उपज के लिए दवा छिड़काव और PHI प्रतीक्षा दिन दर्ज करें।',
+    sprayDaysLeftBadge: '{days} दिन बाकी',
+    spraySafeToHarvest: 'कटाई के लिए सुरक्षित',
+    sprayDoNotHarvestUntil: 'इस तारीख तक कटाई न करें',
+    spraySafeSince: 'कटाई सुरक्षित हुई',
+    spraySprayedOn: 'छिड़काव',
+    sprayReminderScheduled: 'रिमाइंडर सेट (सुबह 7:00)',
+    sprayErrCrop: 'कृपया फसल का नाम दर्ज करें।',
+    sprayErrChemical: 'कृपया कीटनाशक या रसायन का नाम दर्ज करें।',
+    sprayErrPhiDays: 'कृपया सही PHI प्रतीक्षा दिन दर्ज करें (0-180)।',
+    sprayPhiNotifTitle: 'कटाई के लिए सुरक्षित: {crop}',
+    sprayPhiNotifBody: '{crop} पर {chemical} के छिड़काव की {days} दिन की PHI प्रतीक्षा अवधि आज पूरी हो गई है।',
   },
 };

@@ -3,6 +3,7 @@ import * as Notifications from 'expo-notifications';
 import * as SQLite from 'expo-sqlite';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { CropSchedule, listCropSchedules } from '../db/cropSchedulesRepo';
+import { listSprayLogs, SprayLog } from '../db/farmOpsRepo';
 import { listVaultDocuments, VaultDocument } from '../db/vaultRepo';
 import { computeCropProfile, CropGrowthProfile } from '../data/cropProfiles';
 import { Copy, Language } from '../i18n/copy';
@@ -678,6 +679,77 @@ export async function scheduleWarrantyExpiryNotification(
   }
 }
 
+export async function cancelSprayPhiNotification(logId: string): Promise<void> {
+  if (Platform.OS === 'web') return;
+  try {
+    await Notifications.cancelScheduledNotificationAsync(`spray-phi-${logId}`).catch(() => {});
+  } catch (err) {
+    console.warn(`Failed to cancel spray PHI notification for ${logId}:`, err);
+  }
+}
+
+export async function scheduleSprayPhiNotification(
+  log: SprayLog,
+  language: Language,
+  t: Copy
+): Promise<boolean> {
+  if (Platform.OS === 'web') return false;
+  await cancelSprayPhiNotification(log.id);
+
+  if (!log.safeHarvestDate || log.phiDays <= 0) {
+    return false;
+  }
+
+  try {
+    const granted = await requestNotificationPermissions();
+    if (!granted) return false;
+
+    await setupNotificationChannels();
+
+    const safeDate = parseLocalDate(log.safeHarvestDate);
+    safeDate.setHours(7, 0, 0, 0);
+    if (safeDate.getTime() <= Date.now()) {
+      return false;
+    }
+
+    const cropLabel = log.plotName
+      ? `${log.cropName} (${log.plotName})`
+      : log.cropName;
+    const title = t.sprayPhiNotifTitle.replace('{crop}', cropLabel);
+    const body = t.sprayPhiNotifBody
+      .replace('{crop}', cropLabel)
+      .replace('{chemical}', log.chemicalName)
+      .replace('{days}', String(log.phiDays));
+
+    await Notifications.scheduleNotificationAsync({
+      identifier: `spray-phi-${log.id}`,
+      content: {
+        title,
+        body,
+        sound: FARM_ALARM_SOUND,
+        priority: Notifications.AndroidNotificationPriority.MAX,
+        vibrate: ALARM_VIBRATION_PATTERN,
+        interruptionLevel: 'timeSensitive',
+        color: '#1B5E20',
+        data: {
+          type: 'spray_phi_safe',
+          sprayLogId: log.id,
+          language,
+        },
+      },
+      trigger: {
+        type: Notifications.SchedulableTriggerInputTypes.DATE,
+        date: safeDate,
+        channelId: FARM_ALARMS_CHANNEL_ID,
+      },
+    });
+    return true;
+  } catch (err) {
+    console.warn('Failed to schedule spray PHI notification:', err);
+    return false;
+  }
+}
+
 export async function rescheduleAllActiveRemindersForLanguage(
   db: SQLite.SQLiteDatabase | null,
   workspaceId: string,
@@ -723,9 +795,10 @@ export async function rescheduleAllActiveRemindersForLanguage(
     }
 
     if (db) {
-      const [schedules, docs] = await Promise.all([
+      const [schedules, docs, sprayLogs] = await Promise.all([
         listCropSchedules(db, workspaceId),
         listVaultDocuments(db, workspaceId),
+        listSprayLogs(db, workspaceId),
       ]);
 
       for (const sch of schedules) {
@@ -736,6 +809,12 @@ export async function rescheduleAllActiveRemindersForLanguage(
       for (const doc of docs) {
         if (doc.category === 'Warranty Slip' && doc.warrantyExpiryDate) {
           await scheduleWarrantyExpiryNotification(doc, language, t);
+        }
+      }
+
+      for (const spray of sprayLogs) {
+        if (spray.reminderScheduled && spray.phiDays > 0) {
+          await scheduleSprayPhiNotification(spray, language, t);
         }
       }
     }
