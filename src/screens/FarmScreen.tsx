@@ -14,6 +14,7 @@ import { LabourRegisterModal } from '../components/LabourRegisterModal';
 import { ListCard } from '../components/ListCard';
 import { LivestockCalendarModal } from '../components/LivestockCalendarModal';
 import { MandiPattiModal } from '../components/MandiPattiModal';
+import { SafeHarvestPassportModal } from '../components/SafeHarvestPassportModal';
 import { SegmentedTabs } from '../components/SegmentedTabs';
 import { SpraySafetyModal } from '../components/SpraySafetyModal';
 import { TankMixCalculatorModal } from '../components/TankMixCalculatorModal';
@@ -73,6 +74,7 @@ export function FarmScreen({
   const [showTankMixCalc, setShowTankMixCalc] = useState(false);
   const [showLivestockCal, setShowLivestockCal] = useState(false);
   const [showColdStorage, setShowColdStorage] = useState(false);
+  const [showSafePassport, setShowSafePassport] = useState(false);
 
   // --- Profile ---
   // Seed the editable draft from the loaded record the moment it arrives,
@@ -320,6 +322,22 @@ export function FarmScreen({
               {t.storageBtnSub}
             </Text>
           </TouchableOpacity>
+
+          <TouchableOpacity
+            style={opsStyles.opBtn}
+            onPress={() => setShowSafePassport(true)}
+            activeOpacity={0.85}
+          >
+            <View style={[opsStyles.opIconWrap, { backgroundColor: '#dcfce7' }]}>
+              <Ionicons name="qr-code-outline" size={20} color="#15803d" />
+            </View>
+            <Text style={opsStyles.opBtnTitle} numberOfLines={2}>
+              {t.passportBtnTitle}
+            </Text>
+            <Text style={opsStyles.opBtnSub} numberOfLines={1}>
+              {t.passportBtnSub}
+            </Text>
+          </TouchableOpacity>
         </View>
       </View>
 
@@ -455,6 +473,8 @@ export function FarmScreen({
         isMobile={isMobile}
         db={db}
         workspaceId={workspaceId}
+        workspaceName={workspaceName}
+        farmProfile={farmProfile}
         crops={crops.items}
         plots={plots.items}
         t={t}
@@ -512,6 +532,19 @@ export function FarmScreen({
         t={t}
         language={language}
         onClose={() => setShowColdStorage(false)}
+        onError={onError}
+      />
+      <SafeHarvestPassportModal
+        visible={showSafePassport}
+        isMobile={isMobile}
+        db={db}
+        workspaceId={workspaceId}
+        workspaceName={workspaceName}
+        farmProfile={farmProfile}
+        crops={crops.items}
+        t={t}
+        language={language}
+        onClose={() => setShowSafePassport(false)}
         onError={onError}
       />
     </>

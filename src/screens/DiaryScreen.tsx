@@ -7,7 +7,7 @@ import { GridList } from '../components/GridList';
 import { ListCard } from '../components/ListCard';
 import { PrimaryButton } from '../components/Buttons';
 import { SpraySafetyModal } from '../components/SpraySafetyModal';
-import { Crop, Entry, Plot } from '../db/schema';
+import { Crop, Entry, FarmProfile, Plot } from '../db/schema';
 import { Copy, Language } from '../i18n/copy';
 import { useActiveLanguage } from '../i18n/LanguageContext';
 import { shared } from '../styles/shared';
@@ -23,6 +23,8 @@ export function DiaryScreen({
   cardWidth,
   db = null,
   workspaceId = 'default',
+  workspaceName,
+  farmProfile,
   crops,
   plots,
   entries,
@@ -39,6 +41,8 @@ export function DiaryScreen({
   cardWidth: DimensionValue;
   db?: SQLite.SQLiteDatabase | null;
   workspaceId?: string;
+  workspaceName?: string;
+  farmProfile?: FarmProfile | null;
   crops?: Crop[];
   plots?: Plot[];
   entries: Entry[];
@@ -97,6 +101,8 @@ export function DiaryScreen({
           isMobile={isMobile}
           db={db}
           workspaceId={workspaceId}
+          workspaceName={workspaceName}
+          farmProfile={farmProfile}
           crops={crops}
           plots={plots}
           t={t}

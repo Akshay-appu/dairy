@@ -1229,6 +1229,52 @@ export type Copy = {
   ownerLockBiometricNotEnrolledBadge: string;
   ownerLockBiometricWebNote: string;
   ownerLockBiometricNotEnrolledNote: string;
+
+  // Phase 3 Sprint 23: Safe-Harvest Passport QR
+  passportBtnTitle: string;
+  passportBtnSub: string;
+  passportTitle: string;
+  passportSubtitle: string;
+  passportNewBtn: string;
+  passportCreateTitle: string;
+  passportCardHeader: string;
+  passportCodeLabel: string;
+  passportGradeNatural: string;
+  passportQtyLabel: string;
+  passportHarvestDateLabel: string;
+  passportFarmerLabel: string;
+  passportVillageLabel: string;
+  passportPhoneOptionalLabel: string;
+  passportNotePlaceholder: string;
+  passportGenerateBtn: string;
+  passportSavedToast: string;
+  passportCopiedToast: string;
+  passportEmptyTitle: string;
+  passportEmptySub: string;
+  passportPhiStatusLabel: string;
+  passportLastSprayLabel: string;
+  passportPhiPassedTitle: string;
+  passportPhiPassedShort: string;
+  passportPhiPassedSub: string;
+  passportPhiNoSprayTitle: string;
+  passportPhiNoSprayShort: string;
+  passportPhiNoSpraySub: string;
+  passportPhiActiveTitle: string;
+  passportPhiActiveShort: string;
+  passportPhiActiveBanner: string;
+  passportPhiActiveSub: string;
+  passportShowQrBtn: string;
+  passportHideQrBtn: string;
+  passportScanToVerify: string;
+  passportCrateStickerHint: string;
+  passportSharePdfBtn: string;
+  passportCopyWaBtn: string;
+  passportPdfDialogTitle: string;
+  passportErrCrop: string;
+  passportErrQty: string;
+  passportErrFarmer: string;
+  passportErrVillage: string;
+  sprayCreatePassportQrBtn: string;
 };
 
 export const copy: Record<Language, Copy> = {
@@ -2477,6 +2523,52 @@ export const copy: Record<Language, Copy> = {
     ownerLockBiometricNotEnrolledBadge: 'Not Enrolled',
     ownerLockBiometricWebNote: 'Fingerprint unlock works on Android & iOS apps. On web browsers, unlock with your 4-digit Owner PIN.',
     ownerLockBiometricNotEnrolledNote: 'Set up Fingerprint or Biometrics in your phone Settings to enable 1-tap unlock. Your 4-digit PIN always works.',
+
+    // Phase 3 Sprint 23: Safe-Harvest Passport QR
+    passportBtnTitle: 'Safe-Harvest QR',
+    passportBtnSub: 'Crate & buyer trust tag',
+    passportTitle: 'Safe-Harvest Passport QR',
+    passportSubtitle: 'Zero-cost residue-safe harvest badge for buyers & crates',
+    passportNewBtn: 'New QR',
+    passportCreateTitle: 'Create Safe-Harvest Passport',
+    passportCardHeader: 'SAFE-HARVEST PASSPORT',
+    passportCodeLabel: 'Passport ID',
+    passportGradeNatural: 'Natural / Zero-Spray',
+    passportQtyLabel: 'Lot Quantity',
+    passportHarvestDateLabel: 'Harvest Date',
+    passportFarmerLabel: 'Farmer Name',
+    passportVillageLabel: 'Village / Farm Location',
+    passportPhoneOptionalLabel: 'Contact Phone (Optional)',
+    passportNotePlaceholder: 'Fresh morning pick, sorted crates, farm-gate lot...',
+    passportGenerateBtn: 'Generate Safe-Harvest QR',
+    passportSavedToast: 'Safe-Harvest Passport QR created.',
+    passportCopiedToast: 'WhatsApp verification text copied.',
+    passportEmptyTitle: 'No Safe-Harvest Passports Yet',
+    passportEmptySub: 'Create a scannable QR badge linked to your Spray PHI safety log to build instant buyer trust on crates and WhatsApp.',
+    passportPhiStatusLabel: 'PHI Safety Status',
+    passportLastSprayLabel: 'Last Spray',
+    passportPhiPassedTitle: 'PHI Passed — Verified Safe to Harvest',
+    passportPhiPassedShort: 'PHI Passed',
+    passportPhiPassedSub: 'Last spray: {chemical} on {date} ({days} days ago). Waiting period completed.',
+    passportPhiNoSprayTitle: 'No Chemical Spray Logged',
+    passportPhiNoSprayShort: 'No Spray Logged',
+    passportPhiNoSpraySub: 'Zero chemical spray entries found for this crop in your Spray Safety log.',
+    passportPhiActiveTitle: 'Warning: PHI Wait Period Active',
+    passportPhiActiveShort: 'PHI Wait Active',
+    passportPhiActiveBanner: 'Warning: PHI Wait Period Active (Wait {days} Days)',
+    passportPhiActiveSub: 'Last spray: {chemical}. Safe harvest begins on {date}.',
+    passportShowQrBtn: 'Show Scannable QR Code',
+    passportHideQrBtn: 'Hide QR Code',
+    passportScanToVerify: 'Scan QR to Verify Harvest Safety',
+    passportCrateStickerHint: 'Print & paste on crates or share with buyers on WhatsApp',
+    passportSharePdfBtn: 'Share Card / Sticker (PDF)',
+    passportCopyWaBtn: 'Copy WhatsApp Text',
+    passportPdfDialogTitle: 'Share Safe-Harvest Passport PDF',
+    passportErrCrop: 'Please enter the crop name.',
+    passportErrQty: 'Please enter a lot quantity greater than 0.',
+    passportErrFarmer: 'Please enter the farmer name.',
+    passportErrVillage: 'Please enter the village or farm location.',
+    sprayCreatePassportQrBtn: 'Create Safe-Harvest QR',
   },
   kn: {
     tagline: 'ಪ್ರತಿ ಹೊಲದ ಕಥೆ, ಒಂದೇ ಡೈರಿಯಲ್ಲಿ',
@@ -3723,6 +3815,52 @@ export const copy: Record<Language, Copy> = {
     ownerLockBiometricNotEnrolledBadge: 'ಸೆಟ್ ಆಗಿಲ್ಲ',
     ownerLockBiometricWebNote: 'ಫಿಂಗರ್‌ಪ್ರಿಂಟ್ ಅನ್‌ಲಾಕ್ Android ಮತ್ತು iOS ಆ್ಯಪ್‌ನಲ್ಲಿ ಲಭ್ಯವಿದೆ. ವೆಬ್ ಬ್ರೌಸರ್‌ನಲ್ಲಿ ನಿಮ್ಮ 4-ಅಂಕಿಯ ಮಾಲೀಕರ PIN ಬಳಸಿ.',
     ownerLockBiometricNotEnrolledNote: '1-ಟ್ಯಾಪ್ ಅನ್‌ಲಾಕ್‌ಗಾಗಿ ನಿಮ್ಮ ಫೋನ್ ಸೆಟ್ಟಿಂಗ್‌ಗಳಲ್ಲಿ ಫಿಂಗರ್‌ಪ್ರಿಂಟ್ ಸೇರಿಸಿ. ನಿಮ್ಮ 4-ಅಂಕಿಯ PIN ಯಾವಾಗಲೂ ಕಾರ್ಯನಿರ್ವಹಿಸುತ್ತದೆ.',
+
+    // Phase 3 Sprint 23: Safe-Harvest Passport QR
+    passportBtnTitle: 'ಸುರಕ್ಷಿತ ಕೊಯ್ಲು QR',
+    passportBtnSub: 'ಕ್ರೇಟ್ ಮತ್ತು ಖರೀದಿದಾರರ ಟ್ಯಾಗ್',
+    passportTitle: 'ಸುರಕ್ಷಿತ ಕೊಯ್ಲು ಪಾಸ್‌ಪೋರ್ಟ್ QR',
+    passportSubtitle: 'ಕ್ರೇಟ್ ಮತ್ತು ಖರೀದಿದಾರರಿಗಾಗಿ ಉಚಿತ ಸುರಕ್ಷಿತ ಕೊಯ್ಲು ಪ್ರಮಾಣೀಕರಣ',
+    passportNewBtn: 'ಹೊಸ QR',
+    passportCreateTitle: 'ಸುರಕ್ಷಿತ ಕೊಯ್ಲು ಪಾಸ್‌ಪೋರ್ಟ್ ರಚಿಸಿ',
+    passportCardHeader: 'ಸುರಕ್ಷಿತ ಕೊಯ್ಲು ಪಾಸ್‌ಪೋರ್ಟ್',
+    passportCodeLabel: 'ಪಾಸ್‌ಪೋರ್ಟ್ ID',
+    passportGradeNatural: 'ನೈಸರ್ಗಿಕ / ಸಿಂಪಡಣೆ ರಹಿತ',
+    passportQtyLabel: 'ಲಾಟ್ ಪ್ರಮಾಣ',
+    passportHarvestDateLabel: 'ಕೊಯ್ಲು ದಿನಾಂಕ',
+    passportFarmerLabel: 'ರೈತರ ಹೆಸರು',
+    passportVillageLabel: 'ಗ್ರಾಮ / ತೋಟದ ವಿಳಾಸ',
+    passportPhoneOptionalLabel: 'ಸಂಪರ್ಕ ಫೋನ್ (ಐಚ್ಛಿಕ)',
+    passportNotePlaceholder: 'ಬೆಳಗಿನ ತಾಜಾ ಕೊಯ್ಲು, ಆಯ್ದ ಕ್ರೇಟ್‌ಗಳು...',
+    passportGenerateBtn: 'ಸುರಕ್ಷಿತ ಕೊಯ್ಲು QR ರಚಿಸಿ',
+    passportSavedToast: 'ಸುರಕ್ಷಿತ ಕೊಯ್ಲು ಪಾಸ್‌ಪೋರ್ಟ್ QR ರಚಿಸಲಾಗಿದೆ.',
+    passportCopiedToast: 'WhatsApp ಪರಿಶೀಲನೆ ಪಠ್ಯವನ್ನು ನಕಲಿಸಲಾಗಿದೆ.',
+    passportEmptyTitle: 'ಇನ್ನೂ ಯಾವುದೇ ಸುರಕ್ಷಿತ ಕೊಯ್ಲು ಪಾಸ್‌ಪೋರ್ಟ್ ಇಲ್ಲ',
+    passportEmptySub: 'ಖರೀದಿದಾರರ ವಿಶ್ವಾಸ ಹೆಚ್ಚಿಸಲು ನಿಮ್ಮ ಸ್ಪ್ರೇ PHI ದಾಖಲೆಗೆ ಜೋಡಿಸಲಾದ ಸ್ಕ್ಯಾನ್ ಮಾಡಬಹುದಾದ QR ಬ್ಯಾಡ್ಜ್ ರಚಿಸಿ.',
+    passportPhiStatusLabel: 'PHI ಸುರಕ್ಷತಾ ಸ್ಥಿತಿ',
+    passportLastSprayLabel: 'ಕೊನೆಯ ಸಿಂಪಡಣೆ',
+    passportPhiPassedTitle: 'PHI ಪೂರ್ಣಗೊಂಡಿದೆ — ಕೊಯ್ಲಿಗೆ ಸುರಕ್ಷಿತ',
+    passportPhiPassedShort: 'PHI ಸುರಕ್ಷಿತ',
+    passportPhiPassedSub: 'ಕೊನೆಯ ಸಿಂಪಡಣೆ: {chemical} ({date}, {days} ದಿನಗಳ ಹಿಂದೆ). ಕಾಯುವ ಅವಧಿ ಮುಗಿದಿದೆ.',
+    passportPhiNoSprayTitle: 'ರಾಸಾಯನಿಕ ಸಿಂಪಡಣೆ ದಾಖಲಾಗಿಲ್ಲ',
+    passportPhiNoSprayShort: 'ಸಿಂಪಡಣೆ ಇಲ್ಲ',
+    passportPhiNoSpraySub: 'ನಿಮ್ಮ ಸ್ಪ್ರೇ ಸುರಕ್ಷತಾ ದಾಖಲೆಯಲ್ಲಿ ಈ ಬೆಳೆಗೆ ಯಾವುದೇ ರಾಸಾಯನಿಕ ಸಿಂಪಡಣೆ ದಾಖಲಾಗಿಲ್ಲ.',
+    passportPhiActiveTitle: 'ಎಚ್ಚರಿಕೆ: PHI ಕಾಯುವ ಅವಧಿ ಇನ್ನೂ ಚಾಲ್ತಿಯಲ್ಲಿದೆ',
+    passportPhiActiveShort: 'PHI ಕಾಯುವಿಕೆ',
+    passportPhiActiveBanner: 'ಎಚ್ಚರಿಕೆ: PHI ಕಾಯುವ ಅವಧಿ ಚಾಲ್ತಿಯಲ್ಲಿದೆ ({days} ದಿನ ಕಾಯಿರಿ)',
+    passportPhiActiveSub: 'ಕೊನೆಯ ಸಿಂಪಡಣೆ: {chemical}. ಸುರಕ್ಷಿತ ಕೊಯ್ಲು ದಿನಾಂಕ: {date}.',
+    passportShowQrBtn: 'ಸ್ಕ್ಯಾನ್ ಮಾಡುವ QR ಕೋಡ್ ತೋರಿಸಿ',
+    passportHideQrBtn: 'QR ಕೋಡ್ ಮರೆಮಾಡಿ',
+    passportScanToVerify: 'ಕೊಯ್ಲು ಸುರಕ್ಷತೆ ಪರಿಶೀಲಿಸಲು QR ಸ್ಕ್ಯಾನ್ ಮಾಡಿ',
+    passportCrateStickerHint: 'ಪ್ರಿಂಟ್ ಮಾಡಿ ಕ್ರೇಟ್ ಮೇಲೆ ಅಂಟಿಸಿ ಅಥವಾ WhatsApp ನಲ್ಲಿ ಹಂಚಿಕೊಳ್ಳಿ',
+    passportSharePdfBtn: 'ಕಾರ್ಡ್ / ಸ್ಟಿಕರ್ ಹಂಚಿಕೊಳ್ಳಿ (PDF)',
+    passportCopyWaBtn: 'WhatsApp ಪಠ್ಯ ನಕಲಿಸಿ',
+    passportPdfDialogTitle: 'ಸುರಕ್ಷಿತ ಕೊಯ್ಲು ಪಾಸ್‌ಪೋರ್ಟ್ PDF ಹಂಚಿಕೊಳ್ಳಿ',
+    passportErrCrop: 'ದಯವಿಟ್ಟು ಬೆಳೆಯ ಹೆಸರನ್ನು ನಮೂದಿಸಿ.',
+    passportErrQty: 'ದಯವಿಟ್ಟು 0 ಗಿಂತ ಹೆಚ್ಚಿನ ಪ್ರಮಾಣವನ್ನು ನಮೂದಿಸಿ.',
+    passportErrFarmer: 'ದಯವಿಟ್ಟು ರೈತರ ಹೆಸರನ್ನು ನಮೂದಿಸಿ.',
+    passportErrVillage: 'ದಯವಿಟ್ಟು ಗ್ರಾಮ ಅಥವಾ ತೋಟದ ವಿಳಾಸವನ್ನು ನಮೂದಿಸಿ.',
+    sprayCreatePassportQrBtn: 'ಸುರಕ್ಷಿತ ಕೊಯ್ಲು QR ರಚಿಸಿ',
   },
   hi: {
     tagline: 'हर खेत की कहानी, एक ही डायरी में',
@@ -4969,5 +5107,51 @@ export const copy: Record<Language, Copy> = {
     ownerLockBiometricNotEnrolledBadge: 'सेट नहीं है',
     ownerLockBiometricWebNote: 'फिंगरप्रिंट अनलॉक Android और iOS ऐप पर काम करता है। वेब ब्राउज़र पर अपने 4-अंकों के ओनर PIN से अनलॉक करें।',
     ownerLockBiometricNotEnrolledNote: '1-टैप अनलॉक के लिए अपने फ़ोन की सेटिंग में फिंगरप्रिंट सेट करें। आपका 4-अंकों का PIN हमेशा काम करता है।',
+
+    // Phase 3 Sprint 23: Safe-Harvest Passport QR
+    passportBtnTitle: 'सुरक्षित फसल QR',
+    passportBtnSub: 'क्रेट व खरीदार भरोसा टैग',
+    passportTitle: 'सुरक्षित फसल पासपोर्ट QR',
+    passportSubtitle: 'क्रेट और खरीदारों के लिए निःशुल्क सुरक्षित तुड़ाई प्रमाण',
+    passportNewBtn: 'नया QR',
+    passportCreateTitle: 'सुरक्षित फसल पासपोर्ट बनाएं',
+    passportCardHeader: 'सुरक्षित फसल पासपोर्ट',
+    passportCodeLabel: 'पासपोर्ट ID',
+    passportGradeNatural: 'प्राकृतिक / बिना स्प्रे',
+    passportQtyLabel: 'लॉट मात्रा',
+    passportHarvestDateLabel: 'तुड़ाई की तारीख',
+    passportFarmerLabel: 'किसान का नाम',
+    passportVillageLabel: 'गाँव / खेत का पता',
+    passportPhoneOptionalLabel: 'संपर्क फ़ोन (वैकल्पिक)',
+    passportNotePlaceholder: 'सुबह की ताज़ा तुड़ाई, छांटे हुए क्रेट...',
+    passportGenerateBtn: 'सुरक्षित फसल QR बनाएं',
+    passportSavedToast: 'सुरक्षित फसल पासपोर्ट QR तैयार हो गया।',
+    passportCopiedToast: 'WhatsApp सत्यापन टेक्स्ट कॉपी हो गया।',
+    passportEmptyTitle: 'अभी कोई सुरक्षित फसल पासपोर्ट नहीं है',
+    passportEmptySub: 'खरीदारों का भरोसा बढ़ाने के लिए अपने स्प्रे PHI रिकॉर्ड से जुड़ा स्कैन करने योग्य QR बैज बनाएं।',
+    passportPhiStatusLabel: 'PHI सुरक्षा स्थिति',
+    passportLastSprayLabel: 'अंतिम स्प्रे',
+    passportPhiPassedTitle: 'PHI पूर्ण — तुड़ाई के लिए सुरक्षित',
+    passportPhiPassedShort: 'PHI सुरक्षित',
+    passportPhiPassedSub: 'अंतिम स्प्रे: {chemical}, तारीख {date} ({days} दिन पहले)। प्रतीक्षा अवधि पूरी हो चुकी है।',
+    passportPhiNoSprayTitle: 'कोई रासायनिक स्प्रे दर्ज नहीं',
+    passportPhiNoSprayShort: 'कोई स्प्रे नहीं',
+    passportPhiNoSpraySub: 'आपके स्प्रे सुरक्षा लॉग में इस फसल के लिए कोई रासायनिक स्प्रे दर्ज नहीं है।',
+    passportPhiActiveTitle: 'चेतावनी: PHI प्रतीक्षा अवधि अभी सक्रिय है',
+    passportPhiActiveShort: 'PHI प्रतीक्षा',
+    passportPhiActiveBanner: 'चेतावनी: PHI प्रतीक्षा अवधि सक्रिय है ({days} दिन रुकें)',
+    passportPhiActiveSub: 'अंतिम स्प्रे: {chemical}। सुरक्षित तुड़ाई {date} से शुरू होगी।',
+    passportShowQrBtn: 'स्कैन करने योग्य QR कोड दिखाएं',
+    passportHideQrBtn: 'QR कोड छिपाएं',
+    passportScanToVerify: 'फसल सुरक्षा जांचने के लिए QR स्कैन करें',
+    passportCrateStickerHint: 'प्रिंट कर क्रेट पर चिपकाएं या WhatsApp पर खरीदारों को भेजें',
+    passportSharePdfBtn: 'कार्ड / स्टिकर शेयर करें (PDF)',
+    passportCopyWaBtn: 'WhatsApp टेक्स्ट कॉपी करें',
+    passportPdfDialogTitle: 'सुरक्षित फसल पासपोर्ट PDF शेयर करें',
+    passportErrCrop: 'कृपया फसल का नाम दर्ज करें।',
+    passportErrQty: 'कृपया 0 से अधिक मात्रा दर्ज करें।',
+    passportErrFarmer: 'कृपया किसान का नाम दर्ज करें।',
+    passportErrVillage: 'कृपया गाँव या खेत का पता दर्ज करें।',
+    sprayCreatePassportQrBtn: 'सुरक्षित फसल QR बनाएं',
   },
 };

@@ -508,6 +508,8 @@ function MainApp() {
             cardWidth={cardWidth}
             db={db}
             workspaceId={activeWsId}
+            workspaceName={workspaceName}
+            farmProfile={profile.profile}
             crops={crops.items}
             plots={plots.items}
             entries={activities.entries}

@@ -9,6 +9,7 @@ export * from './customerWalletsRepo';
 export * from './farmOpsRepo';
 export * from './farmUtilityRepo';
 export * from './mandiPrebookRepo';
+export * from './passportRepo';
 export * from './rateBookRepo';
 
 // Sync bookkeeping columns shared by every syncable table:
@@ -105,7 +106,7 @@ export type Harvest = {
   updatedAt: string;
 } & SyncColumns;
 
-const SCHEMA_VERSION = 18;
+const SCHEMA_VERSION = 19;
 
 // Every syncable table except farm_profile (singleton, no uuid/tombstone needed).
 const SYNCABLE_TABLES = ['plots', 'crops', 'diary_entries', 'finance_entries', 'harvests'] as const;
@@ -733,6 +734,27 @@ async function createFreshV8Schema(database: SQLite.SQLiteDatabase): Promise<voi
       createdAt TEXT NOT NULL
     );
     CREATE INDEX IF NOT EXISTS idx_cold_storage_lots_workspace ON cold_storage_lots(workspaceId, entryDate DESC);
+
+    CREATE TABLE IF NOT EXISTS safe_harvest_passports (
+      id TEXT PRIMARY KEY,
+      workspaceId TEXT NOT NULL DEFAULT 'default',
+      passportCode TEXT NOT NULL,
+      cropName TEXT NOT NULL,
+      grade TEXT NOT NULL DEFAULT 'A' CHECK (grade IN ('A', 'B', 'Natural')),
+      quantity REAL NOT NULL DEFAULT 0,
+      unit TEXT NOT NULL DEFAULT 'kg' CHECK (unit IN ('kg', 'crates', 'bags')),
+      harvestDate TEXT NOT NULL,
+      farmerName TEXT NOT NULL,
+      villageLocation TEXT NOT NULL,
+      contactPhone TEXT,
+      lastSprayChemical TEXT,
+      lastSprayDate TEXT,
+      phiDays INTEGER,
+      phiStatus TEXT NOT NULL DEFAULT 'no_spray' CHECK (phiStatus IN ('passed', 'no_spray', 'active_wait')),
+      note TEXT,
+      createdAt TEXT NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS idx_safe_harvest_passports_workspace ON safe_harvest_passports(workspaceId, createdAt DESC);
   `);
 
   const now = new Date().toISOString();
@@ -1213,6 +1235,31 @@ async function migrateToV18(database: SQLite.SQLiteDatabase): Promise<void> {
   `);
 }
 
+async function migrateToV19(database: SQLite.SQLiteDatabase): Promise<void> {
+  await database.execAsync(`
+    CREATE TABLE IF NOT EXISTS safe_harvest_passports (
+      id TEXT PRIMARY KEY,
+      workspaceId TEXT NOT NULL DEFAULT 'default',
+      passportCode TEXT NOT NULL,
+      cropName TEXT NOT NULL,
+      grade TEXT NOT NULL DEFAULT 'A' CHECK (grade IN ('A', 'B', 'Natural')),
+      quantity REAL NOT NULL DEFAULT 0,
+      unit TEXT NOT NULL DEFAULT 'kg' CHECK (unit IN ('kg', 'crates', 'bags')),
+      harvestDate TEXT NOT NULL,
+      farmerName TEXT NOT NULL,
+      villageLocation TEXT NOT NULL,
+      contactPhone TEXT,
+      lastSprayChemical TEXT,
+      lastSprayDate TEXT,
+      phiDays INTEGER,
+      phiStatus TEXT NOT NULL DEFAULT 'no_spray' CHECK (phiStatus IN ('passed', 'no_spray', 'active_wait')),
+      note TEXT,
+      createdAt TEXT NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS idx_safe_harvest_passports_workspace ON safe_harvest_passports(workspaceId, createdAt DESC);
+  `);
+}
+
 function sleep(ms: number): Promise<void> {
   return new Promise(resolve => setTimeout(resolve, ms));
 }
@@ -1279,6 +1326,10 @@ async function openAndMigrateDatabase(dbName: string): Promise<SQLite.SQLiteData
       const hasColdStorage = await tableExists(database, 'cold_storage_lots');
       if (!hasLivestock || !hasColdStorage) {
         await migrateToV18(database);
+      }
+      const hasPassports = await tableExists(database, 'safe_harvest_passports');
+      if (!hasPassports) {
+        await migrateToV19(database);
       }
     }
     return database;
@@ -1375,6 +1426,10 @@ async function openAndMigrateDatabase(dbName: string): Promise<SQLite.SQLiteData
   }
   if (version < 18) {
     await migrateToV18(database);
+    version = 18;
+  }
+  if (version < 19) {
+    await migrateToV19(database);
   }
 
   await database.execAsync(`PRAGMA user_version = ${SCHEMA_VERSION}`);

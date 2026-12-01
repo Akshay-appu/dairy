@@ -55,6 +55,14 @@ import {
   type MandiPatti,
 } from './mandiPrebookRepo';
 import { listMarketRecords } from './marketRecordsRepo';
+import {
+  generatePassportCode,
+  listSafeHarvestPassports,
+  normalizePassportGrade,
+  normalizePassportPhiStatus,
+  normalizePassportUnit,
+  type SafeHarvestPassport,
+} from './passportRepo';
 import { getProfile } from './profileRepo';
 import { listRateBookItems, normalizeRateBookUnit, type RateBookItem } from './rateBookRepo';
 import { listVaultDocuments } from './vaultRepo';
@@ -89,6 +97,7 @@ export type BackupData = {
   harvestPrebooks?: HarvestPrebook[];
   livestockAnimals?: LivestockAnimal[];
   coldStorageLots?: ColdStorageLot[];
+  safeHarvestPassports?: SafeHarvestPassport[];
 };
 
 export type BackupCounts = {
@@ -112,6 +121,7 @@ export type BackupCounts = {
   harvestPrebooks: number;
   livestockAnimals: number;
   coldStorageLots: number;
+  safeHarvestPassports: number;
 };
 
 export function countBackup(data: BackupData): BackupCounts {
@@ -136,6 +146,7 @@ export function countBackup(data: BackupData): BackupCounts {
     harvestPrebooks: (data.harvestPrebooks ?? []).length,
     livestockAnimals: (data.livestockAnimals ?? []).length,
     coldStorageLots: (data.coldStorageLots ?? []).length,
+    safeHarvestPassports: (data.safeHarvestPassports ?? []).length,
   };
 }
 
@@ -165,6 +176,7 @@ export async function buildBackup(db: SQLite.SQLiteDatabase, ownerId: string | n
     harvestPrebooks,
     livestockAnimals,
     coldStorageLots,
+    safeHarvestPassports,
   ] = await Promise.all([
     getProfile(db, ownerId, workspaceId),
     db.getAllAsync<Plot>('SELECT * FROM plots WHERE deletedAt IS NULL AND (userId IS ?) AND workspaceId = ?', ownerId, workspaceId),
@@ -188,6 +200,7 @@ export async function buildBackup(db: SQLite.SQLiteDatabase, ownerId: string | n
     listHarvestPrebooks(db, workspaceId),
     listLivestockAnimals(db, workspaceId),
     listColdStorageLots(db, workspaceId),
+    listSafeHarvestPassports(db, workspaceId),
   ]);
   return {
     format: BACKUP_FORMAT,
@@ -215,6 +228,7 @@ export async function buildBackup(db: SQLite.SQLiteDatabase, ownerId: string | n
     harvestPrebooks,
     livestockAnimals,
     coldStorageLots,
+    safeHarvestPassports,
   };
 }
 
@@ -251,7 +265,8 @@ export function parseBackup(text: string): BackupData {
     (obj.mandiPattis !== undefined && !Array.isArray(obj.mandiPattis)) ||
     (obj.harvestPrebooks !== undefined && !Array.isArray(obj.harvestPrebooks)) ||
     (obj.livestockAnimals !== undefined && !Array.isArray(obj.livestockAnimals)) ||
-    (obj.coldStorageLots !== undefined && !Array.isArray(obj.coldStorageLots))
+    (obj.coldStorageLots !== undefined && !Array.isArray(obj.coldStorageLots)) ||
+    (obj.safeHarvestPassports !== undefined && !Array.isArray(obj.safeHarvestPassports))
   ) {
     throw new Error('invalid-shape');
   }
@@ -273,6 +288,9 @@ export function parseBackup(text: string): BackupData {
     harvestPrebooks: Array.isArray(obj.harvestPrebooks) ? (obj.harvestPrebooks as HarvestPrebook[]) : [],
     livestockAnimals: Array.isArray(obj.livestockAnimals) ? (obj.livestockAnimals as LivestockAnimal[]) : [],
     coldStorageLots: Array.isArray(obj.coldStorageLots) ? (obj.coldStorageLots as ColdStorageLot[]) : [],
+    safeHarvestPassports: Array.isArray(obj.safeHarvestPassports)
+      ? (obj.safeHarvestPassports as SafeHarvestPassport[])
+      : [],
   };
 }
 
@@ -308,6 +326,7 @@ export async function restoreBackup(db: SQLite.SQLiteDatabase, data: BackupData,
     await db.runAsync('DELETE FROM harvest_prebooks WHERE workspaceId = ?', workspaceId);
     await db.runAsync('DELETE FROM livestock_animals WHERE workspaceId = ?', workspaceId);
     await db.runAsync('DELETE FROM cold_storage_lots WHERE workspaceId = ?', workspaceId);
+    await db.runAsync('DELETE FROM safe_harvest_passports WHERE workspaceId = ?', workspaceId);
     await db.runAsync('DELETE FROM crop_schedules WHERE workspaceId = ?', workspaceId);
     await db.runAsync('DELETE FROM vault_documents WHERE workspaceId = ?', workspaceId);
     await db.runAsync('DELETE FROM harvests WHERE (userId IS ?) AND workspaceId = ?', ownerId, workspaceId);
@@ -902,6 +921,40 @@ export async function restoreBackup(db: SQLite.SQLiteDatabase, data: BackupData,
         status,
         lot.note?.trim() || null,
         lot.createdAt || now
+      );
+    }
+
+    for (const passport of data.safeHarvestPassports ?? []) {
+      const cropName = String(passport?.cropName ?? '').trim();
+      const farmerName = String(passport?.farmerName ?? '').trim();
+      const villageLocation = String(passport?.villageLocation ?? '').trim();
+      if (!cropName || !farmerName || !villageLocation) continue;
+      const harvestDate = passport.harvestDate?.trim() || now.slice(0, 10);
+      await db.runAsync(
+        `INSERT OR REPLACE INTO safe_harvest_passports (
+           id, workspaceId, passportCode, cropName, grade, quantity, unit,
+           harvestDate, farmerName, villageLocation, contactPhone,
+           lastSprayChemical, lastSprayDate, phiDays, phiStatus, note, createdAt
+         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        passport.id || uuidv4(),
+        workspaceId,
+        passport.passportCode?.trim() || generatePassportCode(harvestDate),
+        cropName,
+        normalizePassportGrade(passport.grade),
+        Math.max(0, Number(passport.quantity) || 0),
+        normalizePassportUnit(passport.unit),
+        harvestDate,
+        farmerName,
+        villageLocation,
+        passport.contactPhone?.trim() || null,
+        passport.lastSprayChemical?.trim() || null,
+        passport.lastSprayDate?.trim() || null,
+        passport.phiDays != null && Number.isFinite(Number(passport.phiDays))
+          ? Math.max(0, Math.round(Number(passport.phiDays)))
+          : null,
+        normalizePassportPhiStatus(passport.phiStatus),
+        passport.note?.trim() || null,
+        passport.createdAt || now
       );
     }
   });

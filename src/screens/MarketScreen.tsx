@@ -20,6 +20,7 @@ import { HarvestPrebookModal } from '../components/HarvestPrebookModal';
 import { MandiPattiModal } from '../components/MandiPattiModal';
 import { OwnerLockModal } from '../components/OwnerLockModal';
 import { RateBookModal } from '../components/RateBookModal';
+import { SafeHarvestPassportModal } from '../components/SafeHarvestPassportModal';
 import { Stat } from '../components/Stat';
 import {
   formatMarketSlipCode,
@@ -135,6 +136,7 @@ export function MarketScreen({
   const [mandiPattiVisible, setMandiPattiVisible] = useState(false);
   const [harvestPrebookVisible, setHarvestPrebookVisible] = useState(false);
   const [coldStorageVisible, setColdStorageVisible] = useState(false);
+  const [passportVisible, setPassportVisible] = useState(false);
   const [pendingProtectedTarget, setPendingProtectedTarget] = useState<'galla' | 'khata' | null>(
     null
   );
@@ -374,6 +376,13 @@ export function MarketScreen({
             icon={<Ionicons name="snow-outline" size={16} color={GREEN} />}
             label={t.storageBtnTitle}
             onPress={() => setColdStorageVisible(true)}
+          />
+        </View>
+        <View style={{ flex: 1, minWidth: 165 }}>
+          <SecondaryButton
+            icon={<Ionicons name="qr-code-outline" size={16} color={GREEN} />}
+            label={t.passportBtnTitle}
+            onPress={() => setPassportVisible(true)}
           />
         </View>
         <View style={{ flex: 1, minWidth: 165 }}>
@@ -921,6 +930,20 @@ export function MarketScreen({
         t={t}
         language={language}
         onClose={() => setColdStorageVisible(false)}
+        onError={onError}
+      />
+
+      <SafeHarvestPassportModal
+        visible={passportVisible}
+        isMobile={isMobile}
+        db={db ?? null}
+        workspaceId={workspaceId}
+        workspaceName={workspaceName}
+        farmProfile={farmProfile}
+        crops={crops}
+        t={t}
+        language={language}
+        onClose={() => setPassportVisible(false)}
         onError={onError}
       />
 

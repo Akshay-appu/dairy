@@ -24,7 +24,7 @@ import {
   setSprayReminderScheduled,
   type SprayLog,
 } from '../db/farmOpsRepo';
-import type { Crop, Plot } from '../db/schema';
+import type { Crop, FarmProfile, Plot } from '../db/schema';
 import type { Copy, Language } from '../i18n/copy';
 import { quickVegetableNames } from '../i18n/vocab';
 import {
@@ -39,6 +39,7 @@ import {
 } from '../utils/format';
 import { PrimaryButton, SecondaryButton } from './Buttons';
 import { VoiceMicButton, VoiceTextInput } from './FormField';
+import { SafeHarvestPassportModal } from './SafeHarvestPassportModal';
 import { TankMixCalculatorModal } from './TankMixCalculatorModal';
 
 const PHI_PRESETS = [3, 5, 7, 14] as const;
@@ -48,6 +49,8 @@ export function SpraySafetyModal({
   isMobile,
   db,
   workspaceId,
+  workspaceName,
+  farmProfile,
   crops,
   plots,
   t,
@@ -59,6 +62,8 @@ export function SpraySafetyModal({
   isMobile: boolean;
   db: SQLite.SQLiteDatabase | null;
   workspaceId: string;
+  workspaceName?: string;
+  farmProfile?: FarmProfile | null;
   crops?: Crop[];
   plots?: Plot[];
   t: Copy;
@@ -82,6 +87,7 @@ export function SpraySafetyModal({
   const [toastMsg, setToastMsg] = useState('');
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
   const [showTankCalc, setShowTankCalc] = useState(false);
+  const [passportCropPrefill, setPassportCropPrefill] = useState<string | null>(null);
 
   // Add spray form fields
   const [cropName, setCropName] = useState('');
@@ -678,6 +684,17 @@ export function SpraySafetyModal({
                         <Ionicons name="notifications-outline" size={13} color={GREEN} />
                         <Text style={styles.reminderPillText}>{t.sprayReminderScheduled}</Text>
                       </View>
+                    ) : !isRestricted ? (
+                      <TouchableOpacity
+                        onPress={() => setPassportCropPrefill(log.cropName)}
+                        style={styles.createPassportBtn}
+                        activeOpacity={0.85}
+                      >
+                        <Ionicons name="qr-code-outline" size={14} color="#fff" />
+                        <Text style={styles.createPassportBtnText}>
+                          {t.sprayCreatePassportQrBtn}
+                        </Text>
+                      </TouchableOpacity>
                     ) : (
                       <View />
                     )}
@@ -703,6 +720,20 @@ export function SpraySafetyModal({
         isMobile={isMobile}
         t={t}
         onClose={() => setShowTankCalc(false)}
+      />
+      <SafeHarvestPassportModal
+        visible={passportCropPrefill !== null}
+        isMobile={isMobile}
+        db={db}
+        workspaceId={workspaceId}
+        workspaceName={workspaceName}
+        farmProfile={farmProfile}
+        crops={crops}
+        initialCropName={passportCropPrefill ?? undefined}
+        t={t}
+        language={language}
+        onClose={() => setPassportCropPrefill(null)}
+        onError={onError}
       />
     </Modal>
   );
@@ -913,6 +944,16 @@ const styles = StyleSheet.create({
     borderRadius: 999,
   },
   reminderPillText: { fontSize: 11, fontWeight: '700', color: GREEN },
+  createPassportBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    backgroundColor: GREEN,
+    paddingHorizontal: 11,
+    paddingVertical: 7,
+    borderRadius: 999,
+  },
+  createPassportBtnText: { fontSize: 11, fontWeight: '800', color: '#fff' },
   deleteInlineBtn: {
     flexDirection: 'row',
     alignItems: 'center',
