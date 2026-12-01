@@ -37,6 +37,12 @@ import {
   type CustomerBill,
 } from '../db/customerBillsRepo';
 import {
+  applyBillWalletChanges,
+  getCustomerWallet,
+  normalizeWalletPhone,
+  type CustomerWallet,
+} from '../db/customerWalletsRepo';
+import {
   listRateBookItems,
   rateForTier,
   type RateBookItem,
@@ -159,6 +165,15 @@ export function QuickBillModal({
   const [paymentMethod, setPaymentMethod] = useState<BillPaymentMethod>('cash');
   const [paidNowText, setPaidNowText] = useState('');
 
+  // Customer Wallet & Loose Change ("Chillar") state
+  const [customerWallet, setCustomerWallet] = useState<CustomerWallet | null>(null);
+  const [applyWallet, setApplyWallet] = useState(false);
+  const [chillarPreset, setChillarPreset] = useState<null | 2 | 5 | 10 | 'custom'>(null);
+  const [chillarCustomText, setChillarCustomText] = useState('');
+  const [activeBillWalletAfter, setActiveBillWalletAfter] = useState<number | undefined>(
+    undefined
+  );
+
   // Pricing Tier (Retail / Wholesale) & Saved Rate Book
   const [pricingTier, setPricingTier] = useState<BillPricingTier>('retail');
   const [rateBookItems, setRateBookItems] = useState<RateBookItem[]>([]);
@@ -227,6 +242,30 @@ export function QuickBillModal({
     };
   }, [visible, db, workspaceId]);
 
+  const normalizedCustomerPhone = useMemo(
+    () => normalizeWalletPhone(customerPhone),
+    [customerPhone]
+  );
+
+  useEffect(() => {
+    if (!visible || !db || !normalizedCustomerPhone) return;
+    let alive = true;
+    void getCustomerWallet(db, normalizedCustomerPhone, workspaceId)
+      .then(wallet => {
+        if (alive) setCustomerWallet(wallet);
+      })
+      .catch(() => {});
+    return () => {
+      alive = false;
+    };
+  }, [visible, db, normalizedCustomerPhone, workspaceId]);
+
+  const effectiveCustomerWallet =
+    normalizedCustomerPhone && customerWallet?.phone === normalizedCustomerPhone
+      ? customerWallet
+      : null;
+  const availableWalletBalance = effectiveCustomerWallet?.balance ?? 0;
+
   // --- Live financial calculations ---
   const subtotalAmount = useMemo(() => {
     const sum = rows.reduce((acc, row) => {
@@ -257,7 +296,24 @@ export function QuickBillModal({
     : 0;
   const containerDepositTotal = round2(containerQty * containerDepositPerUnit);
 
-  const totalPayableNow = round2(produceNetTotal + containerDepositTotal);
+  const grossPayableBeforeWallet = round2(produceNetTotal + containerDepositTotal);
+  const walletUsedNow =
+    applyWallet && availableWalletBalance > 0
+      ? round2(Math.min(availableWalletBalance, grossPayableBeforeWallet))
+      : 0;
+  const totalPayableNow = round2(Math.max(0, grossPayableBeforeWallet - walletUsedNow));
+
+  const walletCreditNow = useMemo(() => {
+    if (!normalizedCustomerPhone || chillarPreset === null) return 0;
+    if (chillarPreset === 'custom') {
+      return round2(Math.max(0, parseAmount(chillarCustomText) ?? 0));
+    }
+    return chillarPreset;
+  }, [chillarCustomText, chillarPreset, normalizedCustomerPhone]);
+
+  const projectedWalletBalanceAfter = round2(
+    Math.max(0, availableWalletBalance - walletUsedNow + walletCreditNow)
+  );
 
   const paidAmountNow = useMemo(() => {
     if (paymentMode === 'paid') return totalPayableNow;
@@ -300,6 +356,11 @@ export function QuickBillModal({
     setPaymentMode('paid');
     setPaymentMethod('cash');
     setPaidNowText('');
+    setCustomerWallet(null);
+    setApplyWallet(false);
+    setChillarPreset(null);
+    setChillarCustomText('');
+    setActiveBillWalletAfter(undefined);
     setValidationError('');
   };
 
@@ -454,7 +515,7 @@ export function QuickBillModal({
       };
     });
 
-    if (totalPayableNow <= 0) {
+    if (grossPayableBeforeWallet <= 0) {
       setValidationError(t.billInvalidPriceError);
       return;
     }
@@ -493,8 +554,13 @@ export function QuickBillModal({
         containerRefundedAmount: 0,
         paymentMethod,
         pricingTier,
+        walletUsed: walletUsedNow,
+        walletCredited: walletCreditNow,
       });
       setActiveBillCustomerPhone(customerPhone.trim());
+      setActiveBillWalletAfter(
+        walletUsedNow > 0 || walletCreditNow > 0 ? projectedWalletBalanceAfter : undefined
+      );
       setActiveBill(fallbackBill);
       return;
     }
@@ -523,10 +589,15 @@ export function QuickBillModal({
           containerReturnBy: containerQty > 0 ? containerReturnBy.trim() || null : null,
           paymentMethod,
           pricingTier,
+          walletUsed: walletUsedNow,
+          walletCredited: walletCreditNow,
         },
         workspaceId
       );
       setActiveBillCustomerPhone(customerPhone.trim());
+      setActiveBillWalletAfter(
+        walletUsedNow > 0 || walletCreditNow > 0 ? projectedWalletBalanceAfter : undefined
+      );
       setActiveBill(saved);
       void loadRecentBills();
     } catch (err) {
@@ -542,6 +613,20 @@ export function QuickBillModal({
       const hasRemainingDue = bill.balanceDue > 0 && bill.paymentMode !== 'paid';
       if (db && !hasRemainingDue && bill.status !== 'paid') {
         await updateCustomerBillStatus(db, bill.id, 'paid', workspaceId);
+      }
+      if (db && (bill.walletUsed > 0 || bill.walletCredited > 0)) {
+        await applyBillWalletChanges(
+          db,
+          {
+            phone: bill.customerPhone || activeBillCustomerPhone,
+            customerName: bill.customerName,
+            walletUsed: bill.walletUsed,
+            walletCredited: bill.walletCredited,
+            billId: bill.id,
+            billCode: bill.billCode,
+          },
+          workspaceId
+        );
       }
       setActiveBill(null);
       resetFormForNextCustomer();
@@ -859,12 +944,63 @@ export function QuickBillModal({
               <FormField
                 label={t.billCustomerWhatsappLabel}
                 value={customerPhone}
-                onChangeText={v => setCustomerPhone(v.replace(/[^0-9+ ]/g, ''))}
+                onChangeText={v => {
+                  setCustomerPhone(v.replace(/[^0-9+ ]/g, ''));
+                  setApplyWallet(false);
+                }}
                 placeholder={t.billCustomerWhatsappPlaceholder}
                 keyboardType="phone-pad"
                 enableVoice={false}
                 maxLength={15}
               />
+
+              {/* Available Customer Wallet Balance + 1-Tap Apply Toggle */}
+              {availableWalletBalance > 0 && (
+                <View style={styles.walletFoundBanner}>
+                  <View style={styles.walletFoundLeft}>
+                    <View style={styles.walletFoundIcon}>
+                      <Ionicons name="wallet-outline" size={16} color="#0F766E" />
+                    </View>
+                    <View style={{ flex: 1, minWidth: 0 }}>
+                      <Text style={styles.walletFoundLabel}>{t.walletBalanceLabel}</Text>
+                      <Text style={styles.walletFoundAmt}>
+                        {formatINR(availableWalletBalance)}
+                      </Text>
+                    </View>
+                  </View>
+                  <TouchableOpacity
+                    onPress={() => setApplyWallet(prev => !prev)}
+                    style={[
+                      styles.walletApplyBtn,
+                      applyWallet && styles.walletApplyBtnActive,
+                    ]}
+                    activeOpacity={0.85}
+                  >
+                    <Ionicons
+                      name={applyWallet ? 'checkmark-circle' : 'add-circle-outline'}
+                      size={15}
+                      color={applyWallet ? '#FFFFFF' : '#0F766E'}
+                    />
+                    <Text
+                      style={[
+                        styles.walletApplyBtnText,
+                        applyWallet && styles.walletApplyBtnTextActive,
+                      ]}
+                    >
+                      {applyWallet
+                        ? `${t.walletAppliedBtn} (-${formatINR(walletUsedNow)})`
+                        : t.walletApplyBtn.replace(
+                            '{amount}',
+                            formatINR(
+                              grossPayableBeforeWallet > 0
+                                ? Math.min(availableWalletBalance, grossPayableBeforeWallet)
+                                : availableWalletBalance
+                            )
+                          )}
+                    </Text>
+                  </TouchableOpacity>
+                </View>
+              )}
             </View>
 
             {/* Dynamic Items List + Evening Clearance Discount */}
@@ -1549,6 +1685,92 @@ export function QuickBillModal({
                   </Text>
                 </View>
               )}
+
+              {/* 1-Tap Add Loose Change ("Chillar") to Customer Wallet */}
+              <View style={styles.chillarSection}>
+                <View style={styles.miniHeaderRow}>
+                  <Ionicons name="wallet-outline" size={14} color="#0F766E" />
+                  <Text style={[styles.miniHeaderText, { color: '#0F766E' }]}>
+                    {t.walletChillarHeading}
+                  </Text>
+                </View>
+                <View style={styles.chipWrapRow}>
+                  {([2, 5, 10] as const).map(amt => {
+                    const active = chillarPreset === amt;
+                    return (
+                      <TouchableOpacity
+                        key={amt}
+                        onPress={() =>
+                          setChillarPreset(prev => (prev === amt ? null : amt))
+                        }
+                        style={[
+                          styles.chillarChip,
+                          active && styles.chillarChipActive,
+                        ]}
+                      >
+                        <Text
+                          style={[
+                            styles.chillarChipText,
+                            active && styles.chillarChipTextActive,
+                          ]}
+                        >
+                          +₹{amt}
+                        </Text>
+                      </TouchableOpacity>
+                    );
+                  })}
+                  <TouchableOpacity
+                    onPress={() =>
+                      setChillarPreset(prev => (prev === 'custom' ? null : 'custom'))
+                    }
+                    style={[
+                      styles.chillarChip,
+                      chillarPreset === 'custom' && styles.chillarChipActive,
+                    ]}
+                  >
+                    <Text
+                      style={[
+                        styles.chillarChipText,
+                        chillarPreset === 'custom' && styles.chillarChipTextActive,
+                      ]}
+                    >
+                      {t.walletChillarCustomBtn}
+                    </Text>
+                  </TouchableOpacity>
+                </View>
+
+                {chillarPreset === 'custom' && (
+                  <View style={styles.flatDiscountInputRow}>
+                    <Text style={[styles.rupeePrefix, { color: '#0F766E' }]}>+₹</Text>
+                    <TextInput
+                      value={chillarCustomText}
+                      onChangeText={v => setChillarCustomText(sanitizeTypedPrice(v))}
+                      placeholder={t.walletChillarCustomPlaceholder}
+                      placeholderTextColor="#94A3B8"
+                      keyboardType="decimal-pad"
+                      style={styles.inlineNumericInput}
+                      maxLength={7}
+                    />
+                  </View>
+                )}
+
+                {chillarPreset !== null && !normalizedCustomerPhone && (
+                  <View style={styles.chillarHintRow}>
+                    <Ionicons name="information-circle-outline" size={14} color="#B45309" />
+                    <Text style={styles.chillarHintText}>{t.walletPhoneRequiredHint}</Text>
+                  </View>
+                )}
+
+                {walletCreditNow > 0 && (
+                  <View style={styles.chillarSummaryPill}>
+                    <Ionicons name="checkmark-circle-outline" size={14} color="#0F766E" />
+                    <Text style={styles.chillarSummaryText}>
+                      {t.walletCreditedLabel}: +{formatINR(walletCreditNow)} ·{' '}
+                      {t.walletUpdatedBalanceLabel}: {formatINR(projectedWalletBalanceAfter)}
+                    </Text>
+                  </View>
+                )}
+              </View>
             </View>
 
             {/* Recent Customer Bills with All / Udhaar / Pending Bags Filter Tabs */}
@@ -1874,7 +2096,11 @@ export function QuickBillModal({
               { paddingBottom: Math.max(12, insets.bottom + 8) },
             ]}
           >
-            {(discountAmount > 0 || containerDepositTotal > 0 || balanceDueNow > 0) && (
+            {(discountAmount > 0 ||
+              containerDepositTotal > 0 ||
+              walletUsedNow > 0 ||
+              walletCreditNow > 0 ||
+              balanceDueNow > 0) && (
               <View style={styles.footerBreakdownRow}>
                 <Text style={styles.footerBreakdownText}>
                   {t.billProduceTotalLabel}: {formatINR(produceNetTotal)}
@@ -1882,6 +2108,16 @@ export function QuickBillModal({
                 {containerDepositTotal > 0 && (
                   <Text style={[styles.footerBreakdownText, { color: '#1D4ED8' }]}>
                     +{t.billDepositHeldLabel}: {formatINR(containerDepositTotal)}
+                  </Text>
+                )}
+                {walletUsedNow > 0 && (
+                  <Text style={[styles.footerBreakdownText, { color: '#0F766E' }]}>
+                    -{t.walletUsedLabel}: {formatINR(walletUsedNow)}
+                  </Text>
+                )}
+                {walletCreditNow > 0 && (
+                  <Text style={[styles.footerBreakdownText, { color: '#0F766E' }]}>
+                    +{t.walletChillarShort}: {formatINR(walletCreditNow)}
                   </Text>
                 )}
                 {balanceDueNow > 0 && (
@@ -1894,8 +2130,10 @@ export function QuickBillModal({
             <View style={styles.totalBarRow}>
               <Text style={styles.totalBarLabel}>
                 {paymentMode === 'partial'
-                  ? `${t.billCollectingNowLabel} / ${t.billTotalPayableNowLabel}`
-                  : t.billTotalPayableNowLabel}
+                  ? `${t.billCollectingNowLabel} / ${t.walletNetPayableLabel}`
+                  : walletUsedNow > 0
+                    ? t.walletNetPayableLabel
+                    : t.billTotalPayableNowLabel}
               </Text>
               <Text style={styles.totalBarValue}>
                 {paymentMode === 'partial'
@@ -1928,6 +2166,7 @@ export function QuickBillModal({
         farmProfile={farmProfile}
         workspaceName={workspaceName}
         initialCustomerPhone={activeBillCustomerPhone}
+        walletBalanceAfter={activeBillWalletAfter}
         t={t}
         language={language}
         busy={updatingBillStatus}
@@ -2993,5 +3232,126 @@ const styles = StyleSheet.create({
     fontSize: 11,
     fontWeight: '700',
     color: '#B45309',
+  },
+  walletFoundBanner: {
+    marginTop: 10,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    flexWrap: 'wrap',
+    gap: 8,
+    backgroundColor: '#F0FDFA',
+    borderWidth: 1,
+    borderColor: '#5EEAD4',
+    borderRadius: 12,
+    padding: 10,
+  },
+  walletFoundLeft: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    flex: 1,
+    minWidth: 120,
+  },
+  walletFoundIcon: {
+    width: 30,
+    height: 30,
+    borderRadius: 9,
+    backgroundColor: '#CCFBF1',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  walletFoundLabel: {
+    fontSize: 11,
+    fontWeight: '700',
+    color: '#0F766E',
+  },
+  walletFoundAmt: {
+    fontSize: 15,
+    fontWeight: '900',
+    color: '#115E59',
+  },
+  walletApplyBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    paddingHorizontal: 11,
+    paddingVertical: 8,
+    borderRadius: 10,
+    borderWidth: 1.5,
+    borderColor: '#0F766E',
+    backgroundColor: '#FFFFFF',
+  },
+  walletApplyBtnActive: {
+    backgroundColor: '#0F766E',
+  },
+  walletApplyBtnText: {
+    fontSize: 12,
+    fontWeight: '800',
+    color: '#0F766E',
+  },
+  walletApplyBtnTextActive: {
+    color: '#FFFFFF',
+  },
+  chillarSection: {
+    marginTop: 12,
+    paddingTop: 11,
+    borderTopWidth: 1,
+    borderTopColor: '#EDF3EE',
+    gap: 8,
+  },
+  chillarChip: {
+    paddingHorizontal: 12,
+    paddingVertical: 7,
+    borderRadius: 18,
+    borderWidth: 1,
+    borderColor: '#99F6E4',
+    backgroundColor: '#F0FDFA',
+  },
+  chillarChipActive: {
+    backgroundColor: '#0F766E',
+    borderColor: '#0F766E',
+  },
+  chillarChipText: {
+    fontSize: 12,
+    fontWeight: '800',
+    color: '#0F766E',
+  },
+  chillarChipTextActive: {
+    color: '#FFFFFF',
+  },
+  chillarHintRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    backgroundColor: '#FFFBEB',
+    borderWidth: 1,
+    borderColor: '#FDE68A',
+    borderRadius: 8,
+    paddingHorizontal: 9,
+    paddingVertical: 6,
+  },
+  chillarHintText: {
+    flex: 1,
+    fontSize: 11,
+    fontWeight: '700',
+    color: '#92400E',
+  },
+  chillarSummaryPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    backgroundColor: '#F0FDFA',
+    borderWidth: 1,
+    borderColor: '#5EEAD4',
+    borderRadius: 9,
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+  },
+  chillarSummaryText: {
+    flex: 1,
+    fontSize: 11,
+    fontWeight: '800',
+    color: '#0F766E',
   },
 });

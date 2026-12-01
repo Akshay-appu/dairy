@@ -17,6 +17,13 @@ import {
   normalizePaymentMethod,
   normalizePricingTier,
 } from './customerBillsRepo';
+import {
+  listCustomerWallets,
+  listWalletTransactions,
+  normalizeWalletPhone,
+  type CustomerWallet,
+  type WalletTransaction,
+} from './customerWalletsRepo';
 import { listMarketRecords } from './marketRecordsRepo';
 import { getProfile } from './profileRepo';
 import { listRateBookItems, normalizeRateBookUnit, type RateBookItem } from './rateBookRepo';
@@ -41,6 +48,8 @@ export type BackupData = {
   vaultDocuments: VaultDocument[];
   customerBills: CustomerBill[];
   rateBookItems: RateBookItem[];
+  customerWallets?: CustomerWallet[];
+  walletTransactions?: WalletTransaction[];
 };
 
 export type BackupCounts = {
@@ -55,6 +64,8 @@ export type BackupCounts = {
   vaultDocuments: number;
   customerBills: number;
   rateBookItems: number;
+  customerWallets: number;
+  walletTransactions: number;
 };
 
 export function countBackup(data: BackupData): BackupCounts {
@@ -70,6 +81,8 @@ export function countBackup(data: BackupData): BackupCounts {
     vaultDocuments: (data.vaultDocuments ?? []).length,
     customerBills: (data.customerBills ?? []).length,
     rateBookItems: (data.rateBookItems ?? []).length,
+    customerWallets: (data.customerWallets ?? []).length,
+    walletTransactions: (data.walletTransactions ?? []).length,
   };
 }
 
@@ -88,6 +101,8 @@ export async function buildBackup(db: SQLite.SQLiteDatabase, ownerId: string | n
     vaultDocuments,
     customerBills,
     rateBookItems,
+    customerWallets,
+    walletTransactions,
   ] = await Promise.all([
     getProfile(db, ownerId, workspaceId),
     db.getAllAsync<Plot>('SELECT * FROM plots WHERE deletedAt IS NULL AND (userId IS ?) AND workspaceId = ?', ownerId, workspaceId),
@@ -100,6 +115,8 @@ export async function buildBackup(db: SQLite.SQLiteDatabase, ownerId: string | n
     listVaultDocuments(db, workspaceId),
     listCustomerBills(db, workspaceId),
     listRateBookItems(db, workspaceId),
+    listCustomerWallets(db, workspaceId),
+    listWalletTransactions(db, workspaceId),
   ]);
   return {
     format: BACKUP_FORMAT,
@@ -116,6 +133,8 @@ export async function buildBackup(db: SQLite.SQLiteDatabase, ownerId: string | n
     vaultDocuments,
     customerBills,
     rateBookItems,
+    customerWallets,
+    walletTransactions,
   };
 }
 
@@ -141,7 +160,9 @@ export function parseBackup(text: string): BackupData {
     (obj.cropSchedules !== undefined && !Array.isArray(obj.cropSchedules)) ||
     (obj.vaultDocuments !== undefined && !Array.isArray(obj.vaultDocuments)) ||
     (obj.customerBills !== undefined && !Array.isArray(obj.customerBills)) ||
-    (obj.rateBookItems !== undefined && !Array.isArray(obj.rateBookItems))
+    (obj.rateBookItems !== undefined && !Array.isArray(obj.rateBookItems)) ||
+    (obj.customerWallets !== undefined && !Array.isArray(obj.customerWallets)) ||
+    (obj.walletTransactions !== undefined && !Array.isArray(obj.walletTransactions))
   ) {
     throw new Error('invalid-shape');
   }
@@ -152,6 +173,8 @@ export function parseBackup(text: string): BackupData {
     vaultDocuments: Array.isArray(obj.vaultDocuments) ? (obj.vaultDocuments as VaultDocument[]) : [],
     customerBills: Array.isArray(obj.customerBills) ? (obj.customerBills as CustomerBill[]) : [],
     rateBookItems: Array.isArray(obj.rateBookItems) ? (obj.rateBookItems as RateBookItem[]) : [],
+    customerWallets: Array.isArray(obj.customerWallets) ? (obj.customerWallets as CustomerWallet[]) : [],
+    walletTransactions: Array.isArray(obj.walletTransactions) ? (obj.walletTransactions as WalletTransaction[]) : [],
   };
 }
 
@@ -170,6 +193,8 @@ export async function restoreBackup(db: SQLite.SQLiteDatabase, data: BackupData,
     await db.runAsync('DELETE FROM market_records WHERE (userId IS ?) AND workspaceId = ?', ownerId, workspaceId);
     await db.runAsync('DELETE FROM customer_bills WHERE workspaceId = ?', workspaceId);
     await db.runAsync('DELETE FROM rate_book_items WHERE workspaceId = ?', workspaceId);
+    await db.runAsync('DELETE FROM customer_wallets WHERE workspaceId = ?', workspaceId);
+    await db.runAsync('DELETE FROM wallet_transactions WHERE workspaceId = ?', workspaceId);
     await db.runAsync('DELETE FROM crop_schedules WHERE workspaceId = ?', workspaceId);
     await db.runAsync('DELETE FROM vault_documents WHERE workspaceId = ?', workspaceId);
     await db.runAsync('DELETE FROM harvests WHERE (userId IS ?) AND workspaceId = ?', ownerId, workspaceId);
@@ -408,6 +433,8 @@ export async function restoreBackup(db: SQLite.SQLiteDatabase, data: BackupData,
       const paymentMethod = normalizePaymentMethod(bill.paymentMethod);
       const pricingTier = normalizePricingTier(bill.pricingTier);
       const customerPhone = bill.customerPhone?.trim() || null;
+      const walletUsed = Math.max(0, Number(bill.walletUsed) || 0);
+      const walletCredited = Math.max(0, Number(bill.walletCredited) || 0);
 
       await db.runAsync(
         `INSERT INTO customer_bills (
@@ -416,8 +443,8 @@ export async function restoreBackup(db: SQLite.SQLiteDatabase, data: BackupData,
            paymentMode, paidAmount, balanceDue,
            containerType, containerQty, containerDepositPerUnit, containerDepositTotal,
            containerReturnBy, containerReturnedQty, containerRefundedAmount,
-           paymentMethod, pricingTier, customerPhone
-         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+           paymentMethod, pricingTier, customerPhone, walletUsed, walletCredited
+         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
         workspaceId,
         bill.billCode || `BILL-${Date.now()}`,
         bill.customerName ?? null,
@@ -441,7 +468,9 @@ export async function restoreBackup(db: SQLite.SQLiteDatabase, data: BackupData,
         containerRefundedAmount,
         paymentMethod,
         pricingTier,
-        customerPhone
+        customerPhone,
+        walletUsed,
+        walletCredited
       );
     }
 
@@ -464,6 +493,42 @@ export async function restoreBackup(db: SQLite.SQLiteDatabase, data: BackupData,
         Number.isFinite(cost) && cost > 0 ? cost : null,
         item.createdAt || now,
         item.updatedAt || item.createdAt || now
+      );
+    }
+
+    for (const wallet of data.customerWallets ?? []) {
+      const phone = normalizeWalletPhone(wallet?.phone);
+      if (!phone) continue;
+      const bal = Number(wallet.balance);
+      await db.runAsync(
+        `INSERT OR REPLACE INTO customer_wallets (
+           phone, workspaceId, customerName, balance, updatedAt
+         ) VALUES (?, ?, ?, ?, ?)`,
+        phone,
+        workspaceId,
+        wallet.customerName?.trim() || null,
+        Number.isFinite(bal) && bal > 0 ? Math.round(bal * 100) / 100 : 0,
+        wallet.updatedAt || now
+      );
+    }
+
+    for (const txn of data.walletTransactions ?? []) {
+      const phone = normalizeWalletPhone(txn?.phone);
+      if (!phone) continue;
+      const amt = Number(txn.amount);
+      if (!Number.isFinite(amt) || amt <= 0) continue;
+      await db.runAsync(
+        `INSERT OR REPLACE INTO wallet_transactions (
+           id, workspaceId, phone, type, amount, billId, note, createdAt
+         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+        txn.id || uuidv4(),
+        workspaceId,
+        phone,
+        txn.type === 'redeem' ? 'redeem' : 'credit',
+        Math.round(amt * 100) / 100,
+        txn.billId != null ? Number(txn.billId) : null,
+        txn.note?.trim() || null,
+        txn.createdAt || now
       );
     }
   });

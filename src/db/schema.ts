@@ -5,6 +5,7 @@ export * from './cropSchedulesRepo';
 export * from './vaultRepo';
 export * from './marketRecordsRepo';
 export * from './customerBillsRepo';
+export * from './customerWalletsRepo';
 export * from './rateBookRepo';
 
 // Sync bookkeeping columns shared by every syncable table:
@@ -101,7 +102,7 @@ export type Harvest = {
   updatedAt: string;
 } & SyncColumns;
 
-const SCHEMA_VERSION = 14;
+const SCHEMA_VERSION = 15;
 
 // Every syncable table except farm_profile (singleton, no uuid/tombstone needed).
 const SYNCABLE_TABLES = ['plots', 'crops', 'diary_entries', 'finance_entries', 'harvests'] as const;
@@ -543,10 +544,36 @@ async function createFreshV8Schema(database: SQLite.SQLiteDatabase): Promise<voi
       containerRefundedAmount REAL DEFAULT 0,
       paymentMethod TEXT DEFAULT 'cash',
       pricingTier TEXT DEFAULT 'retail',
-      customerPhone TEXT
+      customerPhone TEXT,
+      walletUsed REAL DEFAULT 0,
+      walletCredited REAL DEFAULT 0
     );
     CREATE INDEX IF NOT EXISTS idx_customer_bills_workspace_created
       ON customer_bills(workspaceId, createdAt DESC);
+
+    CREATE TABLE IF NOT EXISTS customer_wallets (
+      phone TEXT NOT NULL,
+      workspaceId TEXT NOT NULL DEFAULT 'default',
+      customerName TEXT,
+      balance REAL NOT NULL DEFAULT 0,
+      updatedAt TEXT NOT NULL,
+      PRIMARY KEY (workspaceId, phone)
+    );
+    CREATE INDEX IF NOT EXISTS idx_customer_wallets_workspace
+      ON customer_wallets(workspaceId, updatedAt DESC);
+
+    CREATE TABLE IF NOT EXISTS wallet_transactions (
+      id TEXT PRIMARY KEY,
+      workspaceId TEXT NOT NULL DEFAULT 'default',
+      phone TEXT NOT NULL,
+      type TEXT NOT NULL CHECK (type IN ('credit', 'redeem')),
+      amount REAL NOT NULL DEFAULT 0,
+      billId INTEGER,
+      note TEXT,
+      createdAt TEXT NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS idx_wallet_transactions_workspace_phone
+      ON wallet_transactions(workspaceId, phone, createdAt DESC);
 
     CREATE TABLE IF NOT EXISTS rate_book_items (
       id TEXT PRIMARY KEY,
@@ -850,6 +877,38 @@ async function migrateToV14(database: SQLite.SQLiteDatabase): Promise<void> {
   await addColumnIfMissing(database, 'rate_book_items', 'costPrice', 'costPrice REAL');
 }
 
+// V15: Loose-Change ("Chillar") & Repeat-Customer Wallet tables + bill wallet columns.
+async function migrateToV15(database: SQLite.SQLiteDatabase): Promise<void> {
+  await database.execAsync(`
+    CREATE TABLE IF NOT EXISTS customer_wallets (
+      phone TEXT NOT NULL,
+      workspaceId TEXT NOT NULL DEFAULT 'default',
+      customerName TEXT,
+      balance REAL NOT NULL DEFAULT 0,
+      updatedAt TEXT NOT NULL,
+      PRIMARY KEY (workspaceId, phone)
+    );
+    CREATE INDEX IF NOT EXISTS idx_customer_wallets_workspace
+      ON customer_wallets(workspaceId, updatedAt DESC);
+
+    CREATE TABLE IF NOT EXISTS wallet_transactions (
+      id TEXT PRIMARY KEY,
+      workspaceId TEXT NOT NULL DEFAULT 'default',
+      phone TEXT NOT NULL,
+      type TEXT NOT NULL CHECK (type IN ('credit', 'redeem')),
+      amount REAL NOT NULL DEFAULT 0,
+      billId INTEGER,
+      note TEXT,
+      createdAt TEXT NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS idx_wallet_transactions_workspace_phone
+      ON wallet_transactions(workspaceId, phone, createdAt DESC);
+  `);
+  await ensureCustomerBillsTable(database);
+  await addColumnIfMissing(database, 'customer_bills', 'walletUsed', 'walletUsed REAL DEFAULT 0');
+  await addColumnIfMissing(database, 'customer_bills', 'walletCredited', 'walletCredited REAL DEFAULT 0');
+}
+
 function sleep(ms: number): Promise<void> {
   return new Promise(resolve => setTimeout(resolve, ms));
 }
@@ -894,6 +953,12 @@ async function openAndMigrateDatabase(dbName: string): Promise<SQLite.SQLiteData
       const hasCostPrice = await columnExists(database, 'rate_book_items', 'costPrice');
       if (!hasCostPrice) {
         await migrateToV14(database);
+      }
+      const hasWallets = await tableExists(database, 'customer_wallets');
+      const hasWalletTxns = await tableExists(database, 'wallet_transactions');
+      const hasWalletUsed = await columnExists(database, 'customer_bills', 'walletUsed');
+      if (!hasWallets || !hasWalletTxns || !hasWalletUsed) {
+        await migrateToV15(database);
       }
     }
     return database;
@@ -974,6 +1039,10 @@ async function openAndMigrateDatabase(dbName: string): Promise<SQLite.SQLiteData
   }
   if (version < 14) {
     await migrateToV14(database);
+    version = 14;
+  }
+  if (version < 15) {
+    await migrateToV15(database);
   }
 
   await database.execAsync(`PRAGMA user_version = ${SCHEMA_VERSION}`);

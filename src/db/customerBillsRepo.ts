@@ -43,6 +43,8 @@ type CustomerBillRow = {
   paymentMethod?: string | null;
   pricingTier?: string | null;
   customerPhone?: string | null;
+  walletUsed?: number | null;
+  walletCredited?: number | null;
 };
 
 export type CustomerBill = {
@@ -77,6 +79,9 @@ export type CustomerBill = {
   pricingTier: BillPricingTier;
   // Optional customer WhatsApp phone number (V13)
   customerPhone: string | null;
+  // Loose-change ("Chillar") & Repeat-Customer Wallet (V15)
+  walletUsed: number;
+  walletCredited: number;
 };
 
 export type CustomerBillInput = {
@@ -101,6 +106,8 @@ export type CustomerBillInput = {
   containerRefundedAmount?: number;
   paymentMethod?: BillPaymentMethod;
   pricingTier?: BillPricingTier;
+  walletUsed?: number;
+  walletCredited?: number;
 };
 
 function round2(val: number): number {
@@ -209,6 +216,8 @@ function hydrateRow(row: CustomerBillRow): CustomerBill {
     paymentMethod: normalizePaymentMethod(row.paymentMethod),
     pricingTier: normalizePricingTier(row.pricingTier),
     customerPhone: row.customerPhone?.trim() || null,
+    walletUsed: round2(Math.max(0, Number(row.walletUsed) || 0)),
+    walletCredited: round2(Math.max(0, Number(row.walletCredited) || 0)),
   };
 }
 
@@ -291,6 +300,8 @@ export async function createCustomerBill(
       : round2(Math.max(0, totalAmount - paidAmount));
   const paymentMethod = normalizePaymentMethod(input.paymentMethod);
   const pricingTier = normalizePricingTier(input.pricingTier);
+  const walletUsed = round2(Math.max(0, input.walletUsed ?? 0));
+  const walletCredited = round2(Math.max(0, input.walletCredited ?? 0));
 
   const result = await db.runAsync(
     `INSERT INTO customer_bills (
@@ -299,8 +310,8 @@ export async function createCustomerBill(
        paymentMode, paidAmount, balanceDue,
        containerType, containerQty, containerDepositPerUnit, containerDepositTotal,
        containerReturnBy, containerReturnedQty, containerRefundedAmount,
-       paymentMethod, pricingTier, customerPhone
-     ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+       paymentMethod, pricingTier, customerPhone, walletUsed, walletCredited
+     ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     workspaceId,
     billCode,
     cleanCustomer,
@@ -324,7 +335,9 @@ export async function createCustomerBill(
     containerRefundedAmount,
     paymentMethod,
     pricingTier,
-    cleanPhone
+    cleanPhone,
+    walletUsed,
+    walletCredited
   );
 
   return {
@@ -354,6 +367,8 @@ export async function createCustomerBill(
     paymentMethod,
     pricingTier,
     customerPhone: cleanPhone,
+    walletUsed,
+    walletCredited,
   };
 }
 

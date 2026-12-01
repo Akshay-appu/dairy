@@ -50,6 +50,9 @@ export type SharedCustomerBillPayload = {
   containerDepositPerUnit?: number;
   containerDepositTotal?: number;
   containerReturnBy?: string;
+  walletUsed?: number;
+  walletCredited?: number;
+  walletBalanceAfter?: number;
 };
 
 type CompactBillPayload = {
@@ -74,6 +77,9 @@ type CompactBillPayload = {
   cd?: number;
   cdt?: number;
   cr?: string;
+  wu?: number;
+  wc?: number;
+  wb?: number;
 };
 
 const BASE64_CHARS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/';
@@ -186,6 +192,16 @@ export function encodeBillReceiptPayload(payload: SharedCustomerBillPayload): st
           ...(payload.containerReturnBy?.trim() ? { cr: payload.containerReturnBy.trim() } : {}),
         }
       : {}),
+    ...(payload.walletUsed != null && payload.walletUsed > 0
+      ? { wu: r2(payload.walletUsed) }
+      : {}),
+    ...(payload.walletCredited != null && payload.walletCredited > 0
+      ? { wc: r2(payload.walletCredited) }
+      : {}),
+    ...(payload.walletBalanceAfter != null &&
+    ((payload.walletUsed ?? 0) > 0 || (payload.walletCredited ?? 0) > 0)
+      ? { wb: r2(Math.max(0, payload.walletBalanceAfter)) }
+      : {}),
   };
   return bytesToBase64Url(encodeUtf8Bytes(JSON.stringify(compact)));
 }
@@ -260,6 +276,10 @@ export function decodeBillReceiptPayload(encoded: string): SharedCustomerBillPay
       containerDepositTotal:
         typeof parsed.cdt === 'number' && Number.isFinite(parsed.cdt) ? parsed.cdt : 0,
       containerReturnBy: typeof parsed.cr === 'string' && parsed.cr.trim() ? parsed.cr.trim() : undefined,
+      walletUsed: typeof parsed.wu === 'number' && Number.isFinite(parsed.wu) ? parsed.wu : 0,
+      walletCredited: typeof parsed.wc === 'number' && Number.isFinite(parsed.wc) ? parsed.wc : 0,
+      walletBalanceAfter:
+        typeof parsed.wb === 'number' && Number.isFinite(parsed.wb) ? parsed.wb : undefined,
     };
   } catch {
     return null;

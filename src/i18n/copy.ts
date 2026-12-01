@@ -849,6 +849,28 @@ export type Copy = {
   clearanceWasLabel: string;
   clearanceOffWord: string;
   clearanceQtyShort: string;
+
+  // Phase 2 Sprint 17 — Loose-Change ("Chillar") & Repeat-Customer Wallet
+  walletBalanceLabel: string;
+  walletApplyBtn: string;
+  walletAppliedBtn: string;
+  walletUsedLabel: string;
+  walletCreditedLabel: string;
+  walletUpdatedBalanceLabel: string;
+  walletReceiptHeading: string;
+  walletChillarHeading: string;
+  walletChillarCustomBtn: string;
+  walletChillarCustomPlaceholder: string;
+  walletPhoneRequiredHint: string;
+  walletChillarShort: string;
+  walletNetPayableLabel: string;
+  walletKhataCardTitle: string;
+  walletKhataCreditHint: string;
+  walletCreditBadge: string;
+  walletCreditShort: string;
+  walletRecentHistoryHeading: string;
+  walletTxnCreditLabel: string;
+  walletTxnRedeemLabel: string;
 };
 
 export const copy: Record<Language, Copy> = {
@@ -1717,6 +1739,27 @@ export const copy: Record<Language, Copy> = {
     clearanceWasLabel: 'was',
     clearanceOffWord: 'OFF',
     clearanceQtyShort: 'Qty',
+
+    walletBalanceLabel: 'Wallet Balance',
+    walletApplyBtn: 'Apply Wallet ({amount})',
+    walletAppliedBtn: 'Wallet Applied',
+    walletUsedLabel: 'Wallet Used',
+    walletCreditedLabel: 'Wallet Credited (Chillar)',
+    walletUpdatedBalanceLabel: 'Updated Wallet Balance',
+    walletReceiptHeading: 'Customer Wallet Summary',
+    walletChillarHeading: 'Add Loose Change ("Chillar") to Wallet',
+    walletChillarCustomBtn: 'Custom ₹',
+    walletChillarCustomPlaceholder: 'Enter Chillar amount (₹)',
+    walletPhoneRequiredHint: 'Enter customer phone number above to save Chillar to their wallet.',
+    walletChillarShort: 'To Wallet',
+    walletNetPayableLabel: 'Net Payable',
+    walletKhataCardTitle: 'Customer Wallet (Credit)',
+    walletKhataCreditHint: 'Advance / Chillar credit available for next bill — separate from Udhaar dues.',
+    walletCreditBadge: 'Credit',
+    walletCreditShort: 'Wallet',
+    walletRecentHistoryHeading: 'Recent Wallet Activity',
+    walletTxnCreditLabel: 'Chillar / Wallet Credit',
+    walletTxnRedeemLabel: 'Wallet Redeemed',
   },
   kn: {
     tagline: 'ಪ್ರತಿ ಹೊಲದ ಕಥೆ, ಒಂದೇ ಡೈರಿಯಲ್ಲಿ',
@@ -2583,6 +2626,27 @@ export const copy: Record<Language, Copy> = {
     clearanceWasLabel: 'ಮೊದಲು',
     clearanceOffWord: 'ರಿಯಾಯಿತಿ',
     clearanceQtyShort: 'ಪ್ರಮಾಣ',
+
+    walletBalanceLabel: 'ವಾಲೆಟ್ ಬ್ಯಾಲೆನ್ಸ್',
+    walletApplyBtn: 'ವಾಲೆಟ್ ಬಳಸಿ ({amount})',
+    walletAppliedBtn: 'ವಾಲೆಟ್ ಬಳಸಲಾಗಿದೆ',
+    walletUsedLabel: 'ವಾಲೆಟ್ ಬಳಕೆ',
+    walletCreditedLabel: 'ವಾಲೆಟ್‌ಗೆ ಜಮೆ (ಚಿಲ್ಲರೆ)',
+    walletUpdatedBalanceLabel: 'ಹೊಸ ವಾಲೆಟ್ ಬ್ಯಾಲೆನ್ಸ್',
+    walletReceiptHeading: 'ಗ್ರಾಹಕರ ವಾಲೆಟ್ ವಿವರ',
+    walletChillarHeading: 'ಚಿಲ್ಲರೆ ಹಣವನ್ನು ವಾಲೆಟ್‌ಗೆ ಸೇರಿಸಿ',
+    walletChillarCustomBtn: 'ಇತರೆ ₹',
+    walletChillarCustomPlaceholder: 'ಚಿಲ್ಲರೆ ಮೊತ್ತ ನಮೂದಿಸಿ (₹)',
+    walletPhoneRequiredHint: 'ಚಿಲ್ಲರೆಯನ್ನು ವಾಲೆಟ್‌ನಲ್ಲಿ ಉಳಿಸಲು ಮೇಲೆ ಗ್ರಾಹಕರ ಫೋನ್ ಸಂಖ್ಯೆ ನಮೂದಿಸಿ.',
+    walletChillarShort: 'ವಾಲೆಟ್‌ಗೆ',
+    walletNetPayableLabel: 'ನಿವ್ವಳ ಪಾವತಿ',
+    walletKhataCardTitle: 'ಗ್ರಾಹಕರ ವಾಲೆಟ್ (ಜಮೆ)',
+    walletKhataCreditHint: 'ಮುಂದಿನ ಬಿಲ್‌ಗೆ ಬಳಸಬಹುದಾದ ಚಿಲ್ಲರೆ / ಮುಂಗಡ ಜಮೆ — ಉದ್ರಿ ಬಾಕಿಯಿಂದ ಪ್ರತ್ಯೇಕ.',
+    walletCreditBadge: 'ಜಮೆ',
+    walletCreditShort: 'ವಾಲೆಟ್',
+    walletRecentHistoryHeading: 'ಇತ್ತೀಚಿನ ವಾಲೆಟ್ ವಹಿವಾಟುಗಳು',
+    walletTxnCreditLabel: 'ಚಿಲ್ಲರೆ / ವಾಲೆಟ್ ಜಮೆ',
+    walletTxnRedeemLabel: 'ವಾಲೆಟ್ ಬಳಕೆ',
   },
   hi: {
     tagline: 'हर खेत की कहानी, एक ही डायरी में',
@@ -3449,5 +3513,26 @@ export const copy: Record<Language, Copy> = {
     clearanceWasLabel: 'पहले',
     clearanceOffWord: 'छूट',
     clearanceQtyShort: 'मात्रा',
+
+    walletBalanceLabel: 'वॉलेट बैलेंस',
+    walletApplyBtn: 'वॉलेट लगाएं ({amount})',
+    walletAppliedBtn: 'वॉलेट लागू',
+    walletUsedLabel: 'वॉलेट उपयोग',
+    walletCreditedLabel: 'वॉलेट में जमा (चिल्लर)',
+    walletUpdatedBalanceLabel: 'नया वॉलेट बैलेंस',
+    walletReceiptHeading: 'ग्राहक वॉलेट सारांश',
+    walletChillarHeading: 'चिल्लर (खुल्ला पैसा) वॉलेट में जोड़ें',
+    walletChillarCustomBtn: 'कस्टम ₹',
+    walletChillarCustomPlaceholder: 'चिल्लर राशि दर्ज करें (₹)',
+    walletPhoneRequiredHint: 'चिल्लर को वॉलेट में सेव करने के लिए ऊपर ग्राहक का फोन नंबर दर्ज करें।',
+    walletChillarShort: 'वॉलेट में',
+    walletNetPayableLabel: 'शुद्ध देय राशि',
+    walletKhataCardTitle: 'ग्राहक वॉलेट (क्रेडिट)',
+    walletKhataCreditHint: 'अगले बिल के लिए उपलब्ध चिल्लर / एडवांस क्रेडिट — उधार बकाया से अलग।',
+    walletCreditBadge: 'क्रेडिट',
+    walletCreditShort: 'वॉलेट',
+    walletRecentHistoryHeading: 'हाल के वॉलेट लेनदेन',
+    walletTxnCreditLabel: 'चिल्लर / वॉलेट जमा',
+    walletTxnRedeemLabel: 'वॉलेट उपयोग',
   },
 };

@@ -116,6 +116,8 @@ export function buildCustomerBillHtml(
 
   const hasDiscount = (bill.discountAmount ?? 0) > 0;
   const hasDeposit = (bill.containerQty ?? 0) > 0 && (bill.containerDepositTotal ?? 0) > 0;
+  const hasWalletUsed = (bill.walletUsed ?? 0) > 0;
+  const hasWalletCredited = (bill.walletCredited ?? 0) > 0;
   const hasPartialOrUdhaar =
     bill.paymentMode === 'partial' ||
     bill.paymentMode === 'udhaar' ||
@@ -131,6 +133,44 @@ export function buildCustomerBillHtml(
          <span>-${escapeHtml(formatINR(bill.discountAmount ?? 0))}</span>
        </div>`
     : '';
+
+  const walletUsedLineHtml = hasWalletUsed
+    ? `<div style="display:flex;justify-content:space-between;margin-top:5px;font-size:13px;font-weight:700;color:#0F766E;">
+         <span>${escapeHtml(t.walletUsedLabel)}</span>
+         <span>-${escapeHtml(formatINR(bill.walletUsed ?? 0))}</span>
+       </div>`
+    : '';
+
+  const walletSummaryHtml =
+    hasWalletUsed || hasWalletCredited
+      ? `<div style="margin-top:12px;padding:10px 14px;border-radius:10px;background:#F0FDFA;border:1.5px solid #5EEAD4;color:#115E59;">
+           <div style="font-size:11px;font-weight:800;text-transform:uppercase;color:#0F766E;margin-bottom:4px;">${escapeHtml(t.walletReceiptHeading)}</div>
+           ${
+             hasWalletUsed
+               ? `<div style="display:flex;justify-content:space-between;font-size:13px;font-weight:700;">
+                    <span>${escapeHtml(t.walletUsedLabel)}</span>
+                    <span>-${escapeHtml(formatINR(bill.walletUsed ?? 0))}</span>
+                  </div>`
+               : ''
+           }
+           ${
+             hasWalletCredited
+               ? `<div style="display:flex;justify-content:space-between;font-size:13px;font-weight:800;color:#0F766E;margin-top:2px;">
+                    <span>${escapeHtml(t.walletCreditedLabel)}</span>
+                    <span>+${escapeHtml(formatINR(bill.walletCredited ?? 0))}</span>
+                  </div>`
+               : ''
+           }
+           ${
+             bill.walletBalanceAfter != null
+               ? `<div style="display:flex;justify-content:space-between;font-size:13px;font-weight:800;margin-top:4px;padding-top:4px;border-top:1px solid #99F6E4;">
+                    <span>${escapeHtml(t.walletUpdatedBalanceLabel)}</span>
+                    <span>${escapeHtml(formatINR(bill.walletBalanceAfter))}</span>
+                  </div>`
+               : ''
+           }
+         </div>`
+      : '';
 
   const depositContainerName = getContainerDisplayName(bill, t);
   const depositHtml = hasDeposit
@@ -213,12 +253,14 @@ export function buildCustomerBillHtml(
         <tbody>${rowsHtml}</tbody>
       </table>
       ${discountHtml}
+      ${walletUsedLineHtml}
       ${depositHtml}
       <div class="total">
         <span>${escapeHtml(t.webReceiptGrandTotal)}</span>
         <span>${escapeHtml(formatINR(bill.totalAmount))}</span>
       </div>
       ${paymentSummaryHtml}
+      ${walletSummaryHtml}
     </div>
     <div class="ftr">${escapeHtml(t.webReceiptPoweredBy)}</div>
   </div>
@@ -307,6 +349,10 @@ export function buildCustomerBillWhatsAppUrl(params: {
     lines.push(`${t.billClearanceSavingsLabel}: -${formatINR(bill.discountAmount ?? 0)}`);
   }
 
+  if ((bill.walletUsed ?? 0) > 0) {
+    lines.push(`${t.walletUsedLabel}: -${formatINR(bill.walletUsed ?? 0)}`);
+  }
+
   if ((bill.containerQty ?? 0) > 0 && (bill.containerDepositTotal ?? 0) > 0) {
     const containerName = getContainerDisplayName(bill, t);
     lines.push(
@@ -325,6 +371,16 @@ export function buildCustomerBillWhatsAppUrl(params: {
     lines.push(
       `${t.billPaidShort}: ${formatINR(bill.paidAmount ?? 0)} | ${t.billDueShort}: ${formatINR(bill.balanceDue ?? 0)}`
     );
+  }
+
+  if ((bill.walletCredited ?? 0) > 0) {
+    lines.push(`${t.walletCreditedLabel}: +${formatINR(bill.walletCredited ?? 0)}`);
+  }
+  if (
+    bill.walletBalanceAfter != null &&
+    ((bill.walletUsed ?? 0) > 0 || (bill.walletCredited ?? 0) > 0)
+  ) {
+    lines.push(`${t.walletUpdatedBalanceLabel}: ${formatINR(bill.walletBalanceAfter)}`);
   }
 
   if (billQrUrl) {

@@ -42,6 +42,7 @@ export function BillQrModal({
   farmProfile,
   workspaceName,
   initialCustomerPhone = '',
+  walletBalanceAfter,
   t,
   language,
   busy = false,
@@ -53,6 +54,7 @@ export function BillQrModal({
   farmProfile?: FarmProfile | null;
   workspaceName: string;
   initialCustomerPhone?: string;
+  walletBalanceAfter?: number;
   t: Copy;
   language: Language;
   busy?: boolean;
@@ -152,8 +154,14 @@ export function BillQrModal({
       containerDepositPerUnit: bill.containerDepositPerUnit,
       containerDepositTotal: bill.containerDepositTotal,
       containerReturnBy: bill.containerReturnBy ?? undefined,
+      walletUsed: bill.walletUsed > 0 ? bill.walletUsed : undefined,
+      walletCredited: bill.walletCredited > 0 ? bill.walletCredited : undefined,
+      walletBalanceAfter:
+        walletBalanceAfter != null && (bill.walletUsed > 0 || bill.walletCredited > 0)
+          ? walletBalanceAfter
+          : undefined,
     };
-  }, [bill, ownerName, shopName, shopPhone, upiId]);
+  }, [bill, ownerName, shopName, shopPhone, upiId, walletBalanceAfter]);
 
   const billQrUrl = useMemo(() => {
     if (!billPayload) return '';
@@ -277,14 +285,34 @@ export function BillQrModal({
             </View>
           </View>
 
-          {/* Compact Payment / Deposit / Discount Strip */}
-          {(hasPartialOrUdhaar || hasDeposit || hasDiscount) && (
+          {/* Compact Payment / Deposit / Discount / Wallet Strip */}
+          {(hasPartialOrUdhaar ||
+            hasDeposit ||
+            hasDiscount ||
+            bill.walletUsed > 0 ||
+            bill.walletCredited > 0) && (
             <View style={styles.metaChipsBar}>
               {hasDiscount && (
                 <View style={styles.discountChip}>
                   <Ionicons name="pricetag-outline" size={12} color="#15803D" />
                   <Text style={styles.discountChipText}>
                     -{formatINR(bill.discountAmount)}
+                  </Text>
+                </View>
+              )}
+              {bill.walletUsed > 0 && (
+                <View style={styles.walletMetaChip}>
+                  <Ionicons name="wallet-outline" size={12} color="#0F766E" />
+                  <Text style={styles.walletMetaChipText}>
+                    {t.walletUsedLabel}: -{formatINR(bill.walletUsed)}
+                  </Text>
+                </View>
+              )}
+              {bill.walletCredited > 0 && (
+                <View style={styles.walletMetaChip}>
+                  <Ionicons name="add-circle-outline" size={12} color="#0F766E" />
+                  <Text style={styles.walletMetaChipText}>
+                    {t.walletCreditedLabel}: +{formatINR(bill.walletCredited)}
                   </Text>
                 </View>
               )}
@@ -1179,5 +1207,21 @@ const styles = StyleSheet.create({
     color: DANGER,
     fontSize: 13,
     fontWeight: '700',
+  },
+  walletMetaChip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    backgroundColor: '#F0FDFA',
+    borderWidth: 1,
+    borderColor: '#5EEAD4',
+    borderRadius: 9,
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+  },
+  walletMetaChipText: {
+    fontSize: 11,
+    fontWeight: '800',
+    color: '#0F766E',
   },
 });

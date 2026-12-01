@@ -25,6 +25,13 @@ import {
   type CustomerBill,
   type CustomerKhataSummary,
 } from '../db/customerBillsRepo';
+import {
+  listCustomerWallets,
+  listWalletTransactions,
+  normalizeWalletPhone,
+  type CustomerWallet,
+  type WalletTransaction,
+} from '../db/customerWalletsRepo';
 import type { FarmProfile } from '../db/schema';
 import type { Copy, Language } from '../i18n/copy';
 import {
@@ -88,6 +95,7 @@ export function CustomerKhataModal({
 
   // Master list state
   const [summaries, setSummaries] = useState<CustomerKhataSummary[]>([]);
+  const [walletsByPhone, setWalletsByPhone] = useState<Record<string, CustomerWallet>>({});
   const [loadingList, setLoadingList] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
   const [filter, setFilter] = useState<KhataFilter>('all');
@@ -95,6 +103,7 @@ export function CustomerKhataModal({
   // Detail view state
   const [selectedKey, setSelectedKey] = useState<string | null>(null);
   const [customerBills, setCustomerBills] = useState<CustomerBill[]>([]);
+  const [walletTransactions, setWalletTransactions] = useState<WalletTransaction[]>([]);
   const [loadingDetail, setLoadingDetail] = useState(false);
   const [paymentDrawerOpen, setPaymentDrawerOpen] = useState(false);
   const [lumpSumText, setLumpSumText] = useState('');
@@ -110,15 +119,23 @@ export function CustomerKhataModal({
     errorMessage: string | null;
   }>({ isListening: false, listeningLabel: '', errorMessage: null });
 
-  // Load grouped customer summaries whenever modal opens
+  // Load grouped customer summaries & wallets whenever modal opens
   useEffect(() => {
     if (!visible || !db) return;
     let alive = true;
     (async () => {
       try {
-        const list = await listCustomerKhataSummaries(db, workspaceId);
+        const [list, wallets] = await Promise.all([
+          listCustomerKhataSummaries(db, workspaceId),
+          listCustomerWallets(db, workspaceId),
+        ]);
         if (alive) {
           setSummaries(list);
+          const map: Record<string, CustomerWallet> = {};
+          for (const w of wallets) {
+            map[w.phone] = w;
+          }
+          setWalletsByPhone(map);
           setLoadingList(false);
         }
       } catch (err) {
@@ -133,15 +150,41 @@ export function CustomerKhataModal({
     };
   }, [visible, db, workspaceId, onError]);
 
-  // Load selected customer's bill history
+  const getPhoneForSummary = (item: CustomerKhataSummary | null): string => {
+    if (!item) return '';
+    const fromPhone = normalizeWalletPhone(item.customerPhone);
+    if (fromPhone) return fromPhone;
+    if (item.customerKey.startsWith('phone:')) {
+      return normalizeWalletPhone(item.customerKey.slice('phone:'.length));
+    }
+    return '';
+  };
+
+  const selectedCustomer = useMemo(
+    () => (selectedKey ? summaries.find(s => s.customerKey === selectedKey) ?? null : null),
+    [selectedKey, summaries]
+  );
+
+  const selectedCustomerPhone = useMemo(
+    () => getPhoneForSummary(selectedCustomer),
+    [selectedCustomer]
+  );
+
+  // Load selected customer's bill history & recent wallet transactions
   useEffect(() => {
     if (!visible || !db || !selectedKey) return;
     let alive = true;
     (async () => {
       try {
-        const bills = await listBillsForCustomer(db, workspaceId, selectedKey);
+        const [bills, txns] = await Promise.all([
+          listBillsForCustomer(db, workspaceId, selectedKey),
+          selectedCustomerPhone
+            ? listWalletTransactions(db, workspaceId, selectedCustomerPhone, 10)
+            : Promise.resolve([]),
+        ]);
         if (alive) {
           setCustomerBills(bills);
+          setWalletTransactions(txns);
           setLoadingDetail(false);
         }
       } catch (err) {
@@ -154,12 +197,11 @@ export function CustomerKhataModal({
     return () => {
       alive = false;
     };
-  }, [visible, db, workspaceId, selectedKey, onError]);
+  }, [visible, db, workspaceId, selectedKey, selectedCustomerPhone, onError]);
 
-  const selectedCustomer = useMemo(
-    () => (selectedKey ? summaries.find(s => s.customerKey === selectedKey) ?? null : null),
-    [selectedKey, summaries]
-  );
+  const selectedWalletBalance = selectedCustomerPhone
+    ? walletsByPhone[selectedCustomerPhone]?.balance ?? 0
+    : 0;
 
   const marketTotals = useMemo(() => {
     let totalDue = 0;
@@ -204,6 +246,7 @@ export function CustomerKhataModal({
     Keyboard.dismiss();
     setSelectedKey(null);
     setCustomerBills([]);
+    setWalletTransactions([]);
     setPaymentDrawerOpen(false);
     setDetailError('');
     setToastMsg('');
@@ -213,6 +256,7 @@ export function CustomerKhataModal({
     Keyboard.dismiss();
     setSelectedKey(null);
     setCustomerBills([]);
+    setWalletTransactions([]);
     setSearchQuery('');
     setFilter('all');
     setPaymentDrawerOpen(false);
@@ -477,6 +521,66 @@ export function CustomerKhataModal({
                   </Text>
                 </View>
               </View>
+
+              {/* Customer Wallet (Credit) Card — Clearly Separated From Udhaar Dues */}
+              {(selectedWalletBalance > 0 || walletTransactions.length > 0) && (
+                <View style={styles.walletCard}>
+                  <View style={styles.walletHeaderRow}>
+                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 7, flex: 1 }}>
+                      <View style={styles.walletIconBadge}>
+                        <Ionicons name="wallet-outline" size={16} color="#0F766E" />
+                      </View>
+                      <View style={{ flex: 1, minWidth: 0 }}>
+                        <Text style={styles.walletCardTitle}>{t.walletKhataCardTitle}</Text>
+                        <Text style={styles.walletCardSub}>{t.walletKhataCreditHint}</Text>
+                      </View>
+                    </View>
+                    <View style={styles.walletCreditPill}>
+                      <Text style={styles.walletCreditPillText}>{t.walletCreditBadge}</Text>
+                    </View>
+                  </View>
+
+                  <Text style={styles.walletBalanceBig}>
+                    {formatINR(selectedWalletBalance)}
+                  </Text>
+
+                  {walletTransactions.length > 0 && (
+                    <View style={styles.walletTxnList}>
+                      <Text style={styles.walletTxnHeading}>{t.walletRecentHistoryHeading}</Text>
+                      {walletTransactions.slice(0, 6).map(txn => {
+                        const isCredit = txn.type === 'credit';
+                        return (
+                          <View key={txn.id} style={styles.walletTxnRow}>
+                            <Ionicons
+                              name={isCredit ? 'add-circle-outline' : 'remove-circle-outline'}
+                              size={15}
+                              color={isCredit ? '#0F766E' : '#475569'}
+                            />
+                            <View style={{ flex: 1, minWidth: 0 }}>
+                              <Text style={styles.walletTxnLabel} numberOfLines={1}>
+                                {isCredit ? t.walletTxnCreditLabel : t.walletTxnRedeemLabel}
+                                {txn.note ? ` · ${txn.note}` : ''}
+                              </Text>
+                              <Text style={styles.walletTxnDate}>
+                                {formatShortDate(txn.createdAt, locale)}
+                              </Text>
+                            </View>
+                            <Text
+                              style={[
+                                styles.walletTxnAmt,
+                                { color: isCredit ? '#0F766E' : '#334155' },
+                              ]}
+                            >
+                              {isCredit ? '+' : '-'}
+                              {formatINR(txn.amount)}
+                            </Text>
+                          </View>
+                        );
+                      })}
+                    </View>
+                  )}
+                </View>
+              )}
 
               {/* Record Lump-Sum Payment Action & Drawer */}
               {selectedCustomer.totalBalanceDue > 0 && (
@@ -885,6 +989,8 @@ export function CustomerKhataModal({
                 <View style={{ gap: 9 }}>
                   {filteredSummaries.map(item => {
                     const hasDue = item.totalBalanceDue > 0;
+                    const itemPhone = getPhoneForSummary(item);
+                    const itemWalletBal = itemPhone ? walletsByPhone[itemPhone]?.balance ?? 0 : 0;
                     return (
                       <TouchableOpacity
                         key={item.customerKey}
@@ -912,15 +1018,27 @@ export function CustomerKhataModal({
                               .filter(Boolean)
                               .join(' · ')}
                           </Text>
-                          {item.pendingBagsCount > 0 && (
-                            <View style={styles.bagsPill}>
-                              <Ionicons name="cube-outline" size={12} color="#1D4ED8" />
-                              <Text style={styles.bagsPillText}>
-                                {t.khataBagsBadge.replace(
-                                  '{count}',
-                                  String(item.pendingBagsCount)
-                                )}
-                              </Text>
+                          {(item.pendingBagsCount > 0 || itemWalletBal > 0) && (
+                            <View style={styles.customerPillsRow}>
+                              {itemWalletBal > 0 && (
+                                <View style={styles.walletMiniPill}>
+                                  <Ionicons name="wallet-outline" size={12} color="#0F766E" />
+                                  <Text style={styles.walletMiniPillText}>
+                                    {t.walletCreditShort}: {formatINR(itemWalletBal)}
+                                  </Text>
+                                </View>
+                              )}
+                              {item.pendingBagsCount > 0 && (
+                                <View style={styles.bagsPill}>
+                                  <Ionicons name="cube-outline" size={12} color="#1D4ED8" />
+                                  <Text style={styles.bagsPillText}>
+                                    {t.khataBagsBadge.replace(
+                                      '{count}',
+                                      String(item.pendingBagsCount)
+                                    )}
+                                  </Text>
+                                </View>
+                              )}
                             </View>
                           )}
                         </View>
@@ -1585,5 +1703,116 @@ const styles = StyleSheet.create({
     fontSize: 11,
     fontWeight: '700',
     color: '#1D4ED8',
+  },
+  customerPillsRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    alignItems: 'center',
+    gap: 6,
+    marginTop: 5,
+  },
+  walletMiniPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    backgroundColor: '#F0FDFA',
+    borderWidth: 1,
+    borderColor: '#5EEAD4',
+    borderRadius: 8,
+    paddingHorizontal: 7,
+    paddingVertical: 2,
+  },
+  walletMiniPillText: {
+    fontSize: 11,
+    fontWeight: '800',
+    color: '#0F766E',
+  },
+  walletCard: {
+    backgroundColor: '#F0FDFA',
+    borderWidth: 1.5,
+    borderColor: '#5EEAD4',
+    borderRadius: 16,
+    padding: 13,
+    gap: 8,
+  },
+  walletHeaderRow: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    justifyContent: 'space-between',
+    gap: 8,
+  },
+  walletIconBadge: {
+    width: 30,
+    height: 30,
+    borderRadius: 9,
+    backgroundColor: '#CCFBF1',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  walletCardTitle: {
+    fontSize: 13,
+    fontWeight: '800',
+    color: '#115E59',
+  },
+  walletCardSub: {
+    fontSize: 11,
+    color: '#0F766E',
+    marginTop: 1,
+  },
+  walletCreditPill: {
+    backgroundColor: '#CCFBF1',
+    borderWidth: 1,
+    borderColor: '#5EEAD4',
+    borderRadius: 8,
+    paddingHorizontal: 8,
+    paddingVertical: 2,
+  },
+  walletCreditPillText: {
+    fontSize: 10,
+    fontWeight: '800',
+    color: '#0F766E',
+  },
+  walletBalanceBig: {
+    fontSize: 22,
+    fontWeight: '900',
+    color: '#0F766E',
+  },
+  walletTxnList: {
+    borderTopWidth: 1,
+    borderTopColor: '#99F6E4',
+    paddingTop: 8,
+    gap: 6,
+  },
+  walletTxnHeading: {
+    fontSize: 11,
+    fontWeight: '800',
+    color: '#115E59',
+    textTransform: 'uppercase',
+    letterSpacing: 0.3,
+  },
+  walletTxnRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    backgroundColor: '#FFFFFF',
+    borderWidth: 1,
+    borderColor: '#CCFBF1',
+    borderRadius: 10,
+    paddingHorizontal: 9,
+    paddingVertical: 7,
+  },
+  walletTxnLabel: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: INK,
+  },
+  walletTxnDate: {
+    fontSize: 10,
+    color: MUTED,
+    marginTop: 1,
+  },
+  walletTxnAmt: {
+    fontSize: 13,
+    fontWeight: '900',
   },
 });
