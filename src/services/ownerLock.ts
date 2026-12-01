@@ -295,17 +295,36 @@ export async function setBiometricEnabled(enabled: boolean): Promise<OwnerLockCo
   return next;
 }
 
-export async function isBiometricHardwareAvailable(): Promise<boolean> {
-  if (Platform.OS === 'web') return false;
+export type BiometricAvailabilityStatus = {
+  available: boolean;
+  hasHardware: boolean;
+  isEnrolled: boolean;
+  isWeb: boolean;
+};
+
+export async function getBiometricAvailabilityStatus(): Promise<BiometricAvailabilityStatus> {
+  if (Platform.OS === 'web') {
+    return { available: false, hasHardware: false, isEnrolled: false, isWeb: true };
+  }
   try {
     const [hasHardware, isEnrolled] = await Promise.all([
       LocalAuthentication.hasHardwareAsync(),
       LocalAuthentication.isEnrolledAsync(),
     ]);
-    return Boolean(hasHardware && isEnrolled);
+    return {
+      available: Boolean(hasHardware && isEnrolled),
+      hasHardware: Boolean(hasHardware),
+      isEnrolled: Boolean(isEnrolled),
+      isWeb: false,
+    };
   } catch {
-    return false;
+    return { available: false, hasHardware: false, isEnrolled: false, isWeb: false };
   }
+}
+
+export async function isBiometricHardwareAvailable(): Promise<boolean> {
+  const status = await getBiometricAvailabilityStatus();
+  return status.available;
 }
 
 export async function authenticateWithBiometrics(

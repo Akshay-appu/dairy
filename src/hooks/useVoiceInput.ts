@@ -26,7 +26,7 @@ export function resolveVoiceLocale(language?: string): IndianSpeechLocale {
 export function getVoiceLanguageBadge(language?: string): string {
   const locale = resolveVoiceLocale(language);
   if (locale === 'kn-IN') return 'ಕನ್ನಡ';
-  if (locale === 'hi-IN') return 'हिंदी';
+  if (locale === 'hi-IN') return 'हिन्दी';
   return 'EN';
 }
 
@@ -222,6 +222,8 @@ export interface UseVoiceInputResult {
   startListening: () => Promise<void>;
   stopListening: () => void;
   toggleListening: () => Promise<void>;
+  cycleVoiceLocale: () => IndianSpeechLocale;
+  setVoiceLocale: (next: IndianSpeechLocale) => void;
   clearError: () => void;
 }
 
@@ -234,8 +236,11 @@ export function useVoiceInput({
   t: propT,
 }: UseVoiceInputOptions): UseVoiceInputResult {
   const activeContext = useActiveLanguage();
-  const effectiveLanguage = propLanguage || activeContext.language || 'en';
-  const resolvedLocale = resolveVoiceLocale(propLocale || effectiveLanguage);
+  // Prioritize explicit locale prop -> user's independent voiceLocale preference -> UI language fallback.
+  // Passing `language={uiLanguage}` from screens will NOT override the user's independent voiceLocale pill.
+  const resolvedLocale = resolveVoiceLocale(
+    propLocale || activeContext.voiceLocale || propLanguage || activeContext.language || 'en'
+  );
   const languageBadge = getVoiceLanguageBadge(resolvedLocale);
   const t = propT || activeContext.t || copy.en;
 
@@ -564,6 +569,23 @@ export function useVoiceInput({
     }
   }, [isListening, startListening, stopListening]);
 
+  const cycleVoiceLocale = useCallback((): IndianSpeechLocale => {
+    if (sessionIdRef.current !== null) {
+      forceAbortInternal();
+    }
+    return activeContext.cycleVoiceLocale();
+  }, [activeContext, forceAbortInternal]);
+
+  const setVoiceLocale = useCallback(
+    (next: IndianSpeechLocale) => {
+      if (sessionIdRef.current !== null) {
+        forceAbortInternal();
+      }
+      activeContext.setVoiceLocale(next);
+    },
+    [activeContext, forceAbortInternal]
+  );
+
   return {
     isListening,
     errorMessage,
@@ -573,6 +595,8 @@ export function useVoiceInput({
     startListening,
     stopListening,
     toggleListening,
+    cycleVoiceLocale,
+    setVoiceLocale,
     clearError,
   };
 }

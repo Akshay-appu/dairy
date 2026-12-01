@@ -1221,6 +1221,14 @@ export type Copy = {
   storageErrGodown: string;
   storageErrBags: string;
   storageErrRent: string;
+
+  // Phase 3 Sprint 21: Independent Voice Language Pill & Biometric Status
+  voiceLangSwitchLabel: string;
+  ownerLockBiometricAvailableBadge: string;
+  ownerLockBiometricWebBadge: string;
+  ownerLockBiometricNotEnrolledBadge: string;
+  ownerLockBiometricWebNote: string;
+  ownerLockBiometricNotEnrolledNote: string;
 };
 
 export const copy: Record<Language, Copy> = {
@@ -2461,6 +2469,14 @@ export const copy: Record<Language, Copy> = {
     storageErrGodown: 'Please enter the godown or cold storage name.',
     storageErrBags: 'Please enter total bags greater than 0.',
     storageErrRent: 'Please enter a valid monthly rent per bag.',
+
+    // Phase 3 Sprint 21: Independent Voice Language Pill & Biometric Status
+    voiceLangSwitchLabel: 'Switch voice dictation language',
+    ownerLockBiometricAvailableBadge: 'Available',
+    ownerLockBiometricWebBadge: 'PIN Only (Web)',
+    ownerLockBiometricNotEnrolledBadge: 'Not Enrolled',
+    ownerLockBiometricWebNote: 'Fingerprint unlock works on Android & iOS apps. On web browsers, unlock with your 4-digit Owner PIN.',
+    ownerLockBiometricNotEnrolledNote: 'Set up Fingerprint or Biometrics in your phone Settings to enable 1-tap unlock. Your 4-digit PIN always works.',
   },
   kn: {
     tagline: 'ಪ್ರತಿ ಹೊಲದ ಕಥೆ, ಒಂದೇ ಡೈರಿಯಲ್ಲಿ',
@@ -3699,6 +3715,14 @@ export const copy: Record<Language, Copy> = {
     storageErrGodown: 'ದಯವಿಟ್ಟು ಗೋದಾಮು ಅಥವಾ ಕೋಲ್ಡ್ ಸ್ಟೋರೇಜ್ ಹೆಸರನ್ನು ನಮೂದಿಸಿ.',
     storageErrBags: 'ದಯವಿಟ್ಟು 0 ಗಿಂತ ಹೆಚ್ಚಿನ ಚೀಲಗಳ ಸಂಖ್ಯೆ ನಮೂದಿಸಿ.',
     storageErrRent: 'ದಯವಿಟ್ಟು ಸರಿಯಾದ ಮಾಸಿಕ ಬಾಡಿಗೆ ನಮೂದಿಸಿ.',
+
+    // Phase 3 Sprint 21: Independent Voice Language Pill & Biometric Status
+    voiceLangSwitchLabel: 'ಧ್ವನಿ ಇನ್‌ಪುಟ್ ಭಾಷೆ ಬದಲಿಸಿ',
+    ownerLockBiometricAvailableBadge: 'ಲಭ್ಯವಿದೆ',
+    ownerLockBiometricWebBadge: 'ಪಿನ್ ಮಾತ್ರ (ವೆಬ್)',
+    ownerLockBiometricNotEnrolledBadge: 'ಸೆಟ್ ಆಗಿಲ್ಲ',
+    ownerLockBiometricWebNote: 'ಫಿಂಗರ್‌ಪ್ರಿಂಟ್ ಅನ್‌ಲಾಕ್ Android ಮತ್ತು iOS ಆ್ಯಪ್‌ನಲ್ಲಿ ಲಭ್ಯವಿದೆ. ವೆಬ್ ಬ್ರೌಸರ್‌ನಲ್ಲಿ ನಿಮ್ಮ 4-ಅಂಕಿಯ ಮಾಲೀಕರ PIN ಬಳಸಿ.',
+    ownerLockBiometricNotEnrolledNote: '1-ಟ್ಯಾಪ್ ಅನ್‌ಲಾಕ್‌ಗಾಗಿ ನಿಮ್ಮ ಫೋನ್ ಸೆಟ್ಟಿಂಗ್‌ಗಳಲ್ಲಿ ಫಿಂಗರ್‌ಪ್ರಿಂಟ್ ಸೇರಿಸಿ. ನಿಮ್ಮ 4-ಅಂಕಿಯ PIN ಯಾವಾಗಲೂ ಕಾರ್ಯನಿರ್ವಹಿಸುತ್ತದೆ.',
   },
   hi: {
     tagline: 'हर खेत की कहानी, एक ही डायरी में',
@@ -4937,5 +4961,13 @@ export const copy: Record<Language, Copy> = {
     storageErrGodown: 'कृपया गोदाम या कोल्ड स्टोरेज का नाम दर्ज करें।',
     storageErrBags: 'कृपया 0 से अधिक कुल बोरियाँ दर्ज करें।',
     storageErrRent: 'कृपया सही मासिक किराया दर्ज करें।',
+
+    // Phase 3 Sprint 21: Independent Voice Language Pill & Biometric Status
+    voiceLangSwitchLabel: 'आवाज़ टाइपिंग भाषा बदलें',
+    ownerLockBiometricAvailableBadge: 'उपलब्ध',
+    ownerLockBiometricWebBadge: 'केवल PIN (वेब)',
+    ownerLockBiometricNotEnrolledBadge: 'सेट नहीं है',
+    ownerLockBiometricWebNote: 'फिंगरप्रिंट अनलॉक Android और iOS ऐप पर काम करता है। वेब ब्राउज़र पर अपने 4-अंकों के ओनर PIN से अनलॉक करें।',
+    ownerLockBiometricNotEnrolledNote: '1-टैप अनलॉक के लिए अपने फ़ोन की सेटिंग में फिंगरप्रिंट सेट करें। आपका 4-अंकों का PIN हमेशा काम करता है।',
   },
 };

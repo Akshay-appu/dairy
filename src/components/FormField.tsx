@@ -50,6 +50,44 @@ function usePulseAnimation(active: boolean): Animated.Value {
   return pulse;
 }
 
+function VoiceLocalePill({
+  badge,
+  onCycle,
+  dark = false,
+  compact = false,
+  accessibilityLabel,
+}: {
+  badge: string;
+  onCycle: () => void;
+  dark?: boolean;
+  compact?: boolean;
+  accessibilityLabel: string;
+}) {
+  return (
+    <TouchableOpacity
+      onPress={onCycle}
+      activeOpacity={0.75}
+      style={[
+        compact ? styles.localePillCompact : styles.localePill,
+        dark && styles.localePillDark,
+      ]}
+      accessibilityRole="button"
+      accessibilityLabel={accessibilityLabel}
+      hitSlop={{ top: 6, bottom: 6, left: 4, right: 4 }}
+    >
+      <Text
+        style={[
+          compact ? styles.localePillTextCompact : styles.localePillText,
+          dark && styles.localePillTextDark,
+        ]}
+        numberOfLines={1}
+      >
+        {badge}
+      </Text>
+    </TouchableOpacity>
+  );
+}
+
 export function VoiceMicButton({
   value,
   onChangeText,
@@ -58,6 +96,7 @@ export function VoiceMicButton({
   maxLength,
   dark = false,
   compact = false,
+  showLocalePill = true,
   onStatusChange,
 }: {
   value: string;
@@ -67,6 +106,7 @@ export function VoiceMicButton({
   maxLength?: number;
   dark?: boolean;
   compact?: boolean;
+  showLocalePill?: boolean;
   onStatusChange?: (status: {
     isListening: boolean;
     listeningLabel: string;
@@ -98,46 +138,59 @@ export function VoiceMicButton({
   }, [onStatusChange, voice.errorMessage, voice.isListening, voice.listeningLabel]);
 
   return (
-    <TouchableOpacity
-      onPress={() => void voice.toggleListening()}
-      style={[
-        compact ? styles.compactMicBtn : styles.inlineMicBtn,
-        voice.isListening && {
-          backgroundColor: dark ? '#4A1D1D' : '#FEE2E2',
-          borderColor: dark ? '#F87171' : '#DC2626',
-          borderWidth: 1,
-        },
-      ]}
-      accessibilityRole="button"
-      accessibilityLabel={
-        voice.isListening
-          ? t?.voiceInputStop || 'Stop voice input'
-          : t?.voiceInputStart || 'Start voice input'
-      }
-      hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-    >
-      <Animated.View
-        style={{
-          opacity: voice.isListening ? pulse : 1,
-          alignItems: 'center',
-          justifyContent: 'center',
-        }}
-      >
-        <Ionicons
-          name={voice.isListening ? 'stop-circle' : 'mic-outline'}
-          size={compact ? 18 : 20}
-          color={
-            voice.isListening
-              ? dark
-                ? '#FCA5A5'
-                : '#DC2626'
-              : dark
-                ? '#86EFAC'
-                : '#2E7D32'
-          }
+    <View style={styles.voiceControlsRow}>
+      {showLocalePill && (
+        <VoiceLocalePill
+          badge={voice.languageBadge}
+          onCycle={() => {
+            voice.cycleVoiceLocale();
+          }}
+          dark={dark}
+          compact={compact}
+          accessibilityLabel={`${t?.voiceLangSwitchLabel || 'Switch voice language'}: ${voice.languageBadge}`}
         />
-      </Animated.View>
-    </TouchableOpacity>
+      )}
+      <TouchableOpacity
+        onPress={() => void voice.toggleListening()}
+        style={[
+          compact ? styles.compactMicBtn : styles.inlineMicBtn,
+          voice.isListening && {
+            backgroundColor: dark ? '#4A1D1D' : '#FEE2E2',
+            borderColor: dark ? '#F87171' : '#DC2626',
+            borderWidth: 1,
+          },
+        ]}
+        accessibilityRole="button"
+        accessibilityLabel={
+          voice.isListening
+            ? t?.voiceInputStop || 'Stop voice input'
+            : `${t?.voiceInputStart || 'Start voice input'} (${voice.languageBadge})`
+        }
+        hitSlop={{ top: 8, bottom: 8, left: 6, right: 8 }}
+      >
+        <Animated.View
+          style={{
+            opacity: voice.isListening ? pulse : 1,
+            alignItems: 'center',
+            justifyContent: 'center',
+          }}
+        >
+          <Ionicons
+            name={voice.isListening ? 'mic' : 'mic-outline'}
+            size={compact ? 17 : 19}
+            color={
+              voice.isListening
+                ? dark
+                  ? '#FCA5A5'
+                  : '#DC2626'
+                : dark
+                  ? '#86EFAC'
+                  : '#2E7D32'
+            }
+          />
+        </Animated.View>
+      </TouchableOpacity>
+    </View>
   );
 }
 
@@ -197,7 +250,7 @@ export function FormField({
   const pulse = usePulseAnimation(voice.isListening);
 
   const showVoice = Boolean(enableVoice);
-  const rightPadding = (secureTextEntry ? 46 : 0) + (showVoice ? 46 : 0);
+  const rightPadding = (secureTextEntry ? 46 : 0) + (showVoice ? 94 : 0);
 
   return (
     <View ref={containerRef} collapsable={false}>
@@ -243,56 +296,71 @@ export function FormField({
           }}
         />
         {showVoice && (
-          <TouchableOpacity
-            onPress={() => void voice.toggleListening()}
+          <View
             style={[
-              styles.fieldMicBtn,
-              {
-                right: secureTextEntry ? 46 : 8,
-                backgroundColor: voice.isListening
-                  ? dark
-                    ? '#4A1D1D'
-                    : '#FEE2E2'
-                  : 'transparent',
-                borderColor: voice.isListening
-                  ? dark
-                    ? '#F87171'
-                    : '#DC2626'
-                  : 'transparent',
-              },
+              styles.fieldVoiceGroup,
+              { right: secureTextEntry ? 46 : 6 },
             ]}
-            accessibilityRole="button"
-            accessibilityLabel={
-              voice.isListening
-                ? t?.voiceInputStop || 'Stop voice input'
-                : t?.voiceInputStart || 'Start voice input'
-            }
-            hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
           >
-            <Animated.View
-              style={{
-                width: 24,
-                height: 24,
-                alignItems: 'center',
-                justifyContent: 'center',
-                opacity: voice.isListening ? pulse : 1,
+            <VoiceLocalePill
+              badge={voice.languageBadge}
+              onCycle={() => {
+                voice.cycleVoiceLocale();
               }}
+              dark={dark}
+              compact
+              accessibilityLabel={`${t?.voiceLangSwitchLabel || 'Switch voice language'}: ${voice.languageBadge}`}
+            />
+            <TouchableOpacity
+              onPress={() => void voice.toggleListening()}
+              style={[
+                styles.fieldMicBtn,
+                {
+                  backgroundColor: voice.isListening
+                    ? dark
+                      ? '#4A1D1D'
+                      : '#FEE2E2'
+                    : 'transparent',
+                  borderColor: voice.isListening
+                    ? dark
+                      ? '#F87171'
+                      : '#DC2626'
+                    : 'transparent',
+                },
+              ]}
+              accessibilityRole="button"
+              accessibilityLabel={
+                voice.isListening
+                  ? t?.voiceInputStop || 'Stop voice input'
+                  : `${t?.voiceInputStart || 'Start voice input'} (${voice.languageBadge})`
+              }
+              hitSlop={{ top: 8, bottom: 8, left: 6, right: 8 }}
             >
-              {voice.isListening ? (
+              <Animated.View
+                style={{
+                  width: 24,
+                  height: 24,
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  opacity: voice.isListening ? pulse : 1,
+                }}
+              >
                 <Ionicons
-                  name="stop-circle"
-                  size={22}
-                  color={dark ? '#FCA5A5' : '#DC2626'}
-                />
-              ) : (
-                <Ionicons
-                  name="mic-outline"
+                  name={voice.isListening ? 'mic' : 'mic-outline'}
                   size={20}
-                  color={dark ? '#86EFAC' : '#2E7D32'}
+                  color={
+                    voice.isListening
+                      ? dark
+                        ? '#FCA5A5'
+                        : '#DC2626'
+                      : dark
+                        ? '#86EFAC'
+                        : '#2E7D32'
+                  }
                 />
-              )}
-            </Animated.View>
-          </TouchableOpacity>
+              </Animated.View>
+            </TouchableOpacity>
+          </View>
         )}
         {secureTextEntry && (
           <TouchableOpacity
@@ -388,13 +456,62 @@ export function FormField({
 }
 
 const styles = StyleSheet.create({
-  fieldMicBtn: {
+  voiceControlsRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    flexShrink: 0,
+  },
+  fieldVoiceGroup: {
     position: 'absolute',
     top: 6,
     bottom: 6,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+  },
+  localePill: {
+    paddingHorizontal: 7,
+    height: 26,
+    borderRadius: 999,
+    backgroundColor: '#EDF7EE',
+    borderWidth: 1,
+    borderColor: '#C8E6C9',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  localePillCompact: {
+    paddingHorizontal: 6,
+    height: 23,
+    borderRadius: 999,
+    backgroundColor: '#EDF7EE',
+    borderWidth: 1,
+    borderColor: '#C8E6C9',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  localePillDark: {
+    backgroundColor: '#1E3A28',
+    borderColor: '#2E5C3E',
+  },
+  localePillText: {
+    fontSize: 10,
+    fontWeight: '800',
+    color: '#1B5E20',
+  },
+  localePillTextCompact: {
+    fontSize: 9.5,
+    fontWeight: '800',
+    color: '#1B5E20',
+  },
+  localePillTextDark: {
+    color: '#86EFAC',
+  },
+  fieldMicBtn: {
     justifyContent: 'center',
     alignItems: 'center',
-    width: 34,
+    width: 32,
+    height: 32,
     borderRadius: 9,
     borderWidth: 1,
   },
@@ -406,8 +523,8 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   compactMicBtn: {
-    width: 30,
-    height: 30,
+    width: 28,
+    height: 28,
     borderRadius: 8,
     alignItems: 'center',
     justifyContent: 'center',

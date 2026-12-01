@@ -27,12 +27,13 @@ import { FormField } from '../components/FormField';
 import { OwnerLockModal, type OwnerLockModalMode } from '../components/OwnerLockModal';
 import { Copy, Language } from '../i18n/copy';
 import {
+  getBiometricAvailabilityStatus,
   getOwnerLockConfig,
-  isBiometricHardwareAvailable,
   isOwnerSessionUnlocked,
   lockOwnerSessionNow,
   setBiometricEnabled,
   setOwnerLockEnabled,
+  type BiometricAvailabilityStatus,
   type OwnerLockConfig,
 } from '../services/ownerLock';
 import { formatLongDate } from '../utils/format';
@@ -167,7 +168,12 @@ export function AccountSection({
     biometricEnabled: true,
     hasPin: false,
   });
-  const [biometricAvailable, setBiometricAvailable] = useState(false);
+  const [biometricStatus, setBiometricStatus] = useState<BiometricAvailabilityStatus>({
+    available: false,
+    hasHardware: false,
+    isEnrolled: false,
+    isWeb: Platform.OS === 'web',
+  });
   const [ownerLockModal, setOwnerLockModal] = useState<{
     mode: OwnerLockModalMode;
     purpose: 'enable_setup' | 'disable_verify' | 'change_pin_verify' | 'change_pin_setup';
@@ -280,13 +286,13 @@ export function AccountSection({
   useEffect(() => {
     let alive = true;
     (async () => {
-      const [lockCfg, bioHw] = await Promise.all([
+      const [lockCfg, bioStatus] = await Promise.all([
         getOwnerLockConfig(),
-        isBiometricHardwareAvailable(),
+        getBiometricAvailabilityStatus(),
       ]);
       if (alive) {
         setOwnerLockConfig(lockCfg);
-        setBiometricAvailable(bioHw);
+        setBiometricStatus(bioStatus);
       }
     })();
     return () => {
@@ -912,29 +918,56 @@ export function AccountSection({
           />
         </View>
 
-        {biometricAvailable && (
-          <>
-            <View style={styles.divider} />
-            <View style={styles.reminderRow}>
-              <View style={styles.reminderTextWrap}>
-                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-                  <Ionicons name="finger-print-outline" size={18} color={GREEN} />
-                  <Text style={styles.reminderTitle}>{t.ownerLockBiometricLabel}</Text>
-                </View>
-                <Text style={styles.reminderSubtitle}>{t.ownerLockBiometricSubtitle}</Text>
-              </View>
-              <Switch
-                value={ownerLockConfig.biometricEnabled}
-                onValueChange={val => void handleToggleOwnerBiometric(val)}
-                disabled={!ownerLockConfig.enabled}
-                trackColor={{ false: '#CBD5E1', true: '#81C784' }}
-                thumbColor={
-                  ownerLockConfig.enabled && ownerLockConfig.biometricEnabled ? GREEN : '#F1F5F9'
-                }
+        <View style={styles.divider} />
+        <View style={styles.reminderRow}>
+          <View style={styles.reminderTextWrap}>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+              <Ionicons
+                name="finger-print-outline"
+                size={18}
+                color={biometricStatus.available ? GREEN : MUTED}
               />
+              <Text style={styles.reminderTitle}>{t.ownerLockBiometricLabel}</Text>
+              <View
+                style={[
+                  styles.badgePill,
+                  !biometricStatus.available && styles.ownerLockBadgeOff,
+                ]}
+              >
+                <Text
+                  style={[
+                    styles.badgePillText,
+                    !biometricStatus.available && styles.ownerLockBadgeOffText,
+                  ]}
+                >
+                  {biometricStatus.available
+                    ? t.ownerLockBiometricAvailableBadge
+                    : biometricStatus.isWeb
+                      ? t.ownerLockBiometricWebBadge
+                      : t.ownerLockBiometricNotEnrolledBadge}
+                </Text>
+              </View>
             </View>
-          </>
-        )}
+            <Text style={styles.reminderSubtitle}>
+              {biometricStatus.available
+                ? t.ownerLockBiometricSubtitle
+                : biometricStatus.isWeb
+                  ? t.ownerLockBiometricWebNote
+                  : t.ownerLockBiometricNotEnrolledNote}
+            </Text>
+          </View>
+          <Switch
+            value={biometricStatus.available && ownerLockConfig.biometricEnabled}
+            onValueChange={val => void handleToggleOwnerBiometric(val)}
+            disabled={!ownerLockConfig.enabled || !biometricStatus.available}
+            trackColor={{ false: '#CBD5E1', true: '#81C784' }}
+            thumbColor={
+              biometricStatus.available && ownerLockConfig.enabled && ownerLockConfig.biometricEnabled
+                ? GREEN
+                : '#F1F5F9'
+            }
+          />
+        </View>
 
         {(ownerLockConfig.hasPin || ownerLockConfig.enabled) && (
           <View style={styles.ownerLockBtnRow}>

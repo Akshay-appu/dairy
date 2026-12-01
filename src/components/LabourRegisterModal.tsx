@@ -533,7 +533,7 @@ export function LabourRegisterModal({
                       placeholderTextColor="#94a3b8"
                     />
                     <VoiceMicButton
-                      value={dailyWageText}
+                      value=""
                       language={language}
                       onChangeText={spoken => {
                         const num = extractSpokenPrice(spoken);

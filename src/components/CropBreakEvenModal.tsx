@@ -928,7 +928,7 @@ export function CropBreakEvenModal({
                         placeholderTextColor="#94a3b8"
                       />
                       <VoiceMicButton
-                        value={entryQtyKgText}
+                        value=""
                         language={language}
                         onChangeText={spoken => {
                           const num = extractSpokenPrice(spoken);
@@ -957,7 +957,7 @@ export function CropBreakEvenModal({
                         placeholderTextColor="#94a3b8"
                       />
                       <VoiceMicButton
-                        value={entryAmountText}
+                        value=""
                         language={language}
                         onChangeText={spoken => {
                           const num = extractSpokenPrice(spoken);

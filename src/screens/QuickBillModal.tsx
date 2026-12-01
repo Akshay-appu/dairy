@@ -2463,6 +2463,7 @@ const styles = StyleSheet.create({
   },
   itemRowCard: {
     flexDirection: 'row',
+    flexWrap: 'wrap',
     alignItems: 'center',
     gap: 6,
     backgroundColor: '#F9FCF9',
@@ -2486,7 +2487,8 @@ const styles = StyleSheet.create({
     color: GREEN,
   },
   itemNameBox: {
-    flex: 1.45,
+    flex: 1.5,
+    minWidth: 180,
     flexDirection: 'row',
     alignItems: 'center',
     backgroundColor: '#FFFFFF',
@@ -2506,8 +2508,8 @@ const styles = StyleSheet.create({
   },
   itemPriceBox: {
     flex: 1,
-    minWidth: 100,
-    maxWidth: 132,
+    minWidth: 145,
+    maxWidth: 196,
     flexDirection: 'row',
     alignItems: 'center',
     backgroundColor: '#FFFFFF',
