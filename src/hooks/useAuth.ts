@@ -110,9 +110,9 @@ export function useAuth() {
       // Trigger Firebase verification email (configurable under bhoomishakti.in in Firebase Console);
       // fall back to default verification link if custom domain isn't yet allowlisted.
       await sendEmailVerification(cred.user, {
-        url: 'https://bhoomishakti.in',
+        url: 'https://app.bhoomishakti.in',
         handleCodeInApp: false,
-      }).catch(() => sendEmailVerification(cred.user).catch(() => {}));
+      }).catch(() => sendEmailVerification(cred.user, { url: 'https://app.bhoomishakti.in', handleCodeInApp: false }).catch(() => {}));
     }
   }, [requireAuth]);
 
@@ -121,7 +121,7 @@ export function useAuth() {
     if (!currentUser || currentUser.emailVerified) return false;
     try {
       await sendEmailVerification(currentUser, {
-        url: 'https://bhoomishakti.in',
+        url: 'https://app.bhoomishakti.in',
         handleCodeInApp: false,
       });
       return true;
@@ -135,7 +135,7 @@ export function useAuth() {
         text.includes('auth/invalid-continue-uri') ||
         text.includes('auth/missing-continue-uri')
       ) {
-        await sendEmailVerification(currentUser);
+        await sendEmailVerification(currentUser, { url: 'https://app.bhoomishakti.in', handleCodeInApp: false });
         return true;
       }
       throw err;
