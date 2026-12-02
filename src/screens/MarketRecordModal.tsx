@@ -12,7 +12,6 @@ import {
   StatusBar,
   StyleSheet,
   Text,
-  TextInput,
   TouchableOpacity,
   View,
 } from 'react-native';
@@ -20,13 +19,14 @@ import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import * as ImagePicker from 'expo-image-picker';
 import * as FileSystem from 'expo-file-system/legacy';
-import { FormField, VoiceMicButton } from '../components/FormField';
+import { FormField, VoiceTextInput } from '../components/FormField';
 import {
   formatMarketSlipCode,
   type MarketLocationDefaults,
   type MarketRecord,
   type MarketRecordInput,
 } from '../db/marketRecordsRepo';
+import { useStopVoiceOnHide } from '../hooks/useVoiceInput';
 import type { Copy, Language } from '../i18n/copy';
 import {
   MarketPaymentStatus,
@@ -160,6 +160,7 @@ export function MarketRecordModal({
   }>({ isListening: false, listeningLabel: '', errorMessage: null });
 
   const locationEditedRef = useRef(false);
+  useStopVoiceOnHide(visible);
 
   // Sync modal draft state during render when visibility or editingRecord changes
   // (React's recommended pattern to avoid synchronous setState inside useEffect).
@@ -644,15 +645,15 @@ export function MarketRecordModal({
           >
             {/* Date & Auto-Fetched Time Card */}
             <View style={[styles.sectionCard, { backgroundColor: theme.cardBg, borderColor: theme.cardBorder }]}>
-              <View style={styles.rowGap}>
-                <View style={{ flex: 1 }}>
+              <View style={[styles.rowGap, { flexWrap: 'wrap' }]}>
+                <View style={{ flex: 1, minWidth: 150 }}>
                   <View style={styles.labelActionRow}>
                     <Text style={[styles.miniLabel, { color: theme.muted }]}>{t.marketDateLabel} *</Text>
                     <TouchableOpacity onPress={() => setMarketDate(todayDateString())} hitSlop={6}>
                       <Text style={[styles.actionLink, { color: theme.accent }]}>{t.today}</Text>
                     </TouchableOpacity>
                   </View>
-                  <TextInput
+                  <VoiceTextInput
                     value={marketDate}
                     onChangeText={v => {
                       setMarketDate(v);
@@ -662,15 +663,20 @@ export function MarketRecordModal({
                     placeholderTextColor={theme.muted}
                     keyboardType="numbers-and-punctuation"
                     maxLength={10}
-                    style={[
-                      styles.compactInput,
-                      { backgroundColor: theme.inputBg, borderColor: errors.date ? DANGER : theme.inputBorder, color: theme.text },
-                    ]}
+                    language={language}
+                    dark={isDarkSlip}
+                    compact
+                    containerStyle={{
+                      backgroundColor: theme.inputBg,
+                      borderColor: errors.date ? DANGER : theme.inputBorder,
+                      minHeight: 40,
+                    }}
+                    inputStyle={{ color: theme.text }}
                   />
                   {!!errors.date && <Text style={shared.fieldError}>{errors.date}</Text>}
                 </View>
 
-                <View style={{ flex: 1 }}>
+                <View style={{ flex: 1, minWidth: 150 }}>
                   <View style={styles.labelActionRow}>
                     <Text style={[styles.miniLabel, { color: theme.muted }]}>{t.marketTimeLabel} *</Text>
                     <TouchableOpacity
@@ -686,7 +692,7 @@ export function MarketRecordModal({
                     </TouchableOpacity>
                   </View>
                   <View style={styles.timeInputWrap}>
-                    <TextInput
+                    <VoiceTextInput
                       value={marketOpenTime}
                       onChangeText={v => {
                         setMarketOpenTime(v);
@@ -696,10 +702,16 @@ export function MarketRecordModal({
                       placeholderTextColor={theme.muted}
                       keyboardType="numbers-and-punctuation"
                       maxLength={5}
-                      style={[
-                        styles.compactInput,
-                        { flex: 1, backgroundColor: theme.inputBg, borderColor: errors.time ? DANGER : theme.inputBorder, color: theme.text },
-                      ]}
+                      language={language}
+                      dark={isDarkSlip}
+                      compact
+                      containerStyle={{
+                        flex: 1,
+                        backgroundColor: theme.inputBg,
+                        borderColor: errors.time ? DANGER : theme.inputBorder,
+                        minHeight: 40,
+                      }}
+                      inputStyle={{ color: theme.text }}
                     />
                     {isValidTimeHHMM(marketOpenTime) && (
                       <View style={[styles.time12Badge, { backgroundColor: theme.accentBg }]}>
@@ -910,49 +922,64 @@ export function MarketRecordModal({
                       })}
                     </View>
 
-                    <View style={[styles.rowGap, { marginTop: 10 }]}>
-                      <View style={{ flex: 1 }}>
+                    <View style={[styles.rowGap, { marginTop: 10, flexWrap: 'wrap' }]}>
+                      <View style={{ flex: 1, minWidth: 145 }}>
                         <Text style={[styles.miniLabel, { color: theme.muted }]}>{t.quantity}</Text>
-                        <TextInput
+                        <VoiceTextInput
                           value={box.quantity}
                           onChangeText={v => updateVegBox(box.key, { quantity: v })}
                           placeholder="0"
                           placeholderTextColor={theme.muted}
-                          keyboardType="decimal-pad"
-                          style={[
-                            styles.compactInput,
-                            { backgroundColor: theme.cardBg, borderColor: theme.inputBorder, color: theme.text },
-                          ]}
+                          numericMode="decimal"
+                          language={language}
+                          dark={isDarkSlip}
+                          compact
+                          containerStyle={{
+                            backgroundColor: theme.cardBg,
+                            borderColor: theme.inputBorder,
+                            minHeight: 40,
+                          }}
+                          inputStyle={{ color: theme.text }}
                         />
                       </View>
-                      <View style={{ flex: 1 }}>
+                      <View style={{ flex: 1, minWidth: 145 }}>
                         <Text style={[styles.miniLabel, { color: theme.muted }]}>{t.ratePerUnitLabel}</Text>
-                        <TextInput
+                        <VoiceTextInput
                           value={box.ratePerUnit}
                           onChangeText={v => updateVegBox(box.key, { ratePerUnit: v })}
                           placeholder="0"
                           placeholderTextColor={theme.muted}
-                          keyboardType="decimal-pad"
-                          style={[
-                            styles.compactInput,
-                            { backgroundColor: theme.cardBg, borderColor: theme.inputBorder, color: theme.text },
-                          ]}
+                          numericMode="decimal"
+                          language={language}
+                          dark={isDarkSlip}
+                          compact
+                          containerStyle={{
+                            backgroundColor: theme.cardBg,
+                            borderColor: theme.inputBorder,
+                            minHeight: 40,
+                          }}
+                          inputStyle={{ color: theme.text }}
                         />
                       </View>
-                      <View style={{ flex: 1 }}>
+                      <View style={{ flex: 1, minWidth: 145 }}>
                         <Text style={[styles.miniLabel, { color: theme.muted }]} numberOfLines={1}>
                           {t.weightPerUnitLabel}
                         </Text>
-                        <TextInput
+                        <VoiceTextInput
                           value={box.weightPerUnitKg}
                           onChangeText={v => updateVegBox(box.key, { weightPerUnitKg: v })}
                           placeholder="kg"
                           placeholderTextColor={theme.muted}
-                          keyboardType="decimal-pad"
-                          style={[
-                            styles.compactInput,
-                            { backgroundColor: theme.cardBg, borderColor: theme.inputBorder, color: theme.text },
-                          ]}
+                          numericMode="decimal"
+                          language={language}
+                          dark={isDarkSlip}
+                          compact
+                          containerStyle={{
+                            backgroundColor: theme.cardBg,
+                            borderColor: theme.inputBorder,
+                            minHeight: 40,
+                          }}
+                          inputStyle={{ color: theme.text }}
                         />
                       </View>
                     </View>
@@ -1050,23 +1077,22 @@ export function MarketRecordModal({
                       style={[styles.expenseRowCard, { backgroundColor: theme.inputBg, borderColor: theme.cardBorder }]}
                     >
                       <View style={styles.expenseTopRow}>
-                        <TextInput
+                        <VoiceTextInput
                           value={exp.label}
                           onChangeText={v => updateExpense(exp.key, { label: v })}
                           placeholder={t.expenseLabelPlaceholder}
                           placeholderTextColor={theme.muted}
-                          style={[
-                            styles.compactInput,
-                            { flex: 1, backgroundColor: theme.cardBg, borderColor: theme.inputBorder, color: theme.text },
-                          ]}
-                        />
-                        <VoiceMicButton
-                          value={exp.label}
-                          onChangeText={v => updateExpense(exp.key, { label: v })}
                           language={language}
                           dark={isDarkSlip}
                           compact
                           onStatusChange={setExpenseVoiceStatus}
+                          containerStyle={{
+                            flex: 1,
+                            backgroundColor: theme.cardBg,
+                            borderColor: theme.inputBorder,
+                            minHeight: 40,
+                          }}
+                          inputStyle={{ color: theme.text }}
                         />
                         <TouchableOpacity onPress={() => removeExpense(exp.key)} hitSlop={8}>
                           <Ionicons name="close-circle-outline" size={20} color={DANGER} />
@@ -1084,16 +1110,24 @@ export function MarketRecordModal({
                             {exp.isPercentage ? t.expensePercentToggle : t.expenseFlatToggle}
                           </Text>
                         </TouchableOpacity>
-                        <TextInput
+                        <VoiceTextInput
                           value={exp.value}
                           onChangeText={v => updateExpense(exp.key, { value: v })}
                           placeholder={exp.isPercentage ? t.expensePercentPlaceholder : '0'}
                           placeholderTextColor={theme.muted}
-                          keyboardType="decimal-pad"
-                          style={[
-                            styles.compactInput,
-                            { width: 92, backgroundColor: theme.cardBg, borderColor: theme.inputBorder, color: theme.text },
-                          ]}
+                          numericMode="decimal"
+                          language={language}
+                          dark={isDarkSlip}
+                          compact
+                          onStatusChange={setExpenseVoiceStatus}
+                          containerStyle={{
+                            flex: 1,
+                            minWidth: 140,
+                            backgroundColor: theme.cardBg,
+                            borderColor: theme.inputBorder,
+                            minHeight: 40,
+                          }}
+                          inputStyle={{ color: theme.text }}
                         />
                         <Text style={[styles.expenseComputedText, { color: theme.lossColor }]}>
                           {formatINR(exp.computedAmount)}
@@ -1218,37 +1252,47 @@ export function MarketRecordModal({
                   <Text style={[styles.buyerHintText, { color: theme.muted }]}>
                     {t.buyerMarketerSectionHint}
                   </Text>
-                  <View style={[styles.rowGap, { marginTop: 8 }]}>
-                    <View style={{ flex: 1 }}>
+                  <View style={[styles.rowGap, { marginTop: 8, flexWrap: 'wrap' }]}>
+                    <View style={{ flex: 1, minWidth: 150 }}>
                       <Text style={[styles.miniLabel, { color: theme.muted }]}>
                         {t.buyerIncomeLabel}
                       </Text>
-                      <TextInput
+                      <VoiceTextInput
                         value={buyerIncome}
                         onChangeText={setBuyerIncome}
                         placeholder="0"
                         placeholderTextColor={theme.muted}
-                        keyboardType="decimal-pad"
-                        style={[
-                          styles.compactInput,
-                          { backgroundColor: theme.inputBg, borderColor: theme.inputBorder, color: theme.text },
-                        ]}
+                        numericMode="decimal"
+                        language={language}
+                        dark={isDarkSlip}
+                        compact
+                        containerStyle={{
+                          backgroundColor: theme.inputBg,
+                          borderColor: theme.inputBorder,
+                          minHeight: 40,
+                        }}
+                        inputStyle={{ color: theme.text }}
                       />
                     </View>
-                    <View style={{ flex: 1 }}>
+                    <View style={{ flex: 1, minWidth: 150 }}>
                       <Text style={[styles.miniLabel, { color: theme.muted }]}>
                         {t.buyerExpenseLabel}
                       </Text>
-                      <TextInput
+                      <VoiceTextInput
                         value={buyerExpense}
                         onChangeText={setBuyerExpense}
                         placeholder="0"
                         placeholderTextColor={theme.muted}
-                        keyboardType="decimal-pad"
-                        style={[
-                          styles.compactInput,
-                          { backgroundColor: theme.inputBg, borderColor: theme.inputBorder, color: theme.text },
-                        ]}
+                        numericMode="decimal"
+                        language={language}
+                        dark={isDarkSlip}
+                        compact
+                        containerStyle={{
+                          backgroundColor: theme.inputBg,
+                          borderColor: theme.inputBorder,
+                          minHeight: 40,
+                        }}
+                        inputStyle={{ color: theme.text }}
                       />
                     </View>
                   </View>
@@ -1320,24 +1364,29 @@ export function MarketRecordModal({
 
               {paymentStatus === 'pending' && (
                 <View style={{ marginTop: 10 }}>
-                  <View style={styles.rowGap}>
-                    <View style={{ flex: 1 }}>
+                  <View style={[styles.rowGap, { flexWrap: 'wrap' }]}>
+                    <View style={{ flex: 1, minWidth: 150 }}>
                       <Text style={[styles.miniLabel, { color: theme.muted }]}>
                         {t.settledAmountLabel}
                       </Text>
-                      <TextInput
+                      <VoiceTextInput
                         value={settledAmount}
                         onChangeText={setSettledAmount}
                         placeholder="0"
                         placeholderTextColor={theme.muted}
-                        keyboardType="decimal-pad"
-                        style={[
-                          styles.compactInput,
-                          { backgroundColor: theme.inputBg, borderColor: theme.inputBorder, color: theme.text },
-                        ]}
+                        numericMode="decimal"
+                        language={language}
+                        dark={isDarkSlip}
+                        compact
+                        containerStyle={{
+                          backgroundColor: theme.inputBg,
+                          borderColor: theme.inputBorder,
+                          minHeight: 40,
+                        }}
+                        inputStyle={{ color: theme.text }}
                       />
                     </View>
-                    <View style={{ flex: 1 }}>
+                    <View style={{ flex: 1, minWidth: 150 }}>
                       <View style={styles.labelActionRow}>
                         <Text style={[styles.miniLabel, { color: theme.muted, marginBottom: 0 }]}>
                           {t.pendingAmountLabel}
@@ -1353,16 +1402,21 @@ export function MarketRecordModal({
                           </TouchableOpacity>
                         )}
                       </View>
-                      <TextInput
+                      <VoiceTextInput
                         value={pendingAmount}
                         onChangeText={setPendingAmount}
                         placeholder={remainingPendingBalance > 0 ? String(Math.round(remainingPendingBalance)) : '0'}
                         placeholderTextColor={theme.muted}
-                        keyboardType="decimal-pad"
-                        style={[
-                          styles.compactInput,
-                          { backgroundColor: theme.inputBg, borderColor: theme.inputBorder, color: theme.text },
-                        ]}
+                        numericMode="decimal"
+                        language={language}
+                        dark={isDarkSlip}
+                        compact
+                        containerStyle={{
+                          backgroundColor: theme.inputBg,
+                          borderColor: theme.inputBorder,
+                          minHeight: 40,
+                        }}
+                        inputStyle={{ color: theme.text }}
                       />
                     </View>
                   </View>
@@ -1378,33 +1432,43 @@ export function MarketRecordModal({
                 dark={isDarkSlip}
               />
 
-              <View style={[styles.rowGap, { marginTop: 10 }]}>
-                <View style={{ flex: 1 }}>
+              <View style={[styles.rowGap, { marginTop: 10, flexWrap: 'wrap' }]}>
+                <View style={{ flex: 1, minWidth: 150 }}>
                   <Text style={[styles.miniLabel, { color: theme.muted }]}>{t.cratesSentLabel}</Text>
-                  <TextInput
+                  <VoiceTextInput
                     value={cratesSent}
                     onChangeText={setCratesSent}
                     placeholder="0"
                     placeholderTextColor={theme.muted}
-                    keyboardType="number-pad"
-                    style={[
-                      styles.compactInput,
-                      { backgroundColor: theme.inputBg, borderColor: theme.inputBorder, color: theme.text },
-                    ]}
+                    numericMode="integer"
+                    language={language}
+                    dark={isDarkSlip}
+                    compact
+                    containerStyle={{
+                      backgroundColor: theme.inputBg,
+                      borderColor: theme.inputBorder,
+                      minHeight: 40,
+                    }}
+                    inputStyle={{ color: theme.text }}
                   />
                 </View>
-                <View style={{ flex: 1 }}>
+                <View style={{ flex: 1, minWidth: 150 }}>
                   <Text style={[styles.miniLabel, { color: theme.muted }]}>{t.cratesReturnedLabel}</Text>
-                  <TextInput
+                  <VoiceTextInput
                     value={cratesReturned}
                     onChangeText={setCratesReturned}
                     placeholder="0"
                     placeholderTextColor={theme.muted}
-                    keyboardType="number-pad"
-                    style={[
-                      styles.compactInput,
-                      { backgroundColor: theme.inputBg, borderColor: theme.inputBorder, color: theme.text },
-                    ]}
+                    numericMode="integer"
+                    language={language}
+                    dark={isDarkSlip}
+                    compact
+                    containerStyle={{
+                      backgroundColor: theme.inputBg,
+                      borderColor: theme.inputBorder,
+                      minHeight: 40,
+                    }}
+                    inputStyle={{ color: theme.text }}
                   />
                 </View>
               </View>

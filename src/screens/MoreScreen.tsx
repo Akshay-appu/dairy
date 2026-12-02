@@ -1,10 +1,11 @@
 import React, { useState } from 'react';
-import { Platform, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { Platform, StyleSheet, Text, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { PrimaryButton, SecondaryButton } from '../components/Buttons';
+import { AppLanguageDropdown } from '../components/LanguageDropdown';
 import { BackupCounts, BackupData } from '../db/backupRepo';
 import { Workspace } from '../db/workspacesRepo';
-import { Copy, Language, languages } from '../i18n/copy';
+import { Copy, Language } from '../i18n/copy';
 import { shared } from '../styles/shared';
 import { GREEN, INK, LIGHT_GREEN, MUTED } from '../theme';
 import { copyToClipboard, shareTextMessage } from '../utils/share';
@@ -82,16 +83,12 @@ export function MoreScreen({
       />
 
       <Text style={shared.fieldLabel}>{t.language}</Text>
-      {(['en', 'kn', 'hi'] as Language[]).map(lang => (
-        <TouchableOpacity
-          key={lang}
-          style={[shared.selectRow, language === lang && shared.selectRowSelected]}
-          onPress={() => onLanguageChange(lang)}
-        >
-          <Text style={shared.selectRowText}>{languages[lang]}</Text>
-          <Text style={shared.selectRowCheck}>{language === lang ? '✓' : ''}</Text>
-        </TouchableOpacity>
-      ))}
+      <AppLanguageDropdown
+        language={language}
+        onSelect={onLanguageChange}
+        variant="field"
+        label={t.language}
+      />
       <View style={shared.tipCard}>
         <Text style={shared.tipTitle}>{t.privacyTitle}</Text>
         <Text style={shared.tipText}>{t.privacyText}</Text>

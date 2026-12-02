@@ -13,6 +13,7 @@ import {
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useStopVoiceOnHide } from '../hooks/useVoiceInput';
 import type { Copy } from '../i18n/copy';
 import { GREEN, INK, LIGHT_GREEN, MUTED } from '../theme';
 import { formatINR, parseAmount } from '../utils/format';
@@ -51,6 +52,7 @@ export function TankMixCalculatorModal({
     insets.top,
     Platform.OS === 'android' ? (StatusBar.currentHeight ?? 0) : 0
   );
+  useStopVoiceOnHide(visible);
 
   const [mode, setMode] = useState<CalcMode>('spray');
   const [areaText, setAreaText] = useState('1');

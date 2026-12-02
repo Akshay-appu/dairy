@@ -16,6 +16,7 @@ import type { BackupData } from '../db/backupRepo';
 import type { useAuth } from '../hooks/useAuth';
 import type { useFarmProfile } from '../hooks/useFarmProfile';
 import type { useSync } from '../hooks/useSync';
+import { useStopVoiceOnHide } from '../hooks/useVoiceInput';
 import type { Copy, Language } from '../i18n/copy';
 import type { GoogleDriveController } from '../services/googleDriveAuth';
 import {
@@ -24,6 +25,7 @@ import {
   subscribeOwnerLockConfig,
 } from '../services/ownerLock';
 import { GREEN, INK, MUTED } from '../theme';
+import { AppLanguageDropdown } from '../components/LanguageDropdown';
 import { AccountSection } from './AccountSection';
 import { GoogleDriveBackupCard } from './BackupSection';
 
@@ -67,6 +69,7 @@ export function AccountHubModal({
     insets.top,
     Platform.OS === 'android' ? (StatusBar.currentHeight ?? 0) : 0
   );
+  useStopVoiceOnHide(visible);
   const [ownerLockEnabled, setOwnerLockEnabled] = useState(false);
 
   useEffect(() => {
@@ -165,6 +168,8 @@ export function AccountHubModal({
             ]}
             keyboardShouldPersistTaps="handled"
           >
+            <AppLanguageDropdown variant="field" label={t.language} />
+
             <AccountSection
               t={t}
               language={language}

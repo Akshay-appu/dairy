@@ -1,8 +1,9 @@
 import React, { useState } from 'react';
-import { ActivityIndicator, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
+import { ActivityIndicator, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import * as SQLite from 'expo-sqlite';
 import { DangerButton, PrimaryButton, SecondaryButton } from '../components/Buttons';
+import { VoiceTextInput } from '../components/FormField';
 import { OwnerLockModal } from '../components/OwnerLockModal';
 import { BackupCounts, BackupData } from '../db/backupRepo';
 import { Copy, Language } from '../i18n/copy';
@@ -310,11 +311,12 @@ export function BackupSection({
       <PrimaryButton label={t.shareBackup} onPress={onOpenExport} />
 
       <Text style={[shared.tipText, { marginTop: 18 }]}>{t.restoreDescription}</Text>
-      <TextInput
+      <VoiceTextInput
         value={pasted}
         onChangeText={text => { setPasted(text); setPreview(null); }}
         placeholder={t.pasteBackupPlaceholder}
-        style={[shared.input, shared.notesInput, { minHeight: 100 }]}
+        containerStyle={{ backgroundColor: '#FFFFFF', borderColor: '#D5E2D8', borderRadius: 12, alignItems: 'flex-start', paddingTop: 4 }}
+        inputStyle={{ minHeight: 100 }}
         multiline
         textAlignVertical="top"
       />

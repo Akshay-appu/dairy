@@ -90,7 +90,7 @@ export function WebBillReceiptView({
       >
         {/* Language Switcher */}
         <View style={styles.langRow}>
-          {(['en', 'kn', 'hi'] as Language[]).map(lang => (
+          {(['en', 'kn', 'te', 'ta', 'ml', 'hi'] as Language[]).map(lang => (
             <TouchableOpacity
               key={lang}
               onPress={() => setLanguage(lang)}

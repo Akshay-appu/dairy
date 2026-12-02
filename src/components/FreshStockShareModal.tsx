@@ -9,27 +9,23 @@ import {
   StatusBar,
   StyleSheet,
   Text,
-  TextInput,
   TouchableOpacity,
   View,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { FarmProfile } from '../db/schema';
+import { useStopVoiceOnHide } from '../hooks/useVoiceInput';
 import type { Copy, Language } from '../i18n/copy';
 import { quickVegetableNames } from '../i18n/vocab';
 import { shareFreshStockPdf } from '../services/billPdf';
 import { shared } from '../styles/shared';
 import { DANGER, GREEN, INK, LIGHT_GREEN, MUTED } from '../theme';
-import {
-  extractSpokenPrice,
-  resolveShopIdentity,
-  sanitizeTypedPrice,
-} from '../utils/billing';
+import { resolveShopIdentity } from '../utils/billing';
 import { formatShortDate, parseAmount, todayDateString } from '../utils/format';
 import { copyToClipboard, shareTextMessage } from '../utils/share';
 import { uuidv4 } from '../utils/uuid';
-import { FormField, VoiceMicButton } from './FormField';
+import { FormField, VoiceTextInput } from './FormField';
 
 type StockUnit = 'kg' | 'box' | 'crate' | 'bundle';
 
@@ -90,6 +86,7 @@ export function FreshStockShareModal({
     Platform.OS === 'android' ? (StatusBar.currentHeight ?? 0) : 0
   );
   const locale = language === 'kn' ? 'kn-IN' : language === 'hi' ? 'hi-IN' : 'en-IN';
+  useStopVoiceOnHide(visible);
 
   const [rows, setRows] = useState<StockRowDraft[]>(() => [makeEmptyStockRow()]);
   const [pickupNote, setPickupNote] = useState('');
@@ -335,23 +332,18 @@ export function FreshStockShareModal({
                       <View style={styles.indexPill}>
                         <Text style={styles.indexPillText}>{idx + 1}</Text>
                       </View>
-                      <View style={styles.nameBox}>
-                        <TextInput
-                          value={row.name}
-                          onChangeText={v => updateRow(row.key, { name: v })}
-                          placeholder={t.freshStockItemPlaceholder}
-                          placeholderTextColor="#94A3B8"
-                          style={styles.rowInput}
-                          maxLength={80}
-                        />
-                        <VoiceMicButton
-                          value={row.name}
-                          onChangeText={v => updateRow(row.key, { name: v })}
-                          language={language}
-                          compact
-                          onStatusChange={setRowVoiceStatus}
-                        />
-                      </View>
+                      <VoiceTextInput
+                        value={row.name}
+                        onChangeText={v => updateRow(row.key, { name: v })}
+                        placeholder={t.freshStockItemPlaceholder}
+                        placeholderTextColor="#94A3B8"
+                        language={language}
+                        maxLength={80}
+                        compact
+                        onStatusChange={setRowVoiceStatus}
+                        containerStyle={styles.nameBox}
+                        inputStyle={styles.rowInput}
+                      />
                       <TouchableOpacity
                         onPress={() => handleRemoveRow(row.key)}
                         style={styles.removeBtn}
@@ -362,32 +354,20 @@ export function FreshStockShareModal({
                     </View>
 
                     <View style={styles.rowBottom}>
-                      <View style={styles.rateBox}>
-                        <Text style={styles.rupeePrefix}>₹</Text>
-                        <TextInput
-                          value={row.rateText}
-                          onChangeText={v =>
-                            updateRow(row.key, { rateText: sanitizeTypedPrice(v) })
-                          }
-                          placeholder={t.freshStockRatePlaceholder}
-                          placeholderTextColor="#94A3B8"
-                          keyboardType="decimal-pad"
-                          style={styles.rateInput}
-                          maxLength={8}
-                        />
-                        <VoiceMicButton
-                          value=""
-                          onChangeText={spoken => {
-                            const extracted = extractSpokenPrice(spoken);
-                            if (extracted) {
-                              updateRow(row.key, { rateText: extracted });
-                            }
-                          }}
-                          language={language}
-                          compact
-                          onStatusChange={setRowVoiceStatus}
-                        />
-                      </View>
+                      <VoiceTextInput
+                        value={row.rateText}
+                        onChangeText={v => updateRow(row.key, { rateText: v })}
+                        placeholder={t.freshStockRatePlaceholder}
+                        placeholderTextColor="#94A3B8"
+                        numericMode="decimal"
+                        language={language}
+                        maxLength={8}
+                        compact
+                        onStatusChange={setRowVoiceStatus}
+                        leftAdornment={<Text style={styles.rupeePrefix}>₹</Text>}
+                        containerStyle={styles.rateBox}
+                        inputStyle={styles.rateInput}
+                      />
 
                       <View style={styles.unitChipsRow}>
                         {STOCK_UNITS.map(u => {

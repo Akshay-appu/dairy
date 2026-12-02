@@ -9,7 +9,6 @@ import {
   StatusBar,
   StyleSheet,
   Text,
-  TextInput,
   TouchableOpacity,
   View,
 } from 'react-native';
@@ -30,10 +29,10 @@ import {
   type WorkerAttendance,
   type WorkerWageSummary,
 } from '../db/farmOpsRepo';
+import { useStopVoiceOnHide } from '../hooks/useVoiceInput';
 import type { Copy, Language } from '../i18n/copy';
 import { normalizeWhatsAppPhone } from '../services/billPdf';
 import { GREEN, INK, LIGHT_GREEN, MUTED } from '../theme';
-import { extractSpokenPrice, sanitizeTypedPrice } from '../utils/billing';
 import {
   formatINR,
   formatShortDate,
@@ -42,7 +41,7 @@ import {
 } from '../utils/format';
 import { copyToClipboard, shareTextMessage } from '../utils/share';
 import { PrimaryButton, SecondaryButton } from './Buttons';
-import { VoiceMicButton, VoiceTextInput } from './FormField';
+import { VoiceTextInput } from './FormField';
 
 export function LabourRegisterModal({
   visible,
@@ -69,6 +68,7 @@ export function LabourRegisterModal({
     Platform.OS === 'android' ? (StatusBar.currentHeight ?? 0) : 0
   );
   const locale = language === 'kn' ? 'kn-IN' : language === 'hi' ? 'hi-IN' : 'en-IN';
+  useStopVoiceOnHide(visible);
   const today = todayDateString();
   const yesterday = shiftDateYmd(today, -1);
 
@@ -504,44 +504,25 @@ export function LabourRegisterModal({
               </View>
 
               <Text style={styles.fieldLabel}>{t.labourWorkerNameLabel}</Text>
-              <View style={styles.inputWithMic}>
-                <TextInput
-                  style={[styles.input, { flex: 1 }]}
-                  value={workerName}
-                  onChangeText={setWorkerName}
-                  placeholder={t.labourWorkerNamePlaceholder}
-                  placeholderTextColor="#94a3b8"
-                />
-                <VoiceMicButton
-                  value={workerName}
-                  language={language}
-                  onChangeText={spoken => setWorkerName(spoken)}
-                  onStatusChange={setVoiceStatus}
-                />
-              </View>
+              <VoiceTextInput
+                value={workerName}
+                onChangeText={setWorkerName}
+                placeholder={t.labourWorkerNamePlaceholder}
+                language={language}
+                onStatusChange={setVoiceStatus}
+              />
 
               <View style={[styles.twoColRow, isMobile && styles.twoColRowStack]}>
                 <View style={{ flex: 1 }}>
                   <Text style={styles.fieldLabel}>{t.labourDailyWageLabel}</Text>
-                  <View style={styles.inputWithMic}>
-                    <TextInput
-                      style={[styles.input, { flex: 1 }]}
-                      value={dailyWageText}
-                      onChangeText={txt => setDailyWageText(sanitizeTypedPrice(txt))}
-                      keyboardType="decimal-pad"
-                      placeholder="500"
-                      placeholderTextColor="#94a3b8"
-                    />
-                    <VoiceMicButton
-                      value=""
-                      language={language}
-                      onChangeText={spoken => {
-                        const num = extractSpokenPrice(spoken);
-                        if (num) setDailyWageText(num);
-                      }}
-                      onStatusChange={setVoiceStatus}
-                    />
-                  </View>
+                  <VoiceTextInput
+                    value={dailyWageText}
+                    onChangeText={setDailyWageText}
+                    numericMode="decimal"
+                    placeholder="500"
+                    language={language}
+                    onStatusChange={setVoiceStatus}
+                  />
                 </View>
 
                 <View style={{ flex: 1 }}>

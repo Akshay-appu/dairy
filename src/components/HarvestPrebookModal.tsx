@@ -9,7 +9,6 @@ import {
   StatusBar,
   StyleSheet,
   Text,
-  TextInput,
   TouchableOpacity,
   View,
 } from 'react-native';
@@ -26,6 +25,7 @@ import {
   type MandiUnit,
 } from '../db/mandiPrebookRepo';
 import type { Crop, FarmProfile } from '../db/schema';
+import { useStopVoiceOnHide } from '../hooks/useVoiceInput';
 import type { Copy, Language } from '../i18n/copy';
 import { quickVegetableNames } from '../i18n/vocab';
 import {
@@ -79,6 +79,7 @@ export function HarvestPrebookModal({
     Platform.OS === 'android' ? (StatusBar.currentHeight ?? 0) : 0
   );
   const locale = language === 'kn' ? 'kn-IN' : language === 'hi' ? 'hi-IN' : 'en-IN';
+  useStopVoiceOnHide(visible);
   const today = todayDateString();
   const tomorrow = shiftDateYmd(today, 1);
   const dayAfter = shiftDateYmd(today, 2);
@@ -517,12 +518,12 @@ export function HarvestPrebookModal({
               </View>
 
               <Text style={styles.fieldLabel}>{t.prebookHarvestDateLabel}</Text>
-              <TextInput
-                style={styles.input}
+              <VoiceTextInput
                 value={harvestDate}
                 onChangeText={setHarvestDate}
                 placeholder="YYYY-MM-DD"
-                placeholderTextColor="#94a3b8"
+                language={language}
+                onStatusChange={setVoiceStatus}
               />
               <View style={styles.chipWrap}>
                 <TouchableOpacity

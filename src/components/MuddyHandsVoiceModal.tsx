@@ -26,12 +26,16 @@ import {
 } from '../db/farmOpsRepo';
 import { addFinanceEntry } from '../db/financeRepo';
 import type { Crop } from '../db/schema';
-import { useVoiceInput } from '../hooks/useVoiceInput';
+import { useStopVoiceOnHide, useVoiceInput } from '../hooks/useVoiceInput';
 import type { Copy, Language } from '../i18n/copy';
 import {
   useActiveLanguage,
   type VoiceSpeechLocale,
 } from '../i18n/LanguageContext';
+import {
+  getOrderedVoiceLocales,
+  LANGUAGE_META_BY_LOCALE,
+} from '../services/regionLanguage';
 import { scheduleSprayPhiNotification } from '../services/notifications';
 import { GREEN, INK, LIGHT_GREEN, MUTED } from '../theme';
 import { parseAmount, todayDateString } from '../utils/format';
@@ -42,12 +46,6 @@ import {
   type SplitLabourMode,
 } from '../utils/voiceSplitter';
 import { VoiceTextInput } from './FormField';
-
-const VOICE_LOCALE_OPTIONS: { locale: VoiceSpeechLocale; label: string }[] = [
-  { locale: 'en-IN', label: 'EN' },
-  { locale: 'kn-IN', label: 'ಕನ್ನಡ' },
-  { locale: 'hi-IN', label: 'हिन्दी' },
-];
 
 const ACTION_KINDS: SplitActionKind[] = ['labour', 'spray', 'finance', 'diary'];
 const LABOUR_MODES: SplitLabourMode[] = ['full', 'half', 'advance'];
@@ -122,7 +120,17 @@ export function MuddyHandsVoiceModal({
     insets.top,
     Platform.OS === 'android' ? (StatusBar.currentHeight ?? 0) : 0
   );
-  const { voiceLocale, setVoiceLocale } = useActiveLanguage();
+  const { voiceLocale, setVoiceLocale, priorityLang } = useActiveLanguage();
+  useStopVoiceOnHide(visible);
+
+  const voiceLocaleOptions = useMemo<{ locale: VoiceSpeechLocale; label: string }[]>(
+    () =>
+      getOrderedVoiceLocales(priorityLang, { pinStateFirst: true }).map(loc => ({
+        locale: loc,
+        label: LANGUAGE_META_BY_LOCALE[loc]?.shortBadge ?? loc,
+      })),
+    [priorityLang]
+  );
 
   const [transcript, setTranscript] = useState('');
   const [drafts, setDrafts] = useState<SplitDraftAction[]>([]);
@@ -243,6 +251,15 @@ export function MuddyHandsVoiceModal({
   const exampleSentence = useMemo(() => {
     if (voiceLocale === 'kn-IN') return t.muddyExampleKn;
     if (voiceLocale === 'hi-IN') return t.muddyExampleHi;
+    if (voiceLocale === 'te-IN') {
+      return 'రమేష్ కు 500 రూపాయలు కూలి ఇచ్చాను మరియు టమాటా కు స్ప్రే చేశాను మరియు ఎరువులు 1200 రూపాయలు';
+    }
+    if (voiceLocale === 'ta-IN') {
+      return 'ரமேஷுக்கு 500 ரூபாய் கூலி கொடுத்தேன் மற்றும் தக்காளிக்கு மருந்து தெளித்தேன் மற்றும் உரம் 1200 ரூபாய்';
+    }
+    if (voiceLocale === 'ml-IN') {
+      return 'രമേശിന് 500 രൂപ കൂലി കൊടുത്തു കൂടാതെ തക്കാളിക്ക് മരുന്ന് തളിച്ചു കൂടാതെ വളം 1200 രൂപ';
+    }
     return t.muddyExampleEn;
   }, [voiceLocale, t.muddyExampleEn, t.muddyExampleHi, t.muddyExampleKn]);
 
@@ -470,7 +487,14 @@ export function MuddyHandsVoiceModal({
   }
 
   return (
-    <Modal visible={visible} animationType="slide" onRequestClose={onClose}>
+    <Modal
+      visible={visible}
+      animationType="slide"
+      onRequestClose={() => {
+        if (mainVoice.isListening) mainVoice.stopListening();
+        onClose();
+      }}
+    >
       <KeyboardAvoidingView
         style={styles.root}
         behavior={Platform.OS === 'ios' ? 'padding' : undefined}
@@ -545,7 +569,7 @@ export function MuddyHandsVoiceModal({
           <View style={styles.heroCard}>
             <Text style={styles.langBarLabel}>{t.muddySelectVoiceLang}</Text>
             <View style={styles.langPillBar}>
-              {VOICE_LOCALE_OPTIONS.map(opt => {
+              {voiceLocaleOptions.map(opt => {
                 const active = voiceLocale === opt.locale;
                 return (
                   <TouchableOpacity
@@ -1049,14 +1073,17 @@ const styles = StyleSheet.create({
     gap: 10,
   },
   langBarLabel: { fontSize: 12, fontWeight: '800', color: '#334155', textAlign: 'center' },
-  langPillBar: { flexDirection: 'row', gap: 8 },
+  langPillBar: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   langPillBtn: {
-    flex: 1,
+    flexGrow: 1,
+    flexBasis: '30%',
+    minWidth: 94,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    gap: 6,
-    paddingVertical: 11,
+    gap: 5,
+    paddingVertical: 10,
+    paddingHorizontal: 8,
     borderRadius: 999,
     backgroundColor: '#f0f8f1',
     borderWidth: 1.5,

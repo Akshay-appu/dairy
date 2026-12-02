@@ -1,7 +1,8 @@
 import React, { useRef } from 'react';
-import { Text, TextInput, TouchableOpacity, View } from 'react-native';
+import { Text, TouchableOpacity, View } from 'react-native';
 import { shared } from '../styles/shared';
 import { todayDateString } from '../utils/format';
+import { VoiceTextInput } from './FormField';
 import { useFormModalScroll } from './FormModal';
 
 // Plain YYYY-MM-DD text entry instead of a native date-picker dependency —
@@ -29,11 +30,14 @@ export function DateField({
           <Text style={shared.link}>{todayLabel}</Text>
         </TouchableOpacity>
       </View>
-      <TextInput
+      <VoiceTextInput
         value={value}
         onChangeText={onChangeText}
         placeholder="YYYY-MM-DD"
-        style={[shared.input, !!error && shared.inputError]}
+        containerStyle={[
+          { backgroundColor: '#FFFFFF', borderColor: '#D5E2D8', borderRadius: 12, minHeight: 46 },
+          !!error && shared.inputError,
+        ]}
         keyboardType="numbers-and-punctuation"
         maxLength={10}
         onFocus={() => {

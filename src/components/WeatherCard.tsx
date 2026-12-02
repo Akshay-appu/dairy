@@ -2,14 +2,13 @@ import React, { useCallback, useEffect, useState } from 'react';
 import {
   StyleSheet,
   Text,
-  TextInput,
   TouchableOpacity,
   View,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { FarmProfile } from '../db/schema';
 import { Copy, Language } from '../i18n/copy';
-import { VoiceMicButton } from './FormField';
+import { VoiceTextInput } from './FormField';
 import {
   CachedWeatherData,
   fetchLiveAreaWeather,
@@ -148,29 +147,26 @@ export function WeatherCard({
     <View style={styles.container}>
       {/* Area Search Bar */}
       <View style={styles.searchRow}>
-        <View style={styles.searchInputWrap}>
-          <Ionicons name="location-outline" size={16} color={MUTED} style={{ marginRight: 6 }} />
-          <TextInput
-            value={searchQuery}
-            onChangeText={setSearchQuery}
-            placeholder={t.weatherSearchPlaceholder}
-            placeholderTextColor="#94A3B8"
-            style={styles.searchInput}
-            returnKeyType="search"
-            onSubmitEditing={() => {
-              if (searchQuery.trim()) {
-                void refreshWeather({ manualQuery: searchQuery });
-              }
-            }}
-          />
-          <VoiceMicButton
-            value={searchQuery}
-            onChangeText={setSearchQuery}
-            language={language}
-            compact
-            onStatusChange={setVoiceStatus}
-          />
-        </View>
+        <VoiceTextInput
+          value={searchQuery}
+          onChangeText={setSearchQuery}
+          placeholder={t.weatherSearchPlaceholder}
+          placeholderTextColor="#94A3B8"
+          language={language}
+          compact
+          onStatusChange={setVoiceStatus}
+          returnKeyType="search"
+          onSubmitEditing={() => {
+            if (searchQuery.trim()) {
+              void refreshWeather({ manualQuery: searchQuery });
+            }
+          }}
+          leftAdornment={
+            <Ionicons name="location-outline" size={16} color={MUTED} style={{ marginRight: 2 }} />
+          }
+          containerStyle={styles.searchInputWrap}
+          inputStyle={styles.searchInput}
+        />
         <TouchableOpacity
           style={styles.searchBtn}
           onPress={() => {

@@ -1,20 +1,30 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   Animated,
   KeyboardTypeOptions,
   Platform,
+  ReturnKeyTypeOptions,
+  StyleProp,
   StyleSheet,
   Text,
   TextInput,
+  TextStyle,
   TouchableOpacity,
   View,
+  ViewStyle,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useActiveLanguage } from '../i18n/LanguageContext';
 import { useVoiceInput } from '../hooks/useVoiceInput';
 import { shared } from '../styles/shared';
-import { extractSpokenPrice, sanitizeTypedPrice } from '../utils/billing';
+import {
+  extractSpokenPhone,
+  extractSpokenPrice,
+  normalizeIndicDigits,
+  sanitizeTypedPrice,
+} from '../utils/billing';
 import { useFormModalScroll } from './FormModal';
+import { VoiceLanguageDropdown } from './LanguageDropdown';
 
 function usePulseAnimation(active: boolean): Animated.Value {
   const [pulse] = useState(() => new Animated.Value(1));
@@ -49,44 +59,6 @@ function usePulseAnimation(active: boolean): Animated.Value {
   }, [active, pulse]);
 
   return pulse;
-}
-
-function VoiceLocalePill({
-  badge,
-  onCycle,
-  dark = false,
-  compact = false,
-  accessibilityLabel,
-}: {
-  badge: string;
-  onCycle: () => void;
-  dark?: boolean;
-  compact?: boolean;
-  accessibilityLabel: string;
-}) {
-  return (
-    <TouchableOpacity
-      onPress={onCycle}
-      activeOpacity={0.75}
-      style={[
-        compact ? styles.localePillCompact : styles.localePill,
-        dark && styles.localePillDark,
-      ]}
-      accessibilityRole="button"
-      accessibilityLabel={accessibilityLabel}
-      hitSlop={{ top: 6, bottom: 6, left: 4, right: 4 }}
-    >
-      <Text
-        style={[
-          compact ? styles.localePillTextCompact : styles.localePillText,
-          dark && styles.localePillTextDark,
-        ]}
-        numberOfLines={1}
-      >
-        {badge}
-      </Text>
-    </TouchableOpacity>
-  );
 }
 
 export function VoiceMicButton({
@@ -141,10 +113,10 @@ export function VoiceMicButton({
   return (
     <View style={styles.voiceControlsRow}>
       {showLocalePill && (
-        <VoiceLocalePill
-          badge={voice.languageBadge}
-          onCycle={() => {
-            voice.cycleVoiceLocale();
+        <VoiceLanguageDropdown
+          voiceLocale={voice.locale}
+          onSelectLocale={next => {
+            voice.setVoiceLocale(next);
           }}
           dark={dark}
           compact={compact}
@@ -199,10 +171,7 @@ export type VoiceNumericMode = 'decimal' | 'integer' | 'phone';
 
 export function extractVoiceNumericValue(spoken: string, mode: VoiceNumericMode): string {
   if (mode === 'phone') {
-    const normalized = sanitizeTypedPrice(spoken).replace(/\./g, '');
-    if (normalized) return normalized;
-    const digits = spoken.replace(/[^0-9+]/g, '');
-    return digits;
+    return extractSpokenPhone(spoken);
   }
   const extracted = extractSpokenPrice(spoken);
   if (!extracted) return '';
@@ -226,6 +195,18 @@ export function VoiceTextInput({
   locale,
   dark = false,
   compact = true,
+  enableVoice = true,
+  secureTextEntry,
+  autoCapitalize,
+  autoCorrect,
+  returnKeyType,
+  onSubmitEditing,
+  onFocus,
+  onBlur,
+  textAlignVertical,
+  editable,
+  leftAdornment,
+  rightAdornment,
   onStatusChange,
   containerStyle,
   inputStyle,
@@ -242,19 +223,43 @@ export function VoiceTextInput({
   locale?: string;
   dark?: boolean;
   compact?: boolean;
+  enableVoice?: boolean;
+  secureTextEntry?: boolean;
+  autoCapitalize?: 'none' | 'sentences' | 'words' | 'characters';
+  autoCorrect?: boolean;
+  returnKeyType?: ReturnKeyTypeOptions;
+  onSubmitEditing?: () => void;
+  onFocus?: () => void;
+  onBlur?: () => void;
+  textAlignVertical?: 'auto' | 'top' | 'bottom' | 'center';
+  editable?: boolean;
+  leftAdornment?: React.ReactNode;
+  rightAdornment?: React.ReactNode;
   onStatusChange?: (status: {
     isListening: boolean;
     listeningLabel: string;
     errorMessage: string | null;
   }) => void;
-  containerStyle?: object;
-  inputStyle?: object;
+  containerStyle?: StyleProp<ViewStyle>;
+  inputStyle?: StyleProp<TextStyle>;
 }) {
+  const [isListening, setIsListening] = useState(false);
+
+  const handleStatusChange = useCallback(
+    (status: { isListening: boolean; listeningLabel: string; errorMessage: string | null }) => {
+      setIsListening(status.isListening);
+      onStatusChange?.(status);
+    },
+    [onStatusChange]
+  );
+
   const handleTypedChange = (txt: string) => {
     if (numericMode === 'decimal') {
       onChangeText(sanitizeTypedPrice(txt));
     } else if (numericMode === 'integer') {
       onChangeText(sanitizeTypedPrice(txt).replace(/\./g, ''));
+    } else if (numericMode === 'phone') {
+      onChangeText(normalizeIndicDigits(txt).replace(/[^0-9+ -]/g, ''));
     } else {
       onChangeText(txt);
     }
@@ -263,14 +268,31 @@ export function VoiceTextInput({
   const handleVoiceChange = (spoken: string) => {
     if (numericMode) {
       const parsed = extractVoiceNumericValue(spoken, numericMode);
-      if (parsed) onChangeText(parsed);
+      if (parsed) {
+        const clamped =
+          typeof maxLength === 'number' && maxLength > 0 ? parsed.slice(0, maxLength) : parsed;
+        onChangeText(clamped);
+      }
       return;
     }
     onChangeText(spoken);
   };
 
+  const showVoice = Boolean(enableVoice && !secureTextEntry);
+
   return (
-    <View style={[styles.voiceInputBox, dark && styles.voiceInputBoxDark, containerStyle]}>
+    <View
+      style={[
+        styles.voiceInputBox,
+        dark && styles.voiceInputBoxDark,
+        isListening && {
+          borderColor: dark ? '#F87171' : '#DC2626',
+          borderWidth: 1.5,
+        },
+        containerStyle,
+      ]}
+    >
+      {leftAdornment}
       <TextInput
         value={value}
         onChangeText={handleTypedChange}
@@ -288,18 +310,30 @@ export function VoiceTextInput({
         }
         maxLength={maxLength}
         multiline={multiline}
+        secureTextEntry={secureTextEntry}
+        autoCapitalize={autoCapitalize}
+        autoCorrect={autoCorrect}
+        returnKeyType={returnKeyType}
+        onSubmitEditing={onSubmitEditing}
+        onFocus={onFocus}
+        onBlur={onBlur}
+        textAlignVertical={textAlignVertical ?? (multiline ? 'top' : 'center')}
+        editable={editable}
         style={[styles.voiceInputText, dark && { color: '#EEF7F0' }, inputStyle]}
       />
-      <VoiceMicButton
-        value={numericMode ? '' : value}
-        onChangeText={handleVoiceChange}
-        language={language}
-        locale={locale}
-        maxLength={maxLength}
-        dark={dark}
-        compact={compact}
-        onStatusChange={onStatusChange}
-      />
+      {rightAdornment}
+      {showVoice && (
+        <VoiceMicButton
+          value={numericMode ? '' : value}
+          onChangeText={handleVoiceChange}
+          language={language}
+          locale={locale}
+          maxLength={maxLength}
+          dark={dark}
+          compact={compact}
+          onStatusChange={handleStatusChange}
+        />
+      )}
     </View>
   );
 }
@@ -361,7 +395,11 @@ export function FormField({
     onChangeText: spoken => {
       if (numericMode) {
         const parsed = extractVoiceNumericValue(spoken, numericMode);
-        if (parsed) onChangeText(parsed);
+        if (parsed) {
+          const clamped =
+            typeof maxLength === 'number' && maxLength > 0 ? parsed.slice(0, maxLength) : parsed;
+          onChangeText(clamped);
+        }
         return;
       }
       onChangeText(spoken);
@@ -372,7 +410,7 @@ export function FormField({
   const pulse = usePulseAnimation(voice.isListening);
 
   const showVoice = Boolean(enableVoice);
-  const rightPadding = (secureTextEntry ? 46 : 0) + (showVoice ? 94 : 0);
+  const rightPadding = (secureTextEntry ? 46 : 0) + (showVoice ? 112 : 0);
 
   return (
     <View ref={containerRef} collapsable={false}>
@@ -424,10 +462,10 @@ export function FormField({
               { right: secureTextEntry ? 46 : 6 },
             ]}
           >
-            <VoiceLocalePill
-              badge={voice.languageBadge}
-              onCycle={() => {
-                voice.cycleVoiceLocale();
+            <VoiceLanguageDropdown
+              voiceLocale={voice.locale}
+              onSelectLocale={next => {
+                voice.setVoiceLocale(next);
               }}
               dark={dark}
               compact

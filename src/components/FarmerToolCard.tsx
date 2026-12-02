@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Text, TextInput, TouchableOpacity, View } from 'react-native';
+import { Text, TouchableOpacity, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { FarmProfile } from '../db/schema';
 import { Copy, Language } from '../i18n/copy';
@@ -7,6 +7,7 @@ import { useActiveLanguage } from '../i18n/LanguageContext';
 import { areaUnitLabel } from '../i18n/vocab';
 import { shared } from '../styles/shared';
 import { GREEN, LIGHT_GREEN, DANGER, MUTED } from '../theme';
+import { VoiceTextInput } from './FormField';
 import { WeatherCard } from './WeatherCard';
 
 export function FarmerToolCard({
@@ -131,14 +132,15 @@ export function FarmerToolCard({
         <View style={{ gap: 10 }}>
           <Text style={{ fontSize: 12, color: '#66756B' }}>{t.landConverterDesc}</Text>
           <View style={{ flexDirection: 'row', gap: 8, flexWrap: 'wrap' }}>
-            <View style={{ flex: 1, minWidth: 120 }}>
+            <View style={{ flex: 1, minWidth: 140 }}>
               <Text style={shared.fieldLabel}>{t.enterArea}</Text>
-              <TextInput
+              <VoiceTextInput
                 value={areaInput}
                 onChangeText={setAreaInput}
-                keyboardType="numeric"
-                style={shared.input}
+                numericMode="decimal"
+                language={language}
                 placeholder="1"
+                containerStyle={{ backgroundColor: '#FFFFFF', borderColor: '#D5E2D8', borderRadius: 12 }}
               />
             </View>
             <View style={{ flex: 1, minWidth: 140 }}>
@@ -184,35 +186,38 @@ export function FarmerToolCard({
         <View style={{ gap: 10 }}>
           <Text style={{ fontSize: 12, color: '#66756B' }}>{t.profitPlannerDesc}</Text>
           <View style={{ flexDirection: 'row', gap: 8, flexWrap: 'wrap' }}>
-            <View style={{ flex: 1, minWidth: 120 }}>
+            <View style={{ flex: 1, minWidth: 140 }}>
               <Text style={shared.fieldLabel}>{t.expectedYieldKg}</Text>
-              <TextInput
+              <VoiceTextInput
                 value={yieldInput}
                 onChangeText={setYieldInput}
-                keyboardType="numeric"
-                style={shared.input}
+                numericMode="decimal"
+                language={language}
                 placeholder="1000"
+                containerStyle={{ backgroundColor: '#FFFFFF', borderColor: '#D5E2D8', borderRadius: 12 }}
               />
             </View>
-            <View style={{ flex: 1, minWidth: 120 }}>
+            <View style={{ flex: 1, minWidth: 140 }}>
               <Text style={shared.fieldLabel}>{t.pricePerKg}</Text>
-              <TextInput
+              <VoiceTextInput
                 value={priceInput}
                 onChangeText={setPriceInput}
-                keyboardType="numeric"
-                style={shared.input}
+                numericMode="decimal"
+                language={language}
                 placeholder="25"
+                containerStyle={{ backgroundColor: '#FFFFFF', borderColor: '#D5E2D8', borderRadius: 12 }}
               />
             </View>
           </View>
           <View>
             <Text style={shared.fieldLabel}>{t.estimatedExpensesLabel}</Text>
-            <TextInput
+            <VoiceTextInput
               value={expenseInput}
               onChangeText={setExpenseInput}
-              keyboardType="numeric"
-              style={shared.input}
+              numericMode="decimal"
+              language={language}
               placeholder="12000"
+              containerStyle={{ backgroundColor: '#FFFFFF', borderColor: '#D5E2D8', borderRadius: 12 }}
             />
           </View>
 

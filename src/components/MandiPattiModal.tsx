@@ -10,7 +10,6 @@ import {
   StatusBar,
   StyleSheet,
   Text,
-  TextInput,
   TouchableOpacity,
   View,
 } from 'react-native';
@@ -32,6 +31,7 @@ import {
   type MandiUnit,
 } from '../db/mandiPrebookRepo';
 import type { Crop } from '../db/schema';
+import { useStopVoiceOnHide } from '../hooks/useVoiceInput';
 import type { Copy, Language } from '../i18n/copy';
 import { quickVegetableNames } from '../i18n/vocab';
 import { normalizeWhatsAppPhone } from '../services/billPdf';
@@ -143,6 +143,7 @@ export function MandiPattiModal({
     Platform.OS === 'android' ? (StatusBar.currentHeight ?? 0) : 0
   );
   const locale = language === 'kn' ? 'kn-IN' : language === 'hi' ? 'hi-IN' : 'en-IN';
+  useStopVoiceOnHide(visible);
 
   const [pattis, setPattis] = useState<MandiPatti[]>([]);
   const [loading, setLoading] = useState(false);
@@ -646,12 +647,12 @@ export function MandiPattiModal({
               <View style={[styles.twoColRow, isMobile && styles.twoColRowStack]}>
                 <View style={{ flex: 1 }}>
                   <Text style={styles.fieldLabel}>{t.date}</Text>
-                  <TextInput
-                    style={styles.input}
+                  <VoiceTextInput
                     value={date}
                     onChangeText={setDate}
                     placeholder="YYYY-MM-DD"
-                    placeholderTextColor="#94a3b8"
+                    language={language}
+                    onStatusChange={setVoiceStatus}
                   />
                 </View>
                 <View style={{ flex: 1 }}>

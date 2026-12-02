@@ -8,7 +8,6 @@ import {
   StatusBar,
   StyleSheet,
   Text,
-  TextInput,
   TouchableOpacity,
   View,
 } from 'react-native';
@@ -27,6 +26,7 @@ import {
   type LivestockAnimal,
   type LivestockSpecies,
 } from '../db/farmUtilityRepo';
+import { useStopVoiceOnHide } from '../hooks/useVoiceInput';
 import type { Copy, Language } from '../i18n/copy';
 import {
   cancelLivestockNotifications,
@@ -39,7 +39,7 @@ import {
   todayDateString,
 } from '../utils/format';
 import { PrimaryButton, SecondaryButton } from './Buttons';
-import { VoiceMicButton, VoiceTextInput } from './FormField';
+import { VoiceTextInput } from './FormField';
 
 const SPECIES_LIST: LivestockSpecies[] = ['cow', 'buffalo', 'goat', 'sheep', 'other'];
 const VACCINE_PRESETS = ['FMD', 'HS', 'BQ', 'Deworming'] as const;
@@ -70,6 +70,7 @@ export function LivestockCalendarModal({
   );
   const locale = language === 'kn' ? 'kn-IN' : language === 'hi' ? 'hi-IN' : 'en-IN';
   const today = todayDateString();
+  useStopVoiceOnHide(visible);
 
   const [animals, setAnimals] = useState<LivestockAnimal[]>([]);
   const [loading, setLoading] = useState(false);
@@ -427,21 +428,13 @@ export function LivestockCalendarModal({
               </View>
 
               <Text style={styles.fieldLabel}>{t.livestockNameTagLabel}</Text>
-              <View style={styles.inputWithMic}>
-                <TextInput
-                  style={[styles.input, { flex: 1 }]}
-                  value={nameOrTag}
-                  onChangeText={setNameOrTag}
-                  placeholder={t.livestockNameTagPlaceholder}
-                  placeholderTextColor="#94a3b8"
-                />
-                <VoiceMicButton
-                  value={nameOrTag}
-                  language={language}
-                  onChangeText={spoken => setNameOrTag(spoken)}
-                  onStatusChange={setVoiceStatus}
-                />
-              </View>
+              <VoiceTextInput
+                value={nameOrTag}
+                onChangeText={setNameOrTag}
+                placeholder={t.livestockNameTagPlaceholder}
+                language={language}
+                onStatusChange={setVoiceStatus}
+              />
 
               <Text style={styles.fieldLabel}>{t.livestockSpeciesLabel}</Text>
               <View style={styles.chipWrap}>
@@ -473,12 +466,12 @@ export function LivestockCalendarModal({
                 </View>
                 <View style={{ flex: 1 }}>
                   <Text style={styles.fieldLabel}>{t.livestockAiDateOptional}</Text>
-                  <TextInput
-                    style={styles.input}
+                  <VoiceTextInput
                     value={aiDate}
                     onChangeText={setAiDate}
                     placeholder="YYYY-MM-DD"
-                    placeholderTextColor="#94a3b8"
+                    language={language}
+                    onStatusChange={setVoiceStatus}
                   />
                 </View>
               </View>
@@ -529,22 +522,22 @@ export function LivestockCalendarModal({
                 <View style={[styles.twoColRow, isMobile && styles.twoColRowStack]}>
                   <View style={{ flex: 1 }}>
                     <Text style={styles.fieldLabel}>{t.livestockLastVacDateLabel}</Text>
-                    <TextInput
-                      style={styles.input}
+                    <VoiceTextInput
                       value={lastVacDate}
                       onChangeText={setLastVacDate}
                       placeholder="YYYY-MM-DD"
-                      placeholderTextColor="#94a3b8"
+                      language={language}
+                      onStatusChange={setVoiceStatus}
                     />
                   </View>
                   <View style={{ flex: 1 }}>
                     <Text style={styles.fieldLabel}>{t.livestockNextVacDateLabel}</Text>
-                    <TextInput
-                      style={styles.input}
+                    <VoiceTextInput
                       value={nextVacDate}
                       onChangeText={setNextVacDate}
                       placeholder="YYYY-MM-DD"
-                      placeholderTextColor="#94a3b8"
+                      language={language}
+                      onStatusChange={setVoiceStatus}
                     />
                   </View>
                 </View>
@@ -695,20 +688,22 @@ export function LivestockCalendarModal({
                       language={language}
                       onStatusChange={setVoiceStatus}
                     />
-                    <View style={styles.twoColRow}>
-                      <TextInput
-                        style={[styles.input, { flex: 1 }]}
+                    <View style={[styles.twoColRow, isMobile && styles.twoColRowStack]}>
+                      <VoiceTextInput
                         value={vacDraftDate}
                         onChangeText={setVacDraftDate}
                         placeholder="YYYY-MM-DD"
-                        placeholderTextColor="#94a3b8"
+                        language={language}
+                        onStatusChange={setVoiceStatus}
+                        containerStyle={{ flex: 1 }}
                       />
-                      <TextInput
-                        style={[styles.input, { flex: 1 }]}
+                      <VoiceTextInput
                         value={vacDraftNextDate}
                         onChangeText={setVacDraftNextDate}
                         placeholder={t.livestockNextVacDateLabel}
-                        placeholderTextColor="#94a3b8"
+                        language={language}
+                        onStatusChange={setVoiceStatus}
+                        containerStyle={{ flex: 1 }}
                       />
                     </View>
                     <View style={styles.actionRow}>

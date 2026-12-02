@@ -8,7 +8,6 @@ import {
   StatusBar,
   StyleSheet,
   Text,
-  TextInput,
   TouchableOpacity,
   View,
 } from 'react-native';
@@ -24,6 +23,7 @@ import {
   type ColdStorageLot,
 } from '../db/farmUtilityRepo';
 import type { Crop } from '../db/schema';
+import { useStopVoiceOnHide } from '../hooks/useVoiceInput';
 import type { Copy, Language } from '../i18n/copy';
 import { GREEN, INK, LIGHT_GREEN, MUTED } from '../theme';
 import {
@@ -66,6 +66,7 @@ export function ColdStorageModal({
   );
   const locale = language === 'kn' ? 'kn-IN' : language === 'hi' ? 'hi-IN' : 'en-IN';
   const today = todayDateString();
+  useStopVoiceOnHide(visible);
 
   const [lots, setLots] = useState<ColdStorageLot[]>([]);
   const [loading, setLoading] = useState(false);
@@ -430,12 +431,12 @@ export function ColdStorageModal({
                 </View>
                 <View style={{ flex: 1 }}>
                   <Text style={styles.fieldLabel}>{t.storageEntryDateLabel}</Text>
-                  <TextInput
-                    style={styles.input}
+                  <VoiceTextInput
                     value={entryDate}
                     onChangeText={setEntryDate}
                     placeholder="YYYY-MM-DD"
-                    placeholderTextColor="#94a3b8"
+                    language={language}
+                    onStatusChange={setVoiceStatus}
                   />
                 </View>
               </View>

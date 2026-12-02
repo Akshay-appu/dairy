@@ -9,7 +9,6 @@ import {
   StatusBar,
   StyleSheet,
   Text,
-  TextInput,
   TouchableOpacity,
   View,
 } from 'react-native';
@@ -29,6 +28,7 @@ import {
   type SafeHarvestPassport,
 } from '../db/passportRepo';
 import type { Crop, FarmProfile } from '../db/schema';
+import { useStopVoiceOnHide } from '../hooks/useVoiceInput';
 import type { Copy, Language } from '../i18n/copy';
 import { quickVegetableNames } from '../i18n/vocab';
 import {
@@ -93,6 +93,7 @@ export function SafeHarvestPassportModal({
     insets.top,
     Platform.OS === 'android' ? (StatusBar.currentHeight ?? 0) : 0
   );
+  useStopVoiceOnHide(visible);
   const locale = language === 'kn' ? 'kn-IN' : language === 'hi' ? 'hi-IN' : 'en-IN';
   const resolvedFarmName =
     farmProfile?.farmName?.trim() ||
@@ -675,12 +676,12 @@ export function SafeHarvestPassportModal({
 
               {/* Harvest Date */}
               <Text style={styles.fieldLabel}>{t.passportHarvestDateLabel}</Text>
-              <TextInput
-                style={styles.input}
+              <VoiceTextInput
                 value={harvestDate}
                 onChangeText={setHarvestDate}
                 placeholder="YYYY-MM-DD"
-                placeholderTextColor="#94a3b8"
+                language={language}
+                onStatusChange={setVoiceStatus}
               />
 
               {/* Farmer Name & Village */}

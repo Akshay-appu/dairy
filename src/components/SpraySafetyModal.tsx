@@ -8,7 +8,6 @@ import {
   StatusBar,
   StyleSheet,
   Text,
-  TextInput,
   TouchableOpacity,
   View,
 } from 'react-native';
@@ -25,6 +24,7 @@ import {
   type SprayLog,
 } from '../db/farmOpsRepo';
 import type { Crop, FarmProfile, Plot } from '../db/schema';
+import { useStopVoiceOnHide } from '../hooks/useVoiceInput';
 import type { Copy, Language } from '../i18n/copy';
 import { quickVegetableNames } from '../i18n/vocab';
 import {
@@ -38,7 +38,7 @@ import {
   todayDateString,
 } from '../utils/format';
 import { PrimaryButton, SecondaryButton } from './Buttons';
-import { VoiceMicButton, VoiceTextInput } from './FormField';
+import { VoiceTextInput } from './FormField';
 import { SafeHarvestPassportModal } from './SafeHarvestPassportModal';
 import { TankMixCalculatorModal } from './TankMixCalculatorModal';
 
@@ -78,6 +78,7 @@ export function SpraySafetyModal({
   );
   const locale = language === 'kn' ? 'kn-IN' : language === 'hi' ? 'hi-IN' : 'en-IN';
   const today = todayDateString();
+  useStopVoiceOnHide(visible);
 
   const [logs, setLogs] = useState<SprayLog[]>([]);
   const [loading, setLoading] = useState(false);
@@ -411,21 +412,13 @@ export function SpraySafetyModal({
               </View>
 
               <Text style={styles.fieldLabel}>{t.cropOpCropNameLabel}</Text>
-              <View style={styles.inputWithMic}>
-                <TextInput
-                  style={[styles.input, { flex: 1 }]}
-                  value={cropName}
-                  onChangeText={setCropName}
-                  placeholder={t.cropOpCropNamePlaceholder}
-                  placeholderTextColor="#94a3b8"
-                />
-                <VoiceMicButton
-                  value={cropName}
-                  language={language}
-                  onChangeText={spoken => setCropName(spoken)}
-                  onStatusChange={setVoiceStatus}
-                />
-              </View>
+              <VoiceTextInput
+                value={cropName}
+                onChangeText={setCropName}
+                placeholder={t.cropOpCropNamePlaceholder}
+                language={language}
+                onStatusChange={setVoiceStatus}
+              />
               {cropQuickChips.length > 0 ? (
                 <View style={styles.chipWrap}>
                   {cropQuickChips.map(name => (
@@ -487,31 +480,23 @@ export function SpraySafetyModal({
               ) : null}
 
               <Text style={styles.fieldLabel}>{t.sprayChemicalLabel}</Text>
-              <View style={styles.inputWithMic}>
-                <TextInput
-                  style={[styles.input, { flex: 1 }]}
-                  value={chemicalName}
-                  onChangeText={setChemicalName}
-                  placeholder={t.sprayChemicalPlaceholder}
-                  placeholderTextColor="#94a3b8"
-                />
-                <VoiceMicButton
-                  value={chemicalName}
-                  language={language}
-                  onChangeText={spoken => setChemicalName(spoken)}
-                  onStatusChange={setVoiceStatus}
-                />
-              </View>
+              <VoiceTextInput
+                value={chemicalName}
+                onChangeText={setChemicalName}
+                placeholder={t.sprayChemicalPlaceholder}
+                language={language}
+                onStatusChange={setVoiceStatus}
+              />
 
               <View style={[styles.twoColRow, isMobile && styles.twoColRowStack]}>
                 <View style={{ flex: 1 }}>
                   <Text style={styles.fieldLabel}>{t.sprayDateLabel}</Text>
-                  <TextInput
-                    style={styles.input}
+                  <VoiceTextInput
                     value={sprayDate}
                     onChangeText={setSprayDate}
                     placeholder="YYYY-MM-DD"
-                    placeholderTextColor="#94a3b8"
+                    language={language}
+                    onStatusChange={setVoiceStatus}
                   />
                 </View>
                 <View style={{ flex: 1 }}>

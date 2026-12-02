@@ -5,7 +5,6 @@ import {
   ScrollView,
   StyleSheet,
   Text,
-  TextInput,
   TouchableOpacity,
   View,
 } from 'react-native';
@@ -29,7 +28,7 @@ import {
   scheduleCropStageNotifications,
   cancelCropStageNotifications,
 } from '../services/notifications';
-import { FormField } from './FormField';
+import { FormField, VoiceTextInput } from './FormField';
 import { Copy, Language } from '../i18n/copy';
 import { useActiveLanguage } from '../i18n/LanguageContext';
 import { GREEN, LIGHT_GREEN, DANGER, INK, MUTED } from '../theme';
@@ -460,13 +459,14 @@ export function CropStageCalendar({
       <View style={styles.dateSection}>
         <View style={styles.dateInputCol}>
           <Text style={styles.subheading}>{t.sowingDateLabel}:</Text>
-          <TextInput
+          <VoiceTextInput
             value={sowingDate}
             onChangeText={handleSowingDateChange}
             placeholder="YYYY-MM-DD"
-            style={styles.dateInput}
             maxLength={10}
             keyboardType="numbers-and-punctuation"
+            language={language}
+            containerStyle={{ backgroundColor: '#FFFFFF' }}
           />
         </View>
         <View style={styles.quickOffsetsContainer}>
@@ -494,26 +494,28 @@ export function CropStageCalendar({
       <View style={styles.numericInputsRow}>
         <View style={styles.numericInputCol}>
           <Text style={styles.subheading}>{t.daysCultivatedLabel}</Text>
-          <TextInput
+          <VoiceTextInput
             value={daysCultivatedInput}
             onChangeText={handleDaysCultivatedChange}
             placeholder={t.daysCultivatedPlaceholder}
             placeholderTextColor="#94A3B8"
-            style={styles.dateInput}
+            numericMode="integer"
             maxLength={3}
-            keyboardType="number-pad"
+            language={language}
+            containerStyle={{ backgroundColor: '#FFFFFF' }}
           />
         </View>
         <View style={styles.numericInputCol}>
           <Text style={styles.subheading}>{t.totalCropDaysLabel}</Text>
-          <TextInput
+          <VoiceTextInput
             value={customTotalDaysInput}
             onChangeText={handleCustomTotalDaysChange}
             placeholder={t.totalCropDaysPlaceholder}
             placeholderTextColor="#94A3B8"
-            style={styles.dateInput}
+            numericMode="integer"
             maxLength={3}
-            keyboardType="number-pad"
+            language={language}
+            containerStyle={{ backgroundColor: '#FFFFFF' }}
           />
           <Text style={styles.durationHintText}>
             {t.defaultDurationHint.replace('{days}', String(profile.defaultTotalDays))} ·{' '}

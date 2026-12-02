@@ -9,7 +9,6 @@ import {
   StatusBar,
   StyleSheet,
   Text,
-  TextInput,
   TouchableOpacity,
   View,
 } from 'react-native';
@@ -24,20 +23,20 @@ import {
   type RateBookUnit,
 } from '../db/rateBookRepo';
 import type { FarmProfile } from '../db/schema';
+import { useStopVoiceOnHide } from '../hooks/useVoiceInput';
 import type { Copy, Language } from '../i18n/copy';
 import { quickVegetableNames } from '../i18n/vocab';
 import { shareFreshClearancePdf } from '../services/billPdf';
 import { shared } from '../styles/shared';
 import { DANGER, GREEN, INK, LIGHT_GREEN, MUTED } from '../theme';
 import {
-  extractSpokenPrice,
   resolveShopIdentity,
   sanitizeTypedPrice,
 } from '../utils/billing';
 import { formatINR, formatShortDate, parseAmount, todayDateString } from '../utils/format';
 import { copyToClipboard, shareTextMessage } from '../utils/share';
 import { uuidv4 } from '../utils/uuid';
-import { FormField, VoiceMicButton } from './FormField';
+import { FormField, VoiceTextInput } from './FormField';
 import { getRateBookUnitLabel } from './RateBookModal';
 
 type DiscountPresetMode = '10' | '20' | '30' | 'custom_pct' | 'direct';
@@ -107,6 +106,7 @@ export function FreshClearanceModal({
     Platform.OS === 'android' ? (StatusBar.currentHeight ?? 0) : 0
   );
   const locale = language === 'kn' ? 'kn-IN' : language === 'hi' ? 'hi-IN' : 'en-IN';
+  useStopVoiceOnHide(visible);
 
   const [rateBookItems, setRateBookItems] = useState<RateBookItem[]>([]);
   const [rows, setRows] = useState<ClearanceRowDraft[]>(() => [makeEmptyClearanceRow()]);
@@ -501,28 +501,20 @@ export function FreshClearanceModal({
               {discountMode === 'custom_pct' && (
                 <View style={styles.customPctRow}>
                   <Text style={styles.customPctLabel}>{t.clearanceCustomPctInputLabel}</Text>
-                  <View style={[styles.customPctBox, { minWidth: 155 }]}>
-                    <TextInput
-                      value={customPctText}
-                      onChangeText={handleCustomPctChange}
-                      placeholder="25"
-                      placeholderTextColor="#94A3B8"
-                      keyboardType="decimal-pad"
-                      style={styles.customPctInput}
-                      maxLength={4}
-                    />
-                    <Text style={styles.pctSuffix}>%</Text>
-                    <VoiceMicButton
-                      value=""
-                      onChangeText={spoken => {
-                        const extracted = extractSpokenPrice(spoken);
-                        if (extracted) handleCustomPctChange(extracted);
-                      }}
-                      language={language}
-                      compact
-                      onStatusChange={setVoiceStatus}
-                    />
-                  </View>
+                  <VoiceTextInput
+                    value={customPctText}
+                    onChangeText={handleCustomPctChange}
+                    placeholder="25"
+                    placeholderTextColor="#94A3B8"
+                    numericMode="decimal"
+                    language={language}
+                    maxLength={4}
+                    compact
+                    onStatusChange={setVoiceStatus}
+                    rightAdornment={<Text style={styles.pctSuffix}>%</Text>}
+                    containerStyle={[styles.customPctBox, { minWidth: 165 }]}
+                    inputStyle={styles.customPctInput}
+                  />
                 </View>
               )}
             </View>
@@ -617,23 +609,18 @@ export function FreshClearanceModal({
                         <View style={styles.indexPill}>
                           <Text style={styles.indexPillText}>{idx + 1}</Text>
                         </View>
-                        <View style={styles.nameBox}>
-                          <TextInput
-                            value={row.name}
-                            onChangeText={v => updateRow(row.key, { name: v })}
-                            placeholder={t.freshStockItemPlaceholder}
-                            placeholderTextColor="#94A3B8"
-                            style={styles.rowInput}
-                            maxLength={80}
-                          />
-                          <VoiceMicButton
-                            value={row.name}
-                            onChangeText={v => updateRow(row.key, { name: v })}
-                            language={language}
-                            compact
-                            onStatusChange={setVoiceStatus}
-                          />
-                        </View>
+                        <VoiceTextInput
+                          value={row.name}
+                          onChangeText={v => updateRow(row.key, { name: v })}
+                          placeholder={t.freshStockItemPlaceholder}
+                          placeholderTextColor="#94A3B8"
+                          language={language}
+                          maxLength={80}
+                          compact
+                          onStatusChange={setVoiceStatus}
+                          containerStyle={styles.nameBox}
+                          inputStyle={styles.rowInput}
+                        />
                         <TouchableOpacity
                           onPress={() => handleRemoveRow(row.key)}
                           style={styles.removeBtn}
@@ -649,28 +636,20 @@ export function FreshClearanceModal({
                       <View style={styles.pricePairRow}>
                         <View style={{ flex: 1 }}>
                           <Text style={styles.miniLabel}>{t.clearanceRegularPriceLabel}</Text>
-                          <View style={styles.rateBox}>
-                            <Text style={styles.rupeePrefixMuted}>₹</Text>
-                            <TextInput
-                              value={row.originalRateText}
-                              onChangeText={v => handleOriginalRateChange(row.key, v)}
-                              placeholder="0"
-                              placeholderTextColor="#94A3B8"
-                              keyboardType="decimal-pad"
-                              style={styles.rateInput}
-                              maxLength={8}
-                            />
-                            <VoiceMicButton
-                              value=""
-                              onChangeText={spoken => {
-                                const extracted = extractSpokenPrice(spoken);
-                                if (extracted) handleOriginalRateChange(row.key, extracted);
-                              }}
-                              language={language}
-                              compact
-                              onStatusChange={setVoiceStatus}
-                            />
-                          </View>
+                          <VoiceTextInput
+                            value={row.originalRateText}
+                            onChangeText={v => handleOriginalRateChange(row.key, v)}
+                            placeholder="0"
+                            placeholderTextColor="#94A3B8"
+                            numericMode="decimal"
+                            language={language}
+                            maxLength={8}
+                            compact
+                            onStatusChange={setVoiceStatus}
+                            leftAdornment={<Text style={styles.rupeePrefixMuted}>₹</Text>}
+                            containerStyle={styles.rateBox}
+                            inputStyle={styles.rateInput}
+                          />
                         </View>
 
                         <View style={{ flex: 1 }}>
@@ -684,54 +663,39 @@ export function FreshClearanceModal({
                               </View>
                             )}
                           </View>
-                          <View style={[styles.rateBox, styles.dealRateBox]}>
-                            <Text style={styles.rupeePrefix}>₹</Text>
-                            <TextInput
-                              value={row.clearanceRateText}
-                              onChangeText={v => handleDirectClearanceRateChange(row.key, v)}
-                              placeholder="0"
-                              placeholderTextColor="#94A3B8"
-                              keyboardType="decimal-pad"
-                              style={[styles.rateInput, { color: GREEN }]}
-                              maxLength={8}
-                            />
-                            <VoiceMicButton
-                              value=""
-                              onChangeText={spoken => {
-                                const extracted = extractSpokenPrice(spoken);
-                                if (extracted) handleDirectClearanceRateChange(row.key, extracted);
-                              }}
-                              language={language}
-                              compact
-                              onStatusChange={setVoiceStatus}
-                            />
-                          </View>
+                          <VoiceTextInput
+                            value={row.clearanceRateText}
+                            onChangeText={v => handleDirectClearanceRateChange(row.key, v)}
+                            placeholder="0"
+                            placeholderTextColor="#94A3B8"
+                            numericMode="decimal"
+                            language={language}
+                            maxLength={8}
+                            compact
+                            onStatusChange={setVoiceStatus}
+                            leftAdornment={<Text style={styles.rupeePrefix}>₹</Text>}
+                            containerStyle={[styles.rateBox, styles.dealRateBox]}
+                            inputStyle={[styles.rateInput, { color: GREEN }]}
+                          />
                         </View>
                       </View>
 
                       {/* Available Qty + Unit Selector */}
                       <View style={styles.qtyUnitRow}>
-                        <View style={styles.availQtyBox}>
-                          <Ionicons name="cube-outline" size={14} color={MUTED} />
-                          <TextInput
-                            value={row.availableQtyText}
-                            onChangeText={v => updateRow(row.key, { availableQtyText: v })}
-                            placeholder={t.clearanceAvailQtyPlaceholder}
-                            placeholderTextColor="#94A3B8"
-                            style={styles.availQtyInput}
-                            maxLength={24}
-                          />
-                          <VoiceMicButton
-                            value=""
-                            onChangeText={spoken => {
-                              const extracted = extractSpokenPrice(spoken);
-                              updateRow(row.key, { availableQtyText: extracted || spoken });
-                            }}
-                            language={language}
-                            compact
-                            onStatusChange={setVoiceStatus}
-                          />
-                        </View>
+                        <VoiceTextInput
+                          value={row.availableQtyText}
+                          onChangeText={v => updateRow(row.key, { availableQtyText: v })}
+                          placeholder={t.clearanceAvailQtyPlaceholder}
+                          placeholderTextColor="#94A3B8"
+                          numericMode="decimal"
+                          language={language}
+                          maxLength={24}
+                          compact
+                          onStatusChange={setVoiceStatus}
+                          leftAdornment={<Ionicons name="cube-outline" size={14} color={MUTED} />}
+                          containerStyle={styles.availQtyBox}
+                          inputStyle={styles.availQtyInput}
+                        />
 
                         <View style={styles.unitChipsRow}>
                           {RATE_BOOK_UNITS.map(u => {
@@ -813,23 +777,17 @@ export function FreshClearanceModal({
               </View>
 
               {validPreset === 'custom' && (
-                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 8 }}>
-                  <TextInput
-                    value={customValidText}
-                    onChangeText={setCustomValidText}
-                    placeholder={t.clearanceValidCustomPlaceholder}
-                    placeholderTextColor="#94A3B8"
-                    style={[styles.customValidInput, { flex: 1, marginTop: 0 }]}
-                    maxLength={60}
-                  />
-                  <VoiceMicButton
-                    value={customValidText}
-                    onChangeText={setCustomValidText}
-                    language={language}
-                    compact
-                    onStatusChange={setVoiceStatus}
-                  />
-                </View>
+                <VoiceTextInput
+                  value={customValidText}
+                  onChangeText={setCustomValidText}
+                  placeholder={t.clearanceValidCustomPlaceholder}
+                  placeholderTextColor="#94A3B8"
+                  language={language}
+                  maxLength={60}
+                  compact
+                  onStatusChange={setVoiceStatus}
+                  containerStyle={{ marginTop: 8, backgroundColor: '#FFFFFF' }}
+                />
               )}
 
               <View style={{ marginTop: 10 }}>

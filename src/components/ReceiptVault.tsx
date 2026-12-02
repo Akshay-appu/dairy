@@ -11,7 +11,6 @@ import {
   StatusBar,
   StyleSheet,
   Text,
-  TextInput,
   TouchableOpacity,
   View,
 } from 'react-native';
@@ -29,7 +28,7 @@ import {
 } from '../db/vaultRepo';
 import { Copy, Language } from '../i18n/copy';
 import { useActiveLanguage } from '../i18n/LanguageContext';
-import { FormField } from './FormField';
+import { FormField, VoiceTextInput } from './FormField';
 import {
   cancelWarrantyExpiryNotification,
   scheduleWarrantyExpiryNotification,
@@ -680,14 +679,15 @@ export function ReceiptVault({
                   <Text style={[styles.fieldLabel, { marginTop: 12 }]}>
                     {t.warrantyExpiryDateLabel} *
                   </Text>
-                  <TextInput
+                  <VoiceTextInput
                     value={draftWarrantyExpiryDate}
                     onChangeText={setDraftWarrantyExpiryDate}
                     placeholder="YYYY-MM-DD"
                     keyboardType="numbers-and-punctuation"
                     maxLength={10}
-                    style={styles.titleInput}
+                    language={language}
                     onFocus={scrollDraftToEnd}
+                    containerStyle={{ backgroundColor: '#FFFFFF', borderColor: '#D5E2D8', borderRadius: 12 }}
                   />
 
                   <Text style={[styles.warrantySubLabel, { marginTop: 8 }]}>

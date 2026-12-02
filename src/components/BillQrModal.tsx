@@ -9,7 +9,6 @@ import {
   ScrollView,
   StyleSheet,
   Text,
-  TextInput,
   TouchableOpacity,
   View,
 } from 'react-native';
@@ -17,6 +16,7 @@ import { Ionicons } from '@expo/vector-icons';
 import QRCode from 'react-native-qrcode-svg';
 import type { CustomerBill } from '../db/customerBillsRepo';
 import type { FarmProfile } from '../db/schema';
+import { useStopVoiceOnHide } from '../hooks/useVoiceInput';
 import type { Copy, Language } from '../i18n/copy';
 import {
   buildCustomerBillWhatsAppUrl,
@@ -32,6 +32,7 @@ import {
   type SharedCustomerBillPayload,
 } from '../utils/billing';
 import { formatINR, formatShortDate } from '../utils/format';
+import { VoiceTextInput } from './FormField';
 
 type QrTab = 'pay' | 'pdf';
 type PaySource = 'upi' | 'scanner1' | 'scanner2' | 'scanner3';
@@ -62,6 +63,7 @@ export function BillQrModal({
   onCancelBill: (bill: CustomerBill) => void | Promise<void>;
 }) {
   const locale = language === 'kn' ? 'kn-IN' : language === 'hi' ? 'hi-IN' : 'en-IN';
+  useStopVoiceOnHide(visible);
   const upiId = farmProfile?.upiId?.trim() || '';
   const { shopName, ownerName, shopPhone } = resolveShopIdentity(farmProfile, workspaceName);
 
@@ -629,22 +631,27 @@ export function BillQrModal({
 
             {/* Optional Customer WhatsApp Number + Direct WhatsApp Bill Link */}
             <View style={styles.whatsappRow}>
-              <View style={styles.whatsappInputWrap}>
-                <Ionicons name="logo-whatsapp" size={15} color="#15803D" />
-                <Text style={styles.whatsappPrefix}>+91</Text>
-                <TextInput
-                  value={customerPhone}
-                  onChangeText={v => {
-                    setCustomerPhone(v.replace(/[^0-9+ ]/g, ''));
-                    if (shareError) setShareError('');
-                  }}
-                  placeholder={t.billCustomerWhatsappPlaceholder}
-                  placeholderTextColor="#94A3B8"
-                  keyboardType="phone-pad"
-                  style={styles.whatsappInput}
-                  maxLength={15}
-                />
-              </View>
+              <VoiceTextInput
+                value={customerPhone}
+                onChangeText={v => {
+                  setCustomerPhone(v.replace(/[^0-9+ ]/g, ''));
+                  if (shareError) setShareError('');
+                }}
+                placeholder={t.billCustomerWhatsappPlaceholder}
+                placeholderTextColor="#94A3B8"
+                numericMode="phone"
+                language={language}
+                maxLength={15}
+                compact
+                leftAdornment={
+                  <>
+                    <Ionicons name="logo-whatsapp" size={15} color="#15803D" />
+                    <Text style={styles.whatsappPrefix}>+91</Text>
+                  </>
+                }
+                containerStyle={styles.whatsappInputWrap}
+                inputStyle={styles.whatsappInput}
+              />
               <TouchableOpacity
                 onPress={() => void handleOpenDirectWhatsApp()}
                 disabled={busy || sharingPdf || !canOpenDirectWhatsapp}

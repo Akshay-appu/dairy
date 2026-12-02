@@ -23,6 +23,7 @@ import {
   View,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useStopVoiceOnHide } from '../hooks/useVoiceInput';
 import { shared } from '../styles/shared';
 
 export type FormModalScrollContextValue = {
@@ -53,6 +54,7 @@ export function FormModal({
 }) {
   const insets = useSafeAreaInsets();
   const topInset = Math.max(insets.top, Platform.OS === 'android' ? (StatusBar.currentHeight ?? 0) : 0);
+  useStopVoiceOnHide(visible);
 
   const [keyboardVisible, setKeyboardVisible] = useState(false);
   const [lastVisible, setLastVisible] = useState(visible);

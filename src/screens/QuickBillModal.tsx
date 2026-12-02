@@ -9,7 +9,6 @@ import {
   StatusBar,
   StyleSheet,
   Text,
-  TextInput,
   TouchableOpacity,
   View,
 } from 'react-native';
@@ -18,7 +17,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import * as SQLite from 'expo-sqlite';
 import { BillQrModal } from '../components/BillQrModal';
 import { CustomerKhataModal } from '../components/CustomerKhataModal';
-import { FormField, VoiceMicButton } from '../components/FormField';
+import { FormField, VoiceTextInput } from '../components/FormField';
 import { FreshStockShareModal } from '../components/FreshStockShareModal';
 import { GallaSummaryModal } from '../components/GallaSummaryModal';
 import { OwnerLockModal } from '../components/OwnerLockModal';
@@ -49,13 +48,13 @@ import {
   type RateBookUnit,
 } from '../db/rateBookRepo';
 import type { FarmProfile } from '../db/schema';
+import { useStopVoiceOnHide } from '../hooks/useVoiceInput';
 import type { Copy, Language } from '../i18n/copy';
 import { quickVegetableNames } from '../i18n/vocab';
 import { shouldPromptOwnerLock } from '../services/ownerLock';
 import { shared } from '../styles/shared';
 import { DANGER, GREEN, INK, LIGHT_GREEN, MUTED } from '../theme';
 import {
-  extractSpokenPrice,
   formatReturnDeadlineDisplay,
   formatReturnDeadlinePreset,
   isReturnDeadlineOverdue,
@@ -214,6 +213,8 @@ export function QuickBillModal({
       console.warn('Failed to load recent customer bills:', err);
     }
   }, [db, workspaceId]);
+
+  useStopVoiceOnHide(visible);
 
   useEffect(() => {
     if (!visible) return;
@@ -950,7 +951,7 @@ export function QuickBillModal({
                 }}
                 placeholder={t.billCustomerWhatsappPlaceholder}
                 keyboardType="phone-pad"
-                enableVoice={false}
+                language={language}
                 maxLength={15}
               />
 
@@ -1135,51 +1136,34 @@ export function QuickBillModal({
                         </View>
 
                         {/* Item Name + Voice Mic */}
-                        <View style={styles.itemNameBox}>
-                          <TextInput
-                            value={row.name}
-                            onChangeText={v => updateRow(row.key, { name: v })}
-                            placeholder={t.billItemNamePlaceholder}
-                            placeholderTextColor="#94A3B8"
-                            style={styles.rowTextInput}
-                            maxLength={80}
-                          />
-                          <VoiceMicButton
-                            value={row.name}
-                            onChangeText={v => updateRow(row.key, { name: v })}
-                            language={language}
-                            compact
-                            onStatusChange={setRowVoiceStatus}
-                          />
-                        </View>
+                        <VoiceTextInput
+                          value={row.name}
+                          onChangeText={v => updateRow(row.key, { name: v })}
+                          placeholder={t.billItemNamePlaceholder}
+                          placeholderTextColor="#94A3B8"
+                          language={language}
+                          maxLength={80}
+                          compact
+                          onStatusChange={setRowVoiceStatus}
+                          containerStyle={styles.itemNameBox}
+                          inputStyle={styles.rowTextInput}
+                        />
 
                         {/* Price ₹ + Voice Number Extractor Mic */}
-                        <View style={styles.itemPriceBox}>
-                          <Text style={styles.rupeePrefix}>₹</Text>
-                          <TextInput
-                            value={row.priceText}
-                            onChangeText={v =>
-                              updateRow(row.key, { priceText: sanitizeTypedPrice(v) })
-                            }
-                            placeholder="0"
-                            placeholderTextColor="#94A3B8"
-                            keyboardType="decimal-pad"
-                            style={styles.priceTextInput}
-                            maxLength={10}
-                          />
-                          <VoiceMicButton
-                            value=""
-                            onChangeText={spoken => {
-                              const extracted = extractSpokenPrice(spoken);
-                              if (extracted) {
-                                updateRow(row.key, { priceText: extracted });
-                              }
-                            }}
-                            language={language}
-                            compact
-                            onStatusChange={setRowVoiceStatus}
-                          />
-                        </View>
+                        <VoiceTextInput
+                          value={row.priceText}
+                          onChangeText={v => updateRow(row.key, { priceText: v })}
+                          placeholder="0"
+                          placeholderTextColor="#94A3B8"
+                          numericMode="decimal"
+                          language={language}
+                          maxLength={10}
+                          compact
+                          onStatusChange={setRowVoiceStatus}
+                          leftAdornment={<Text style={styles.rupeePrefix}>₹</Text>}
+                          containerStyle={styles.itemPriceBox}
+                          inputStyle={styles.priceTextInput}
+                        />
 
                         {/* Remove Row Icon */}
                         <TouchableOpacity
@@ -1207,14 +1191,25 @@ export function QuickBillModal({
                             >
                               <Ionicons name="remove" size={13} color={GREEN} />
                             </TouchableOpacity>
-                            <TextInput
+                            <VoiceTextInput
                               value={row.qtyText}
                               onChangeText={v => handleRowQtyChange(row.key, v)}
                               placeholder="1"
                               placeholderTextColor="#94A3B8"
-                              keyboardType="decimal-pad"
-                              style={styles.qtyInput}
+                              numericMode="decimal"
+                              language={language}
                               maxLength={6}
+                              compact
+                              onStatusChange={setRowVoiceStatus}
+                              containerStyle={{
+                                minWidth: 122,
+                                minHeight: 32,
+                                borderWidth: 0,
+                                backgroundColor: 'transparent',
+                                paddingLeft: 4,
+                                paddingRight: 2,
+                              }}
+                              inputStyle={styles.qtyInput}
                             />
                             <TouchableOpacity
                               onPress={() => {
@@ -1351,28 +1346,20 @@ export function QuickBillModal({
               </View>
 
               {discountType === 'flat' && (
-                <View style={styles.flatDiscountInputRow}>
-                  <Text style={styles.rupeePrefix}>₹</Text>
-                  <TextInput
-                    value={flatDiscountText}
-                    onChangeText={v => setFlatDiscountText(sanitizeTypedPrice(v))}
-                    placeholder={t.billDiscountFlatPlaceholder}
-                    placeholderTextColor="#94A3B8"
-                    keyboardType="decimal-pad"
-                    style={styles.inlineNumericInput}
-                    maxLength={8}
-                  />
-                  <VoiceMicButton
-                    value=""
-                    onChangeText={spoken => {
-                      const extracted = extractSpokenPrice(spoken);
-                      if (extracted) setFlatDiscountText(extracted);
-                    }}
-                    language={language}
-                    compact
-                    onStatusChange={setRowVoiceStatus}
-                  />
-                </View>
+                <VoiceTextInput
+                  value={flatDiscountText}
+                  onChangeText={setFlatDiscountText}
+                  placeholder={t.billDiscountFlatPlaceholder}
+                  placeholderTextColor="#94A3B8"
+                  numericMode="decimal"
+                  language={language}
+                  maxLength={8}
+                  compact
+                  onStatusChange={setRowVoiceStatus}
+                  leftAdornment={<Text style={styles.rupeePrefix}>₹</Text>}
+                  containerStyle={styles.flatDiscountInputRow}
+                  inputStyle={styles.inlineNumericInput}
+                />
               )}
 
               {discountAmount > 0 && (
@@ -1458,59 +1445,37 @@ export function QuickBillModal({
                   <View style={[styles.twoColRow, isMobile && { flexDirection: 'column' }]}>
                     <View style={{ flex: 1 }}>
                       <Text style={styles.miniFieldLabel}>{t.billContainerQtyLabel}</Text>
-                      <View style={styles.flatDiscountInputRow}>
-                        <TextInput
-                          value={containerQtyText}
-                          onChangeText={v =>
-                            setContainerQtyText(sanitizeTypedPrice(v).replace(/\./g, ''))
-                          }
-                          placeholder="0"
-                          placeholderTextColor="#94A3B8"
-                          keyboardType="number-pad"
-                          style={styles.inlineNumericInput}
-                          maxLength={4}
-                        />
-                        <VoiceMicButton
-                          value=""
-                          onChangeText={spoken => {
-                            const extracted = extractSpokenPrice(spoken);
-                            if (extracted) {
-                              setContainerQtyText(String(Math.round(Number(extracted))));
-                            }
-                          }}
-                          language={language}
-                          compact
-                          onStatusChange={setRowVoiceStatus}
-                        />
-                      </View>
+                      <VoiceTextInput
+                        value={containerQtyText}
+                        onChangeText={setContainerQtyText}
+                        placeholder="0"
+                        placeholderTextColor="#94A3B8"
+                        numericMode="integer"
+                        language={language}
+                        maxLength={4}
+                        compact
+                        onStatusChange={setRowVoiceStatus}
+                        containerStyle={styles.flatDiscountInputRow}
+                        inputStyle={styles.inlineNumericInput}
+                      />
                     </View>
                     <View style={{ flex: 1 }}>
                       <Text style={styles.miniFieldLabel}>
                         {t.billContainerDepositUnitLabel}
                       </Text>
-                      <View style={styles.flatDiscountInputRow}>
-                        <TextInput
-                          value={containerDepositUnitText}
-                          onChangeText={v =>
-                            setContainerDepositUnitText(sanitizeTypedPrice(v))
-                          }
-                          placeholder="30"
-                          placeholderTextColor="#94A3B8"
-                          keyboardType="decimal-pad"
-                          style={styles.inlineNumericInput}
-                          maxLength={6}
-                        />
-                        <VoiceMicButton
-                          value=""
-                          onChangeText={spoken => {
-                            const extracted = extractSpokenPrice(spoken);
-                            if (extracted) setContainerDepositUnitText(extracted);
-                          }}
-                          language={language}
-                          compact
-                          onStatusChange={setRowVoiceStatus}
-                        />
-                      </View>
+                      <VoiceTextInput
+                        value={containerDepositUnitText}
+                        onChangeText={setContainerDepositUnitText}
+                        placeholder="30"
+                        placeholderTextColor="#94A3B8"
+                        numericMode="decimal"
+                        language={language}
+                        maxLength={6}
+                        compact
+                        onStatusChange={setRowVoiceStatus}
+                        containerStyle={styles.flatDiscountInputRow}
+                        inputStyle={styles.inlineNumericInput}
+                      />
                     </View>
                   </View>
 
@@ -1545,13 +1510,16 @@ export function QuickBillModal({
                         <Text style={styles.deadlineChipText}>{t.billReturnThreeDays}</Text>
                       </TouchableOpacity>
                     </View>
-                    <TextInput
+                    <VoiceTextInput
                       value={containerReturnBy}
                       onChangeText={setContainerReturnBy}
                       placeholder={t.billReturnCustomPlaceholder}
                       placeholderTextColor="#94A3B8"
-                      style={styles.compactBoxInput}
+                      language={language}
                       maxLength={24}
+                      compact
+                      onStatusChange={setRowVoiceStatus}
+                      containerStyle={{ backgroundColor: '#FFFFFF' }}
                     />
                   </View>
 
@@ -1682,28 +1650,20 @@ export function QuickBillModal({
                 <View style={[styles.twoColRow, { marginTop: 10 }]}>
                   <View style={{ flex: 1 }}>
                     <Text style={styles.miniFieldLabel}>{t.billPaidNowLabel}</Text>
-                    <View style={styles.paidNowInputWrap}>
-                      <Text style={styles.rupeePrefix}>₹</Text>
-                      <TextInput
-                        value={paidNowText}
-                        onChangeText={v => setPaidNowText(sanitizeTypedPrice(v))}
-                        placeholder="0"
-                        placeholderTextColor="#94A3B8"
-                        keyboardType="decimal-pad"
-                        style={styles.inlineNumericInput}
-                        maxLength={10}
-                      />
-                      <VoiceMicButton
-                        value=""
-                        onChangeText={spoken => {
-                          const extracted = extractSpokenPrice(spoken);
-                          if (extracted) setPaidNowText(extracted);
-                        }}
-                        language={language}
-                        compact
-                        onStatusChange={setRowVoiceStatus}
-                      />
-                    </View>
+                    <VoiceTextInput
+                      value={paidNowText}
+                      onChangeText={setPaidNowText}
+                      placeholder="0"
+                      placeholderTextColor="#94A3B8"
+                      numericMode="decimal"
+                      language={language}
+                      maxLength={10}
+                      compact
+                      onStatusChange={setRowVoiceStatus}
+                      leftAdornment={<Text style={styles.rupeePrefix}>₹</Text>}
+                      containerStyle={styles.paidNowInputWrap}
+                      inputStyle={styles.inlineNumericInput}
+                    />
                   </View>
                   <View style={styles.duePreviewBox}>
                     <Text style={styles.duePreviewLabel}>{t.billBalanceDueLabel}</Text>
@@ -1776,28 +1736,20 @@ export function QuickBillModal({
                 </View>
 
                 {chillarPreset === 'custom' && (
-                  <View style={styles.flatDiscountInputRow}>
-                    <Text style={[styles.rupeePrefix, { color: '#0F766E' }]}>+₹</Text>
-                    <TextInput
-                      value={chillarCustomText}
-                      onChangeText={v => setChillarCustomText(sanitizeTypedPrice(v))}
-                      placeholder={t.walletChillarCustomPlaceholder}
-                      placeholderTextColor="#94A3B8"
-                      keyboardType="decimal-pad"
-                      style={styles.inlineNumericInput}
-                      maxLength={7}
-                    />
-                    <VoiceMicButton
-                      value=""
-                      onChangeText={spoken => {
-                        const extracted = extractSpokenPrice(spoken);
-                        if (extracted) setChillarCustomText(extracted);
-                      }}
-                      language={language}
-                      compact
-                      onStatusChange={setRowVoiceStatus}
-                    />
-                  </View>
+                  <VoiceTextInput
+                    value={chillarCustomText}
+                    onChangeText={setChillarCustomText}
+                    placeholder={t.walletChillarCustomPlaceholder}
+                    placeholderTextColor="#94A3B8"
+                    numericMode="decimal"
+                    language={language}
+                    maxLength={7}
+                    compact
+                    onStatusChange={setRowVoiceStatus}
+                    leftAdornment={<Text style={[styles.rupeePrefix, { color: '#0F766E' }]}>+₹</Text>}
+                    containerStyle={styles.flatDiscountInputRow}
+                    inputStyle={styles.inlineNumericInput}
+                  />
                 )}
 
                 {chillarPreset !== null && !normalizedCustomerPhone && (
@@ -2067,13 +2019,14 @@ export function QuickBillModal({
                               {t.billCollectAmountLabel}
                             </Text>
                             <View style={styles.drawerInputRow}>
-                              <TextInput
+                              <VoiceTextInput
                                 value={collectDueAmountText}
-                                onChangeText={v =>
-                                  setCollectDueAmountText(sanitizeTypedPrice(v))
-                                }
-                                keyboardType="decimal-pad"
-                                style={[styles.compactBoxInput, { flex: 1 }]}
+                                onChangeText={setCollectDueAmountText}
+                                numericMode="decimal"
+                                language={language}
+                                compact
+                                onStatusChange={setRowVoiceStatus}
+                                containerStyle={{ flex: 1, minHeight: 38, backgroundColor: '#FFFFFF' }}
                               />
                               <TouchableOpacity
                                 onPress={() => void handleConfirmCollectDue(bill)}
@@ -2099,13 +2052,14 @@ export function QuickBillModal({
                               {t.billReturnQtyPrompt} (max {remainingBags})
                             </Text>
                             <View style={styles.drawerInputRow}>
-                              <TextInput
+                              <VoiceTextInput
                                 value={returnBagsQtyText}
-                                onChangeText={v =>
-                                  setReturnBagsQtyText(sanitizeTypedPrice(v).replace(/\./g, ''))
-                                }
-                                keyboardType="number-pad"
-                                style={[styles.compactBoxInput, { width: 76 }]}
+                                onChangeText={setReturnBagsQtyText}
+                                numericMode="integer"
+                                language={language}
+                                compact
+                                onStatusChange={setRowVoiceStatus}
+                                containerStyle={{ width: 148, minHeight: 38, backgroundColor: '#FFFFFF' }}
                               />
                               <TouchableOpacity
                                 onPress={() => void handleConfirmReturnBags(bill)}

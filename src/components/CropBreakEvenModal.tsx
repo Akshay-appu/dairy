@@ -8,7 +8,6 @@ import {
   StatusBar,
   StyleSheet,
   Text,
-  TextInput,
   TouchableOpacity,
   View,
 } from 'react-native';
@@ -30,10 +29,10 @@ import {
   type CropBatchEntryType,
 } from '../db/farmOpsRepo';
 import type { Crop } from '../db/schema';
+import { useStopVoiceOnHide } from '../hooks/useVoiceInput';
 import type { Copy, Language } from '../i18n/copy';
 import { quickVegetableNames } from '../i18n/vocab';
 import { GREEN, INK, LIGHT_GREEN, MUTED } from '../theme';
-import { extractSpokenPrice, sanitizeTypedPrice } from '../utils/billing';
 import {
   formatINR,
   formatShortDate,
@@ -42,7 +41,7 @@ import {
   todayDateString,
 } from '../utils/format';
 import { PrimaryButton, SecondaryButton } from './Buttons';
-import { VoiceMicButton, VoiceTextInput } from './FormField';
+import { VoiceTextInput } from './FormField';
 
 type ExpenseCategoryKey = 'seeds' | 'fertilizer' | 'labour' | 'diesel' | 'transport' | 'other';
 
@@ -82,6 +81,7 @@ export function CropBreakEvenModal({
     Platform.OS === 'android' ? (StatusBar.currentHeight ?? 0) : 0
   );
   const locale = language === 'kn' ? 'kn-IN' : language === 'hi' ? 'hi-IN' : 'en-IN';
+  useStopVoiceOnHide(visible);
 
   const [batches, setBatches] = useState<CropBatch[]>([]);
   const [entriesByBatch, setEntriesByBatch] = useState<Record<string, CropBatchEntry[]>>({});
@@ -504,21 +504,13 @@ export function CropBreakEvenModal({
                   </View>
 
                   <Text style={styles.fieldLabel}>{t.cropOpCropNameLabel}</Text>
-                  <View style={styles.inputWithMic}>
-                    <TextInput
-                      style={[styles.input, { flex: 1 }]}
-                      value={cropName}
-                      onChangeText={setCropName}
-                      placeholder={t.cropOpCropNamePlaceholder}
-                      placeholderTextColor="#94a3b8"
-                    />
-                    <VoiceMicButton
-                      value={cropName}
-                      language={language}
-                      onChangeText={spoken => setCropName(spoken)}
-                      onStatusChange={setVoiceStatus}
-                    />
-                  </View>
+                  <VoiceTextInput
+                    value={cropName}
+                    onChangeText={setCropName}
+                    placeholder={t.cropOpCropNamePlaceholder}
+                    language={language}
+                    onStatusChange={setVoiceStatus}
+                  />
 
                   {cropQuickChips.length > 0 ? (
                     <View style={styles.chipWrap}>
@@ -919,25 +911,14 @@ export function CropBreakEvenModal({
                 ) : (
                   <>
                     <Text style={styles.fieldLabel}>{t.cropOpHarvestQtyLabel}</Text>
-                    <View style={styles.inputWithMic}>
-                      <TextInput
-                        style={[styles.input, { flex: 1 }]}
-                        value={entryQtyKgText}
-                        onChangeText={txt => setEntryQtyKgText(sanitizeTypedPrice(txt))}
-                        keyboardType="decimal-pad"
-                        placeholder="500"
-                        placeholderTextColor="#94a3b8"
-                      />
-                      <VoiceMicButton
-                        value=""
-                        language={language}
-                        onChangeText={spoken => {
-                          const num = extractSpokenPrice(spoken);
-                          if (num) setEntryQtyKgText(num);
-                        }}
-                        onStatusChange={setVoiceStatus}
-                      />
-                    </View>
+                    <VoiceTextInput
+                      value={entryQtyKgText}
+                      onChangeText={setEntryQtyKgText}
+                      numericMode="decimal"
+                      placeholder="500"
+                      language={language}
+                      onStatusChange={setVoiceStatus}
+                    />
                   </>
                 )}
 
@@ -948,35 +929,24 @@ export function CropBreakEvenModal({
                         ? t.cropOpSaleAmountLabel
                         : t.cropOpExpenseAmountLabel}
                     </Text>
-                    <View style={styles.inputWithMic}>
-                      <TextInput
-                        style={[styles.input, { flex: 1 }]}
-                        value={entryAmountText}
-                        onChangeText={txt => setEntryAmountText(sanitizeTypedPrice(txt))}
-                        keyboardType="decimal-pad"
-                        placeholder="1500"
-                        placeholderTextColor="#94a3b8"
-                      />
-                      <VoiceMicButton
-                        value=""
-                        language={language}
-                        onChangeText={spoken => {
-                          const num = extractSpokenPrice(spoken);
-                          if (num) setEntryAmountText(num);
-                        }}
-                        onStatusChange={setVoiceStatus}
-                      />
-                    </View>
+                    <VoiceTextInput
+                      value={entryAmountText}
+                      onChangeText={setEntryAmountText}
+                      numericMode="decimal"
+                      placeholder="1500"
+                      language={language}
+                      onStatusChange={setVoiceStatus}
+                    />
                   </View>
 
                   <View style={{ flex: 1 }}>
                     <Text style={styles.fieldLabel}>{t.date}</Text>
-                    <TextInput
-                      style={styles.input}
+                    <VoiceTextInput
                       value={entryDate}
                       onChangeText={setEntryDate}
                       placeholder="YYYY-MM-DD"
-                      placeholderTextColor="#94a3b8"
+                      language={language}
+                      onStatusChange={setVoiceStatus}
                     />
                   </View>
                 </View>

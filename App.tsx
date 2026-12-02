@@ -33,13 +33,15 @@ import { AuthScreen } from './src/screens/AuthScreen';
 import { AccountHubModal } from './src/screens/AccountHubModal';
 import { DeleteAccountModal } from './src/screens/DeleteAccountModal';
 import { ExportReportModal } from './src/components/ExportReportModal';
+import { AppLanguageDropdown } from './src/components/LanguageDropdown';
 import { MuddyHandsVoiceModal } from './src/components/MuddyHandsVoiceModal';
 import { OwnerLockModal } from './src/components/OwnerLockModal';
 import { WebBillReceiptView } from './src/components/WebBillReceiptView';
 import { QuickBillModal } from './src/screens/QuickBillModal';
 import { openDatabase, Crop, Entry, FinanceEntry, Harvest, MarketRecord, Plot } from './src/db/schema';
 import { BackupData } from './src/db/backupRepo';
-import { copy, Language, languages } from './src/i18n/copy';
+import { copy, Language } from './src/i18n/copy';
+import { getSpeechLocale } from './src/i18n/languageUtils';
 import { seasonLabel } from './src/i18n/vocab';
 import { ActivityFormModal } from './src/screens/ActivityFormModal';
 import { HomeScreen } from './src/screens/HomeScreen';
@@ -440,7 +442,7 @@ function MainApp() {
   const workspaceName = activeWorkspace?.name ?? 'Default Workspace';
 
   const dateLabel = new Date().toLocaleDateString(
-    language === 'kn' ? 'kn-IN' : language === 'hi' ? 'hi-IN' : 'en-IN',
+    getSpeechLocale(language),
     { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' }
   );
 
@@ -456,7 +458,11 @@ function MainApp() {
   }
 
   return (
-    <LanguageProvider language={language} setLanguage={setLanguage}>
+    <LanguageProvider
+      language={language}
+      setLanguage={setLanguage}
+      farmProfileState={profile.profile?.state}
+    >
       <SafeAreaView edges={['left', 'right']} style={shared.safe} onLayout={hideSplashIfReady}>
         <StatusBar barStyle="dark-content" backgroundColor="#FFFFFF" />
         <View style={[
@@ -485,17 +491,11 @@ function MainApp() {
               <Text style={[shared.brand, lg && shared.brandLg]} numberOfLines={1}>BS DIARY</Text>
               <Text style={[shared.brandSub, lg && shared.brandSubLg]} numberOfLines={1} ellipsizeMode="tail">BhoomiShakti · {t.tagline}</Text>
             </View>
-            <TouchableOpacity
-              style={shared.langButton}
-              onPress={() => {
-                const next: Language = language === 'en' ? 'kn' : language === 'kn' ? 'hi' : 'en';
-                setLanguage(next);
-              }}
-              accessibilityRole="button"
-              accessibilityLabel={`Change language, current is ${languages[language]}`}
-            >
-              <Text style={shared.langButtonText}>{languages[language]}</Text>
-            </TouchableOpacity>
+            <AppLanguageDropdown
+              language={language}
+              onSelect={setLanguage}
+              variant="header"
+            />
             <TouchableOpacity
               style={shared.accountButton}
               onPress={() => void handleOpenAccountHub()}

@@ -7,7 +7,6 @@ import {
   StyleSheet,
   Switch,
   Text,
-  TextInput,
   TouchableOpacity,
   View,
 } from 'react-native';
@@ -23,7 +22,7 @@ import {
 } from '../hooks/useAuth';
 import { useSync } from '../hooks/useSync';
 import { useFarmProfile } from '../hooks/useFarmProfile';
-import { FormField } from '../components/FormField';
+import { FormField, VoiceTextInput } from '../components/FormField';
 import { OwnerLockModal, type OwnerLockModalMode } from '../components/OwnerLockModal';
 import { Copy, Language } from '../i18n/copy';
 import {
@@ -747,30 +746,34 @@ export function AccountSection({
               <>
                 <View style={styles.inputGroup}>
                   <Text style={styles.inputLabel}>{t.farmerName}</Text>
-                  <View style={styles.inputWrapper}>
-                    <Ionicons name="person-outline" size={17} color={MUTED} style={styles.inputIcon} />
-                    <TextInput
-                      style={styles.textInput}
-                      placeholder={t.farmerNamePlaceholderInput}
-                      placeholderTextColor="#94A3B8"
-                      value={name}
-                      onChangeText={setName}
-                    />
-                  </View>
+                  <VoiceTextInput
+                    placeholder={t.farmerNamePlaceholderInput}
+                    placeholderTextColor="#94A3B8"
+                    value={name}
+                    onChangeText={setName}
+                    language={language}
+                    leftAdornment={
+                      <Ionicons name="person-outline" size={17} color={MUTED} style={styles.inputIcon} />
+                    }
+                    containerStyle={styles.inputWrapper}
+                    inputStyle={styles.textInput}
+                  />
                 </View>
 
                 <View style={styles.inputGroup}>
                   <Text style={styles.inputLabel}>{t.villageOrFarm}</Text>
-                  <View style={styles.inputWrapper}>
-                    <Ionicons name="home-outline" size={17} color={MUTED} style={styles.inputIcon} />
-                    <TextInput
-                      style={styles.textInput}
-                      placeholder={t.villageOrFarmPlaceholder}
-                      placeholderTextColor="#94A3B8"
-                      value={village}
-                      onChangeText={setVillage}
-                    />
-                  </View>
+                  <VoiceTextInput
+                    placeholder={t.villageOrFarmPlaceholder}
+                    placeholderTextColor="#94A3B8"
+                    value={village}
+                    onChangeText={setVillage}
+                    language={language}
+                    leftAdornment={
+                      <Ionicons name="home-outline" size={17} color={MUTED} style={styles.inputIcon} />
+                    }
+                    containerStyle={styles.inputWrapper}
+                    inputStyle={styles.textInput}
+                  />
                 </View>
               </>
             )}
@@ -778,45 +781,51 @@ export function AccountSection({
             {/* Email Field */}
             <View style={styles.inputGroup}>
               <Text style={styles.inputLabel}>{t.emailField}</Text>
-              <View style={styles.inputWrapper}>
-                <Ionicons name="mail-outline" size={17} color={MUTED} style={styles.inputIcon} />
-                <TextInput
-                  style={styles.textInput}
-                  placeholder={t.emailPlaceholder}
-                  placeholderTextColor="#94A3B8"
-                  value={email}
-                  onChangeText={setEmail}
-                  keyboardType="email-address"
-                  autoCapitalize="none"
-                />
-              </View>
+              <VoiceTextInput
+                placeholder={t.emailPlaceholder}
+                placeholderTextColor="#94A3B8"
+                value={email}
+                onChangeText={setEmail}
+                keyboardType="email-address"
+                autoCapitalize="none"
+                enableVoice={false}
+                leftAdornment={
+                  <Ionicons name="mail-outline" size={17} color={MUTED} style={styles.inputIcon} />
+                }
+                containerStyle={styles.inputWrapper}
+                inputStyle={styles.textInput}
+              />
             </View>
 
             {/* Password Field */}
             <View style={styles.inputGroup}>
               <Text style={styles.inputLabel}>{t.passwordField}</Text>
-              <View style={styles.inputWrapper}>
-                <Ionicons name="lock-closed-outline" size={17} color={MUTED} style={styles.inputIcon} />
-                <TextInput
-                  style={[styles.textInput, { paddingRight: 40 }]}
-                  placeholder={t.passwordPlaceholder}
-                  placeholderTextColor="#94A3B8"
-                  value={password}
-                  onChangeText={setPassword}
-                  secureTextEntry={!showPassword}
-                />
-                <TouchableOpacity
-                  onPress={() => setShowPassword(!showPassword)}
-                  style={styles.passwordEyeBtn}
-                  hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-                >
-                  <Ionicons
-                    name={showPassword ? 'eye-off-outline' : 'eye-outline'}
-                    size={18}
-                    color={MUTED}
-                  />
-                </TouchableOpacity>
-              </View>
+              <VoiceTextInput
+                placeholder={t.passwordPlaceholder}
+                placeholderTextColor="#94A3B8"
+                value={password}
+                onChangeText={setPassword}
+                secureTextEntry={!showPassword}
+                enableVoice={false}
+                leftAdornment={
+                  <Ionicons name="lock-closed-outline" size={17} color={MUTED} style={styles.inputIcon} />
+                }
+                rightAdornment={
+                  <TouchableOpacity
+                    onPress={() => setShowPassword(!showPassword)}
+                    style={{ padding: 6 }}
+                    hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                  >
+                    <Ionicons
+                      name={showPassword ? 'eye-off-outline' : 'eye-outline'}
+                      size={18}
+                      color={MUTED}
+                    />
+                  </TouchableOpacity>
+                }
+                containerStyle={styles.inputWrapper}
+                inputStyle={styles.textInput}
+              />
             </View>
 
             {/* Feedback Messages */}
@@ -1135,21 +1144,23 @@ export function AccountSection({
 
           <View style={[styles.inputGroup, { marginTop: 12 }]}>
             <Text style={styles.inputLabel}>{t.ownerUpiIdLabel}</Text>
-            <View style={styles.inputWrapper}>
-              <Ionicons name="at-outline" size={17} color={MUTED} style={styles.inputIcon} />
-              <TextInput
-                style={styles.textInput}
-                placeholder={t.ownerUpiIdPlaceholder}
-                placeholderTextColor="#94A3B8"
-                value={upiIdDraft}
-                onChangeText={v => {
-                  setUpiIdDraft(v);
-                  if (paymentSavedMsg) setPaymentSavedMsg('');
-                }}
-                autoCapitalize="none"
-                autoCorrect={false}
-              />
-            </View>
+            <VoiceTextInput
+              placeholder={t.ownerUpiIdPlaceholder}
+              placeholderTextColor="#94A3B8"
+              value={upiIdDraft}
+              onChangeText={v => {
+                setUpiIdDraft(v);
+                if (paymentSavedMsg) setPaymentSavedMsg('');
+              }}
+              autoCapitalize="none"
+              autoCorrect={false}
+              language={language}
+              leftAdornment={
+                <Ionicons name="at-outline" size={17} color={MUTED} style={styles.inputIcon} />
+              }
+              containerStyle={styles.inputWrapper}
+              inputStyle={styles.textInput}
+            />
           </View>
 
           <TouchableOpacity

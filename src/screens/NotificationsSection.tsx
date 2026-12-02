@@ -3,11 +3,11 @@ import {
   StyleSheet,
   Switch,
   Text,
-  TextInput,
   TouchableOpacity,
   View,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
+import { VoiceTextInput } from '../components/FormField';
 import type { Copy } from '../i18n/copy';
 import {
   getMandiAlarmTime,
@@ -296,14 +296,14 @@ export function NotificationsSection({ t }: { t: Copy }) {
           })}
         </View>
         <View style={styles.mandiCustomRow}>
-          <TextInput
+          <VoiceTextInput
             value={mandiCustomTime}
             onChangeText={setMandiCustomTime}
             placeholder={t.mandiAlarmCustomTimePlaceholder}
             placeholderTextColor="#94A3B8"
             keyboardType="numbers-and-punctuation"
             maxLength={5}
-            style={styles.mandiCustomInput}
+            containerStyle={{ flex: 1, backgroundColor: '#FFFFFF', borderColor: '#D5E2D8', borderRadius: 10 }}
           />
           <TouchableOpacity onPress={handleApplyCustomMandiTime} style={styles.mandiSetBtn}>
             <Text style={styles.mandiSetBtnText}>{t.mandiAlarmSetTimeBtn}</Text>

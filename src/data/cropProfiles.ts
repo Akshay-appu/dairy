@@ -44,27 +44,29 @@ export interface PopularCropPreset {
 }
 
 export const POPULAR_CROP_PRESETS: PopularCropPreset[] = [
-  { key: 'paddy', iconName: 'barley', defaultDays: 130, labels: { en: 'Paddy', kn: 'ಭತ್ತ', hi: 'धान' } },
-  { key: 'ragi', iconName: 'seed-outline', defaultDays: 110, labels: { en: 'Ragi', kn: 'ರಾಗಿ', hi: 'रागी' } },
-  { key: 'maize', iconName: 'corn', defaultDays: 105, labels: { en: 'Maize', kn: 'ಮೆಕ್ಕೆಜೋಳ', hi: 'मक्का' } },
-  { key: 'wheat', iconName: 'barley', defaultDays: 120, labels: { en: 'Wheat', kn: 'ಗೋಧಿ', hi: 'गेहूं' } },
-  { key: 'cotton', iconName: 'flower-outline', defaultDays: 160, labels: { en: 'Cotton', kn: 'ಹತ್ತಿ', hi: 'कपास' } },
-  { key: 'sugarcane', iconName: 'sprout-outline', defaultDays: 330, labels: { en: 'Sugarcane', kn: 'ಕಬ್ಬು', hi: 'गन्ना' } },
-  { key: 'tomato', iconName: 'food-apple-outline', defaultDays: 110, labels: { en: 'Tomato', kn: 'ಟೊಮ್ಯಾಟೊ', hi: 'टमाटर' } },
-  { key: 'chilli', iconName: 'chili-mild', defaultDays: 150, labels: { en: 'Chilli', kn: 'ಮೆಣಸಿನಕಾಯಿ', hi: 'मिर्च' } },
-  { key: 'onion', iconName: 'spa-outline', defaultDays: 125, labels: { en: 'Onion', kn: 'ಈರುಳ್ಳಿ', hi: 'प्याज' } },
-  { key: 'groundnut', iconName: 'peanut-outline', defaultDays: 115, labels: { en: 'Groundnut', kn: 'ಶೇಂಗಾ', hi: 'मूंगफली' } },
-  { key: 'arecanut', iconName: 'palm-tree', defaultDays: 180, labels: { en: 'Arecanut / Coconut', kn: 'ಅಡಿಕೆ / ತೆಂಗು', hi: 'सुपारी / नारियल' } },
-  { key: 'banana', iconName: 'fruit-cherries', defaultDays: 300, labels: { en: 'Banana', kn: 'ಬಾಳೆ', hi: 'केला' } },
+  { key: 'paddy', iconName: 'barley', defaultDays: 130, labels: { en: 'Paddy', kn: 'ಭತ್ತ', te: 'వరి', ta: 'நெல்', ml: 'നെല്ല്', hi: 'धान' } },
+  { key: 'ragi', iconName: 'seed-outline', defaultDays: 110, labels: { en: 'Ragi', kn: 'ರಾಗಿ', te: 'రాగి', ta: 'கேழ்வரகு', ml: 'റാഗി', hi: 'रागी' } },
+  { key: 'maize', iconName: 'corn', defaultDays: 105, labels: { en: 'Maize', kn: 'ಮೆಕ್ಕೆಜೋಳ', te: 'మొక్కజొన్న', ta: 'மக்காச்சோளம்', ml: 'ചോളം', hi: 'मक्का' } },
+  { key: 'wheat', iconName: 'barley', defaultDays: 120, labels: { en: 'Wheat', kn: 'ಗೋಧಿ', te: 'గోధుమ', ta: 'கோதுமை', ml: 'ഗോതമ്പ്', hi: 'गेहूं' } },
+  { key: 'cotton', iconName: 'flower-outline', defaultDays: 160, labels: { en: 'Cotton', kn: 'ಹತ್ತಿ', te: 'పత్తి', ta: 'பருத்தி', ml: 'പരുത്തി', hi: 'कपास' } },
+  { key: 'sugarcane', iconName: 'sprout-outline', defaultDays: 330, labels: { en: 'Sugarcane', kn: 'ಕಬ್ಬು', te: 'చెరకు', ta: 'கரும்பு', ml: 'കരിമ്പ്', hi: 'गन्ना' } },
+  { key: 'tomato', iconName: 'food-apple-outline', defaultDays: 110, labels: { en: 'Tomato', kn: 'ಟೊಮ್ಯಾಟೊ', te: 'టమాటా', ta: 'தக்காளி', ml: 'തക്കാളി', hi: 'टमाटर' } },
+  { key: 'chilli', iconName: 'chili-mild', defaultDays: 150, labels: { en: 'Chilli', kn: 'ಮೆಣಸಿನಕಾಯಿ', te: 'మిర్చి', ta: 'மிளகாய்', ml: 'മുളക്', hi: 'मिर्च' } },
+  { key: 'onion', iconName: 'spa-outline', defaultDays: 125, labels: { en: 'Onion', kn: 'ಈರುಳ್ಳಿ', te: 'ఉల్లిపాయ', ta: 'வெங்காயம்', ml: 'ഉള്ളി', hi: 'प्याज' } },
+  { key: 'groundnut', iconName: 'peanut-outline', defaultDays: 115, labels: { en: 'Groundnut', kn: 'ಶೇಂಗಾ', te: 'వేరుశనగ', ta: 'நிலக்கடலை', ml: 'നിലക്കടല', hi: 'मूंगफली' } },
+  { key: 'arecanut', iconName: 'palm-tree', defaultDays: 180, labels: { en: 'Arecanut / Coconut', kn: 'ಅಡಿಕೆ / ತೆಂಗು', te: 'పోక / కొబ్బరి', ta: 'பாக்கு / தென்னை', ml: 'കവുങ്ങ് / തെങ്ങ്', hi: 'सुपारी / नारियल' } },
+  { key: 'banana', iconName: 'fruit-cherries', defaultDays: 300, labels: { en: 'Banana', kn: 'ಬಾಳೆ', te: 'అరటి', ta: 'வாழை', ml: 'വാഴ', hi: 'केला' } },
 ];
+
+type LocalizedStageText = Partial<Record<Language, string>> & { en: string };
 
 type LocalizedStageTemplate = {
   stageNumber: 1 | 2 | 3 | 4;
   category: StageCategory;
   endDay: number;
-  name: Record<Language, string>;
-  irrigation: Record<Language, string>;
-  nutrition: Record<Language, string>;
+  name: LocalizedStageText;
+  irrigation: LocalizedStageText;
+  nutrition: LocalizedStageText;
 };
 
 type CropTemplate = {

@@ -10,7 +10,6 @@ import {
   StatusBar,
   StyleSheet,
   Text,
-  TextInput,
   TouchableOpacity,
   View,
 } from 'react-native';
@@ -33,6 +32,7 @@ import {
   type WalletTransaction,
 } from '../db/customerWalletsRepo';
 import type { FarmProfile } from '../db/schema';
+import { useStopVoiceOnHide } from '../hooks/useVoiceInput';
 import type { Copy, Language } from '../i18n/copy';
 import {
   buildKhataWhatsAppReminderUrl,
@@ -40,11 +40,7 @@ import {
 } from '../services/billPdf';
 import { shared } from '../styles/shared';
 import { GREEN, INK, LIGHT_GREEN, MUTED } from '../theme';
-import {
-  extractSpokenPrice,
-  resolveShopIdentity,
-  sanitizeTypedPrice,
-} from '../utils/billing';
+import { resolveShopIdentity } from '../utils/billing';
 import {
   formatINR,
   formatLongDate,
@@ -52,7 +48,7 @@ import {
   parseAmount,
   todayDateString,
 } from '../utils/format';
-import { VoiceMicButton } from './FormField';
+import { VoiceTextInput } from './FormField';
 
 type KhataFilter = 'all' | 'due' | 'bags';
 
@@ -87,6 +83,7 @@ export function CustomerKhataModal({
     Platform.OS === 'android' ? (StatusBar.currentHeight ?? 0) : 0
   );
   const locale = language === 'kn' ? 'kn-IN' : language === 'hi' ? 'hi-IN' : 'en-IN';
+  useStopVoiceOnHide(visible);
 
   const shopIdentity = useMemo(
     () => resolveShopIdentity(farmProfile, workspaceName),
@@ -627,31 +624,23 @@ export function CustomerKhataModal({
                         </TouchableOpacity>
                       </View>
 
-                      <View style={styles.amountInputWrap}>
-                        <Text style={styles.rupeePrefix}>₹</Text>
-                        <TextInput
-                          value={lumpSumText}
-                          onChangeText={v => {
-                            setLumpSumText(sanitizeTypedPrice(v));
-                            if (detailError) setDetailError('');
-                          }}
-                          placeholder="0"
-                          placeholderTextColor="#94A3B8"
-                          keyboardType="decimal-pad"
-                          style={styles.amountInput}
-                          maxLength={10}
-                        />
-                        <VoiceMicButton
-                          value=""
-                          onChangeText={spoken => {
-                            const extracted = extractSpokenPrice(spoken);
-                            if (extracted) setLumpSumText(extracted);
-                          }}
-                          language={language}
-                          compact
-                          onStatusChange={setVoiceStatus}
-                        />
-                      </View>
+                      <VoiceTextInput
+                        value={lumpSumText}
+                        onChangeText={v => {
+                          setLumpSumText(v);
+                          if (detailError) setDetailError('');
+                        }}
+                        placeholder="0"
+                        placeholderTextColor="#94A3B8"
+                        numericMode="decimal"
+                        language={language}
+                        maxLength={10}
+                        compact
+                        onStatusChange={setVoiceStatus}
+                        leftAdornment={<Text style={styles.rupeePrefix}>₹</Text>}
+                        containerStyle={styles.amountInputWrap}
+                        inputStyle={styles.amountInput}
+                      />
 
                       {/* Cash / UPI Selector */}
                       <View style={styles.methodRow}>
@@ -731,18 +720,20 @@ export function CustomerKhataModal({
               {/* 1-Tap WhatsApp Reminder & Export Statement PDF */}
               <View style={styles.card}>
                 {!selectedCustomer.customerPhone && (
-                  <View style={styles.phoneInputWrap}>
-                    <Ionicons name="call-outline" size={15} color={MUTED} />
-                    <TextInput
-                      value={waPhoneOverride}
-                      onChangeText={v => setWaPhoneOverride(v.replace(/[^0-9+ ]/g, ''))}
-                      placeholder={t.khataWhatsappPhonePlaceholder}
-                      placeholderTextColor="#94A3B8"
-                      keyboardType="phone-pad"
-                      style={styles.phoneInput}
-                      maxLength={15}
-                    />
-                  </View>
+                  <VoiceTextInput
+                    value={waPhoneOverride}
+                    onChangeText={v => setWaPhoneOverride(v.replace(/[^0-9+ ]/g, ''))}
+                    placeholder={t.khataWhatsappPhonePlaceholder}
+                    placeholderTextColor="#94A3B8"
+                    numericMode="phone"
+                    language={language}
+                    maxLength={15}
+                    compact
+                    onStatusChange={setVoiceStatus}
+                    leftAdornment={<Ionicons name="call-outline" size={15} color={MUTED} />}
+                    containerStyle={styles.phoneInputWrap}
+                    inputStyle={styles.phoneInput}
+                  />
                 )}
 
                 <View style={styles.actionBtnsRow}>
@@ -905,26 +896,30 @@ export function CustomerKhataModal({
               </View>
 
               {/* Search Bar */}
-              <View style={styles.searchWrap}>
-                <Ionicons name="search-outline" size={17} color={MUTED} />
-                <TextInput
-                  value={searchQuery}
-                  onChangeText={setSearchQuery}
-                  placeholder={t.khataSearchPlaceholder}
-                  placeholderTextColor="#94A3B8"
-                  style={styles.searchInput}
-                  maxLength={60}
-                />
-                {searchQuery.length > 0 && (
-                  <TouchableOpacity
-                    onPress={() => setSearchQuery('')}
-                    hitSlop={8}
-                    accessibilityRole="button"
-                  >
-                    <Ionicons name="close-circle" size={18} color={MUTED} />
-                  </TouchableOpacity>
-                )}
-              </View>
+              <VoiceTextInput
+                value={searchQuery}
+                onChangeText={setSearchQuery}
+                placeholder={t.khataSearchPlaceholder}
+                placeholderTextColor="#94A3B8"
+                language={language}
+                maxLength={60}
+                compact
+                onStatusChange={setVoiceStatus}
+                leftAdornment={<Ionicons name="search-outline" size={17} color={MUTED} />}
+                rightAdornment={
+                  searchQuery.length > 0 ? (
+                    <TouchableOpacity
+                      onPress={() => setSearchQuery('')}
+                      hitSlop={8}
+                      accessibilityRole="button"
+                    >
+                      <Ionicons name="close-circle" size={18} color={MUTED} />
+                    </TouchableOpacity>
+                  ) : null
+                }
+                containerStyle={styles.searchWrap}
+                inputStyle={styles.searchInput}
+              />
 
               {/* Filter Chips */}
               <View style={styles.filterRow}>

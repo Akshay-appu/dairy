@@ -9,7 +9,6 @@ import {
   StatusBar,
   StyleSheet,
   Text,
-  TextInput,
   TouchableOpacity,
   View,
 } from 'react-native';
@@ -24,12 +23,12 @@ import {
   type RateBookItem,
   type RateBookUnit,
 } from '../db/rateBookRepo';
+import { useStopVoiceOnHide } from '../hooks/useVoiceInput';
 import type { Copy, Language } from '../i18n/copy';
 import { shared } from '../styles/shared';
 import { DANGER, GREEN, INK, LIGHT_GREEN, MUTED } from '../theme';
-import { extractSpokenPrice, sanitizeTypedPrice } from '../utils/billing';
 import { formatINR, parseAmount } from '../utils/format';
-import { FormField, VoiceMicButton } from './FormField';
+import { FormField, VoiceTextInput } from './FormField';
 
 export function getRateBookUnitLabel(unit: RateBookUnit, t: Copy): string {
   switch (unit) {
@@ -73,6 +72,7 @@ export function RateBookModal({
     insets.top,
     Platform.OS === 'android' ? (StatusBar.currentHeight ?? 0) : 0
   );
+  useStopVoiceOnHide(visible);
 
   const [items, setItems] = useState<RateBookItem[]>([]);
   const [loading, setLoading] = useState(false);
@@ -377,60 +377,44 @@ export function RateBookModal({
               <View style={styles.ratesRow}>
                 <View style={{ flex: 1 }}>
                   <Text style={styles.fieldLabel}>{t.rateBookRetailRateLabel}</Text>
-                  <View style={styles.rateInputWrap}>
-                    <Text style={styles.rupeePrefix}>₹</Text>
-                    <TextInput
-                      value={retailText}
-                      onChangeText={v => {
-                        setRetailText(sanitizeTypedPrice(v));
-                        if (formError) setFormError('');
-                      }}
-                      placeholder="0"
-                      placeholderTextColor="#94A3B8"
-                      keyboardType="decimal-pad"
-                      style={styles.rateInput}
-                      maxLength={10}
-                    />
-                    <VoiceMicButton
-                      value=""
-                      onChangeText={spoken => {
-                        const extracted = extractSpokenPrice(spoken);
-                        if (extracted) setRetailText(extracted);
-                      }}
-                      language={language}
-                      compact
-                      onStatusChange={setVoiceStatus}
-                    />
-                  </View>
+                  <VoiceTextInput
+                    value={retailText}
+                    onChangeText={v => {
+                      setRetailText(v);
+                      if (formError) setFormError('');
+                    }}
+                    placeholder="0"
+                    placeholderTextColor="#94A3B8"
+                    numericMode="decimal"
+                    language={language}
+                    maxLength={10}
+                    compact
+                    onStatusChange={setVoiceStatus}
+                    leftAdornment={<Text style={styles.rupeePrefix}>₹</Text>}
+                    containerStyle={styles.rateInputWrap}
+                    inputStyle={styles.rateInput}
+                  />
                 </View>
 
                 <View style={{ flex: 1 }}>
                   <Text style={styles.fieldLabel}>{t.rateBookWholesaleRateLabel}</Text>
-                  <View style={styles.rateInputWrap}>
-                    <Text style={styles.rupeePrefix}>₹</Text>
-                    <TextInput
-                      value={wholesaleText}
-                      onChangeText={v => {
-                        setWholesaleText(sanitizeTypedPrice(v));
-                        if (formError) setFormError('');
-                      }}
-                      placeholder="0"
-                      placeholderTextColor="#94A3B8"
-                      keyboardType="decimal-pad"
-                      style={styles.rateInput}
-                      maxLength={10}
-                    />
-                    <VoiceMicButton
-                      value=""
-                      onChangeText={spoken => {
-                        const extracted = extractSpokenPrice(spoken);
-                        if (extracted) setWholesaleText(extracted);
-                      }}
-                      language={language}
-                      compact
-                      onStatusChange={setVoiceStatus}
-                    />
-                  </View>
+                  <VoiceTextInput
+                    value={wholesaleText}
+                    onChangeText={v => {
+                      setWholesaleText(v);
+                      if (formError) setFormError('');
+                    }}
+                    placeholder="0"
+                    placeholderTextColor="#94A3B8"
+                    numericMode="decimal"
+                    language={language}
+                    maxLength={10}
+                    compact
+                    onStatusChange={setVoiceStatus}
+                    leftAdornment={<Text style={styles.rupeePrefix}>₹</Text>}
+                    containerStyle={styles.rateInputWrap}
+                    inputStyle={styles.rateInput}
+                  />
                 </View>
               </View>
 
@@ -446,31 +430,23 @@ export function RateBookModal({
                   </View>
                 </View>
 
-                <View style={styles.rateInputWrap}>
-                  <Text style={styles.rupeePrefix}>₹</Text>
-                  <TextInput
-                    value={costText}
-                    onChangeText={v => {
-                      setCostText(sanitizeTypedPrice(v));
-                      if (formError) setFormError('');
-                    }}
-                    placeholder={t.rateBookCostPricePlaceholder}
-                    placeholderTextColor="#94A3B8"
-                    keyboardType="decimal-pad"
-                    style={styles.rateInput}
-                    maxLength={10}
-                  />
-                  <VoiceMicButton
-                    value=""
-                    onChangeText={spoken => {
-                      const extracted = extractSpokenPrice(spoken);
-                      if (extracted) setCostText(extracted);
-                    }}
-                    language={language}
-                    compact
-                    onStatusChange={setVoiceStatus}
-                  />
-                </View>
+                <VoiceTextInput
+                  value={costText}
+                  onChangeText={v => {
+                    setCostText(v);
+                    if (formError) setFormError('');
+                  }}
+                  placeholder={t.rateBookCostPricePlaceholder}
+                  placeholderTextColor="#94A3B8"
+                  numericMode="decimal"
+                  language={language}
+                  maxLength={10}
+                  compact
+                  onStatusChange={setVoiceStatus}
+                  leftAdornment={<Text style={styles.rupeePrefix}>₹</Text>}
+                  containerStyle={styles.rateInputWrap}
+                  inputStyle={styles.rateInput}
+                />
 
                 {marginPreviews.length > 0 && (
                   <View style={styles.marginPreviewStack}>
