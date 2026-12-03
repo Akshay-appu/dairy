@@ -153,10 +153,9 @@ export function AppLanguageDropdown({
 
   const currentLang: Language = propLanguage ?? ctx.language ?? 'en';
   const handleSelect = (code: SupportedLanguageCode) => {
+    ctx.setLanguage(code);
     if (propOnSelect) {
       propOnSelect(code);
-    } else {
-      ctx.setLanguage(code);
     }
   };
 

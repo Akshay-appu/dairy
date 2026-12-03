@@ -1,5 +1,6 @@
 import * as SQLite from 'expo-sqlite';
 import { uuidv4 } from '../utils/uuid';
+import { notifyDataChanged } from './dataChangeBus';
 
 export type WalletTransactionType = 'credit' | 'redeem';
 
@@ -204,6 +205,7 @@ export async function creditCustomerWallet(
     };
   });
 
+  notifyDataChanged('khata');
   return updatedWallet;
 }
 
@@ -278,6 +280,9 @@ export async function redeemCustomerWallet(
     };
   });
 
+  if (redeemedAmount > 0) {
+    notifyDataChanged('khata');
+  }
   return { wallet: updatedWallet, redeemedAmount };
 }
 

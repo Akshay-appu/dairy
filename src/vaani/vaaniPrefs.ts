@@ -15,6 +15,7 @@ export interface VaaniPreferences {
   selectedLang?: VaaniLang;
   selectedRole: VaaniRole;
   autoSpeak: boolean;
+  autoListenOnOpen: boolean;
   slowSpeech: boolean;
   largeText: boolean;
   savedReminders: VaaniSavedReminder[];
@@ -24,6 +25,7 @@ export interface VaaniPreferences {
 const DEFAULT_VAANI_PREFS: VaaniPreferences = {
   selectedRole: 'farmer',
   autoSpeak: true,
+  autoListenOnOpen: false,
   slowSpeech: false,
   largeText: false,
   savedReminders: [],
@@ -64,6 +66,7 @@ export function sanitizeVaaniPreferences(raw: unknown): VaaniPreferences {
     ...(selectedLang ? { selectedLang } : {}),
     selectedRole,
     autoSpeak: typeof obj.autoSpeak === 'boolean' ? obj.autoSpeak : true,
+    autoListenOnOpen: typeof obj.autoListenOnOpen === 'boolean' ? obj.autoListenOnOpen : false,
     slowSpeech: typeof obj.slowSpeech === 'boolean' ? obj.slowSpeech : false,
     largeText: typeof obj.largeText === 'boolean' ? obj.largeText : false,
     savedReminders,

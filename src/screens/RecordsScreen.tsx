@@ -12,6 +12,7 @@ import { Stat } from '../components/Stat';
 import type { MarketLocationDefaults, MarketRecord, MarketRecordInput } from '../db/marketRecordsRepo';
 import { Crop, FarmProfile, FinanceEntry, Harvest, Plot } from '../db/schema';
 import { Copy, Language } from '../i18n/copy';
+import { getSpeechLocale } from '../i18n/languageUtils';
 import { expenseCategoryLabel, incomeCategoryLabel, quantityUnitLabel, seasonLabel } from '../i18n/vocab';
 import { FinanceFormModal, FinanceFormState } from './FinanceFormModal';
 import { HarvestFormModal, HarvestFormState } from './HarvestFormModal';
@@ -81,7 +82,7 @@ export function RecordsScreen({
   onOpenExport: () => void;
   onOpenQuickBill: () => void;
 }) {
-  const locale = language === 'kn' ? 'kn-IN' : language === 'hi' ? 'hi-IN' : 'en-IN';
+  const locale = getSpeechLocale(language);
 
   const totalExpenses = useMemo(() => finance.items.filter(f => f.type === 'expense').reduce((sum, f) => sum + f.amount, 0), [finance.items]);
   const totalIncome = useMemo(() => finance.items.filter(f => f.type === 'income').reduce((sum, f) => sum + f.amount, 0), [finance.items]);

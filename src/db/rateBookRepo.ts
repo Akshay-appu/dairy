@@ -1,5 +1,6 @@
 import * as SQLite from 'expo-sqlite';
 import { uuidv4 } from '../utils/uuid';
+import { notifyDataChanged } from './dataChangeBus';
 
 export type RateBookUnit = 'kg' | 'box' | 'crate' | 'bundle' | 'pcs';
 export type PricingTier = 'retail' | 'wholesale';
@@ -130,6 +131,7 @@ export async function upsertRateBookItem(
       existing.id,
       workspaceId
     );
+    notifyDataChanged('ratebook');
     return hydrate({
       ...existing,
       name,
@@ -155,6 +157,7 @@ export async function upsertRateBookItem(
     now,
     now
   );
+  notifyDataChanged('ratebook');
   return {
     id,
     workspaceId,
@@ -174,4 +177,5 @@ export async function deleteRateBookItem(
   workspaceId: string = 'default'
 ): Promise<void> {
   await db.runAsync('DELETE FROM rate_book_items WHERE id = ? AND workspaceId = ?', id, workspaceId);
+  notifyDataChanged('ratebook');
 }

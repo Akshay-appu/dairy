@@ -10,6 +10,7 @@ export const languages: Record<Language, string> = {
 };
 
 export type Copy = {
+  brandName: string; vaani: string;
   tagline: string; greeting: string; intro: string; addActivity: string;
   activities: string; plots: string; season: string; recentActivities: string;
   viewAll: string; noActivities: string; startDiary: string; farmerTools: string;
@@ -1318,6 +1319,7 @@ export type Copy = {
 
 const baseCopy: Record<'en' | 'kn' | 'hi', Copy> = {
   en: {
+    brandName: 'BS VAANI', vaani: 'Vaani',
     tagline: "Every Farm's Story, All in One Diary",
     greeting: 'Your farm, your story.',
     intro: 'Keep your daily farm activities, expenses and season records together.',
@@ -2646,6 +2648,7 @@ const baseCopy: Record<'en' | 'kn' | 'hi', Copy> = {
     muddyErrTitle: 'Entry #{num}: Please enter an activity title.',
   },
   kn: {
+    brandName: 'ಬಿಎಸ್ ವಾಣಿ', vaani: 'ವಾಣಿ',
     tagline: 'ಪ್ರತಿ ಹೊಲದ ಕಥೆ, ಒಂದೇ ಡೈರಿಯಲ್ಲಿ',
     greeting: 'ನಿಮ್ಮ ಹೊಲ, ನಿಮ್ಮ ಕಥೆ.',
     intro: 'ನಿಮ್ಮ ದೈನಂದಿನ ಕೃಷಿ ಕೆಲಸಗಳು, ಖರ್ಚುಗಳು ಮತ್ತು ಋತುವಿನ ದಾಖಲೆಗಳನ್ನು ಒಂದೇ ಸ್ಥಳದಲ್ಲಿ ಇಡಿ.',
@@ -3974,6 +3977,7 @@ const baseCopy: Record<'en' | 'kn' | 'hi', Copy> = {
     muddyErrTitle: 'ದಾಖಲೆ #{num}: ದಯವಿಟ್ಟು ಚಟುವಟಿಕೆಯ ಶೀರ್ಷಿಕೆ ನಮೂದಿಸಿ.',
   },
   hi: {
+    brandName: 'बीएस वाणी', vaani: 'वाणी',
     tagline: 'हर खेत की कहानी, एक ही डायरी में',
     greeting: 'आपका खेत, आपकी कहानी।',
     intro: 'अपने रोज़ के कृषि कार्य, खर्च और मौसम के रिकॉर्ड एक जगह रखें।',
@@ -5304,6 +5308,8 @@ const baseCopy: Record<'en' | 'kn' | 'hi', Copy> = {
 };
 
 const teCopy: Partial<Copy> = {
+  brandName: 'బిఎస్ వాణి',
+  vaani: 'వాణి',
   tagline: 'ప్రతి పొలం కథ, ఒకే డైరీలో',
   greeting: 'మీ పొలం, మీ కథ.',
   intro: 'మీ రోజువారీ వ్యవసాయ పనులు, ఖర్చులు మరియు సీజన్ రికార్డులను ఒకే చోట ఉంచండి.',
@@ -5423,6 +5429,8 @@ const teCopy: Partial<Copy> = {
 };
 
 const taCopy: Partial<Copy> = {
+  brandName: 'பிஎஸ் வாணி',
+  vaani: 'வாணி',
   tagline: 'ஒவ்வொரு பண்ணையின் கதையும் ஒரே நாட்குறிப்பில்',
   greeting: 'உங்கள் பண்ணை, உங்கள் கதை.',
   intro: 'தினசரி விவசாய பணிகள், செலவுகள் மற்றும் பருவ பதிவுகளை ஒரே இடத்தில் வையுங்கள்.',
@@ -5542,6 +5550,8 @@ const taCopy: Partial<Copy> = {
 };
 
 const mlCopy: Partial<Copy> = {
+  brandName: 'ബിഎസ് വാണി',
+  vaani: 'വാണി',
   tagline: 'ഓരോ കൃഷിയിടത്തിന്റെയും കഥ, ഒറ്റ ഡയറിയിൽ',
   greeting: 'നിങ്ങളുടെ കൃഷിയിടം, നിങ്ങളുടെ കഥ.',
   intro: 'ദൈനംദിന കൃഷിപ്പണികളും ചെലവുകളും വിളവെടുപ്പ് രേഖകളും ഒരിടത്ത് സൂക്ഷിക്കുക.',

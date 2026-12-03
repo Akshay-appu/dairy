@@ -13,7 +13,14 @@ import * as SQLite from 'expo-sqlite';
 import * as WebBrowser from 'expo-web-browser';
 import { ErrorBoundary } from './src/components/ErrorBoundary';
 import { AlertModal } from './src/components/AlertModal';
-import { LanguageProvider } from './src/i18n/LanguageContext';
+import {
+  getLocalizedBrandTitle,
+  getLocalizedVaaniTabLabel,
+  LanguageProvider,
+  languageToVaaniLang,
+} from './src/i18n/LanguageContext';
+import type { VaaniLang } from './src/vaani/types';
+import { BsVaaniLogo } from './src/components/BsVaaniLogo';
 import { useCrossPlatformAlert } from './src/hooks/useCrossPlatformAlert';
 import { useResponsive } from './src/hooks/useResponsive';
 import { useActivities } from './src/hooks/useActivities';
@@ -40,6 +47,8 @@ import { WebBillReceiptView } from './src/components/WebBillReceiptView';
 import { QuickBillModal } from './src/screens/QuickBillModal';
 import { openDatabase, Crop, Entry, FinanceEntry, Harvest, MarketRecord, Plot } from './src/db/schema';
 import { BackupData } from './src/db/backupRepo';
+import { subscribeDataChanged } from './src/db/dataChangeBus';
+import { loadVaaniPreferences } from './src/vaani/vaaniPrefs';
 import { copy, Language } from './src/i18n/copy';
 import { getSpeechLocale } from './src/i18n/languageUtils';
 import { seasonLabel } from './src/i18n/vocab';
@@ -138,6 +147,7 @@ function MainApp() {
   const [tab, setTab] = useState<Tab>('Home');
   const [recordsSection, setRecordsSection] = useState<RecordsSection>('overview');
   const [language, setLanguage] = useState<Language>('en');
+  const [vaaniLang, setVaaniLang] = useState<VaaniLang>('en-IN');
   const [showAdd, setShowAdd] = useState(false);
   const [editingEntryId, setEditingEntryId] = useState<number | null>(null);
   const [title, setTitle] = useState('');
@@ -151,6 +161,7 @@ function MainApp() {
   const [showQuickBill, setShowQuickBill] = useState(false);
   const [showMuddyHandsVoice, setShowMuddyHandsVoice] = useState(false);
   const [muddyHandsAutoStart, setMuddyHandsAutoStart] = useState(false);
+  const [vaaniAutoStart, setVaaniAutoStart] = useState(false);
   const [showAccountHub, setShowAccountHub] = useState(false);
   const [showAccountLockModal, setShowAccountLockModal] = useState(false);
   const [ownerLockEnabled, setOwnerLockEnabled] = useState(false);
@@ -185,6 +196,39 @@ function MainApp() {
     ]);
   }, [activities, profile, plots, crops, finance, harvests, marketRecords]);
 
+  // Real-Time Cross-Screen Reactivity: refresh entity lists immediately whenever
+  // any SQLite repo (Vaani, Quick Bill, Khata, Diary, Muddy-Hands, Drive Restore) writes.
+  useEffect(() => {
+    if (!dbReady || !db) return;
+    let timer: ReturnType<typeof setTimeout> | null = null;
+    const unsubscribe = subscribeDataChanged(() => {
+      if (timer) clearTimeout(timer);
+      timer = setTimeout(() => {
+        timer = null;
+        void refreshAllEntities();
+      }, 60);
+    });
+    return () => {
+      unsubscribe();
+      if (timer) clearTimeout(timer);
+    };
+  }, [db, dbReady, refreshAllEntities]);
+
+  // Hands-Free "Auto-Listen on App Open" for native Android/iOS (OFF by default on web)
+  useEffect(() => {
+    if (Platform.OS === 'web') return;
+    let alive = true;
+    void loadVaaniPreferences().then(prefs => {
+      if (alive && prefs.autoListenOnOpen) {
+        setTab('Vaani');
+        setVaaniAutoStart(true);
+      }
+    });
+    return () => {
+      alive = false;
+    };
+  }, []);
+
   // Shared lock between sync and account deletion: deletion sets this true
   // for its whole duration so neither the periodic sync interval nor a
   // manual "Sync Now" click can recreate cloud documents mid-deletion.
@@ -196,6 +240,14 @@ function MainApp() {
   const accountDeletion = useAccountDeletion(db, ownerId, auth.user, sync.syncingRef, syncPausedRef);
 
   const t = useMemo(() => copy[language], [language]);
+  const localizedBrand = useMemo(
+    () => getLocalizedBrandTitle(language, vaaniLang),
+    [language, vaaniLang]
+  );
+  const localizedVaaniTab = useMemo(
+    () => getLocalizedVaaniTabLabel(language, vaaniLang),
+    [language, vaaniLang]
+  );
 
   useEffect(() => {
     let alive = true;
@@ -240,31 +292,32 @@ function MainApp() {
   }, []);
 
   useEffect(() => {
-    const triggerIfMuddyHands = (url: string | null | undefined) => {
-      if (!isMuddyHandsDeepLink(url)) return;
-      setMuddyHandsAutoStart(true);
-      setShowMuddyHandsVoice(true);
+    const triggerFromDeepLink = (url: string | null | undefined) => {
+      if (isVaaniSmartEarDeepLink(url) || isMuddyHandsDeepLink(url)) {
+        setTab('Vaani');
+        setVaaniAutoStart(true);
+      }
     };
 
     let alive = true;
     void Linking.getInitialURL()
       .then(initialUrl => {
         if (!alive) return;
-        triggerIfMuddyHands(initialUrl);
+        triggerFromDeepLink(initialUrl);
       })
       .catch(() => {});
 
     if (Platform.OS === 'web' && typeof window !== 'undefined') {
-      triggerIfMuddyHands(window.location.href);
+      triggerFromDeepLink(window.location.href);
     }
 
     const sub = Linking.addEventListener('url', event => {
-      triggerIfMuddyHands(event.url);
+      triggerFromDeepLink(event.url);
     });
 
     const handleWebHashChange = () => {
       if (typeof window !== 'undefined') {
-        triggerIfMuddyHands(window.location.href);
+        triggerFromDeepLink(window.location.href);
       }
     };
     if (Platform.OS === 'web' && typeof window !== 'undefined') {
@@ -462,6 +515,8 @@ function MainApp() {
     <LanguageProvider
       language={language}
       setLanguage={setLanguage}
+      vaaniLang={vaaniLang}
+      setVaaniLang={setVaaniLang}
       farmProfileState={profile.profile?.state}
     >
       <SafeAreaView edges={['left', 'right']} style={shared.safe} onLayout={hideSplashIfReady}>
@@ -474,27 +529,16 @@ function MainApp() {
           }
         ]}>
           <View style={[shared.headerInner, { maxWidth: contentMaxWidth, paddingHorizontal: horizontalPadding }]}>
-            <View style={shared.brandMark} accessibilityLabel="BS Vaani — BhoomiShakti">
-              <MaterialCommunityIcons
-                name="sprout"
-                size={12}
-                color="#C8F7C5"
-                style={shared.brandSproutAccent}
-              />
-              <MaterialCommunityIcons
-                name="book-open-page-variant"
-                size={22}
-                color="#FFFFFF"
-                style={shared.brandBookIcon}
-              />
-            </View>
+            <BsVaaniLogo
+              size={42}
+              accessibilityLabel={`${localizedBrand} — BhoomiShakti`}
+            />
             <View style={{ flex: 1, minWidth: 0, flexShrink: 1, marginRight: 8 }}>
-              <Text style={[shared.brand, lg && shared.brandLg]} numberOfLines={1}>BS VAANI</Text>
+              <Text style={[shared.brand, lg && shared.brandLg]} numberOfLines={1}>{localizedBrand}</Text>
               <Text style={[shared.brandSub, lg && shared.brandSubLg]} numberOfLines={1} ellipsizeMode="tail">BhoomiShakti · {t.tagline}</Text>
             </View>
             <AppLanguageDropdown
               language={language}
-              onSelect={setLanguage}
               variant="header"
             />
             <TouchableOpacity
@@ -526,7 +570,9 @@ function MainApp() {
             lg={lg}
             horizontalPadding={horizontalPadding}
             contentMaxWidth={contentMaxWidth}
-            onFinanceSaved={() => void finance.refresh()}
+            autoStartSmartEar={vaaniAutoStart}
+            onConsumeAutoStart={() => setVaaniAutoStart(false)}
+            onFinanceSaved={() => void refreshAllEntities()}
             onShowAlert={(alertTitle, alertMsg) => showAlert(alertTitle, alertMsg)}
           />
         ) : (
@@ -551,6 +597,7 @@ function MainApp() {
             workspaceName={workspaceName}
             workspaceId={activeWsId}
             db={db}
+            ownerId={ownerId}
             farmProfile={profile.profile}
             financeTotals={{ totalIncome, totalExpenses, netBalance }}
             currentSeasonLabel={crops.items.length ? seasonLabel(language, crops.items[0].season) : ''}
@@ -561,6 +608,8 @@ function MainApp() {
             onOpenMarket={openMarketLedger}
             onOpenQuickBill={() => setShowQuickBill(true)}
             onOpenVoiceLog={openMuddyHandsManual}
+            onOpenVaani={() => setTab('Vaani')}
+            onDataSaved={() => void refreshAllEntities()}
           />
         )}
         {tab === 'Diary' && (
@@ -640,7 +689,10 @@ function MainApp() {
             t={t}
             lg={lg}
             language={language}
-            onLanguageChange={setLanguage}
+            onLanguageChange={next => {
+              setLanguage(next);
+              setVaaniLang(languageToVaaniLang(next));
+            }}
             backup={backup}
             workspaces={workspaces.workspaces}
             activeWorkspaceId={workspaces.activeWorkspaceId}
@@ -661,7 +713,7 @@ function MainApp() {
           {([
             ['Home', tab === 'Home' ? 'home' : 'home-outline', t.home, 'ionic'],
             ['Diary', tab === 'Diary' ? 'book' : 'book-outline', t.diary, 'ionic'],
-            ['Vaani', tab === 'Vaani' ? 'mic' : 'mic-outline', 'Vaani', 'ionic'],
+            ['Vaani', tab === 'Vaani' ? 'mic' : 'mic-outline', localizedVaaniTab, 'ionic'],
             ['Farm', tab === 'Farm' ? 'sprout' : 'sprout-outline', t.farm, 'mci'],
             ['Records', tab === 'Records' ? 'bar-chart' : 'bar-chart-outline', t.records, 'ionic'],
             ['More', tab === 'More' ? 'ellipsis-horizontal' : 'ellipsis-horizontal-outline', t.more, 'ionic'],
@@ -827,6 +879,31 @@ function MainApp() {
     </SafeAreaView>
   </LanguageProvider>
   );
+}
+
+function isVaaniSmartEarDeepLink(url: string | null | undefined): boolean {
+  if (!url) return false;
+  const lower = url.trim().toLowerCase();
+  if (!lower) return false;
+  if (/^bsdiary:\/\/\/?vaani(?:[/?#]|$)/.test(lower)) return true;
+  if (/#\/?vaani(?:[/?]|$)/.test(lower)) return true;
+  try {
+    const parsed = Linking.parse(url.trim());
+    const host = (parsed.hostname || '').toLowerCase();
+    const pathPart = (parsed.path || '').replace(/^\/+|\/+$/g, '').toLowerCase();
+    if (host === 'vaani' || pathPart === 'vaani') return true;
+    const actionParam = parsed.queryParams?.action;
+    if (
+      (typeof actionParam === 'string' && actionParam.toLowerCase() === 'vaani') ||
+      (Array.isArray(actionParam) &&
+        actionParam.some(v => typeof v === 'string' && v.toLowerCase() === 'vaani'))
+    ) {
+      return true;
+    }
+  } catch {
+    if (/[?&]action=vaani(?:&|#|$)/.test(lower)) return true;
+  }
+  return false;
 }
 
 function isMuddyHandsDeepLink(url: string | null | undefined): boolean {

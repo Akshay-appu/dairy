@@ -7,6 +7,11 @@ const {
   withStringsXml,
 } = require('expo/config-plugins');
 
+const VAANI_SHORTCUT_ID = 'bs_vaani_smart_ear';
+const VAANI_SHORTCUT_URI = 'bsdiary://vaani';
+const VAANI_SHORT_LABEL_KEY = 'bs_vaani_shortcut_short_label';
+const VAANI_LONG_LABEL_KEY = 'bs_vaani_shortcut_long_label';
+
 const SHORTCUT_ID = 'muddy_hands_voice';
 const SHORTCUT_URI = 'bsdiary://muddy-hands';
 const SHORT_LABEL_KEY = 'muddy_hands_shortcut_short_label';
@@ -14,6 +19,16 @@ const LONG_LABEL_KEY = 'muddy_hands_shortcut_long_label';
 
 const SHORTCUTS_XML = `<?xml version="1.0" encoding="utf-8"?>
 <shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+  <shortcut
+    android:shortcutId="${VAANI_SHORTCUT_ID}"
+    android:enabled="true"
+    android:icon="@mipmap/ic_launcher"
+    android:shortcutShortLabel="@string/${VAANI_SHORT_LABEL_KEY}"
+    android:shortcutLongLabel="@string/${VAANI_LONG_LABEL_KEY}">
+    <intent
+      android:action="android.intent.action.VIEW"
+      android:data="${VAANI_SHORTCUT_URI}" />
+  </shortcut>
   <shortcut
     android:shortcutId="${SHORTCUT_ID}"
     android:enabled="true"
@@ -31,6 +46,8 @@ function withMuddyHandsStrings(config) {
   return withStringsXml(config, modConfig => {
     modConfig.modResults = AndroidConfig.Strings.setStringItem(
       [
+        { $: { name: VAANI_SHORT_LABEL_KEY }, _: 'BS Vaani Voice' },
+        { $: { name: VAANI_LONG_LABEL_KEY }, _: 'Open BS Vaani Smart Ear' },
         { $: { name: SHORT_LABEL_KEY }, _: 'Muddy-Hands Voice' },
         { $: { name: LONG_LABEL_KEY }, _: 'Muddy-Hands Voice Log' },
       ],

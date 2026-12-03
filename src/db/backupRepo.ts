@@ -1,4 +1,5 @@
 import * as SQLite from 'expo-sqlite';
+import { notifyDataChanged } from './dataChangeBus';
 import {
   Crop,
   CropSchedule,
@@ -976,4 +977,5 @@ export async function restoreBackup(db: SQLite.SQLiteDatabase, data: BackupData,
   if (data.vaaniPreferences) {
     await restoreVaaniPreferences(data.vaaniPreferences);
   }
+  notifyDataChanged('backup');
 }

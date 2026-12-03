@@ -2,8 +2,10 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import {
   geocodePlaceName,
   getUserLocation,
+  localizePlaceLabel,
 } from './locationService';
 import { VaaniLang, VaaniLocation } from './types';
+import { getLocalizedUnits } from './vaaniI18n';
 
 export interface WeatherSummary {
   locationLabel: string;
@@ -151,9 +153,11 @@ function formatSpoilageAdvisory(w: WeatherSummary, lang: VaaniLang): string {
 }
 
 export function formatWeatherReply(w: WeatherSummary, lang: VaaniLang): string {
+  const u = getLocalizedUnits(lang);
+  const locLabel = localizePlaceLabel(w.placeName, w.district, w.state, lang);
   const cacheStamp = w.isOfflineCache ? formatCacheTimestamp(w.cachedAtIso) : '';
   const offlinePrefix = w.isOfflineCache
-    ? `[Offline Cached${cacheStamp ? ` • ${cacheStamp}` : ''}] `
+    ? `[${u.offlineCached}${cacheStamp ? ` • ${cacheStamp}` : ''}] `
     : '';
   const spoilageNote = formatSpoilageAdvisory(w, lang);
 
@@ -162,43 +166,43 @@ export function formatWeatherReply(w: WeatherSummary, lang: VaaniLang): string {
       const sprayAdvice = w.safeToSpray
         ? 'ಔಷಧಿ ಸಿಂಪಡಣೆಗೆ ಈಗ ಅನುಕೂಲಕರವಾಗಿದೆ.'
         : 'ಮಳೆ ಅಥವಾ ಗಾಳಿ ಸಾಧ್ಯತೆ ಇರುವುದರಿಂದ ಸಿಂಪಡಣೆಯನ್ನು ಮುಂದೂಡಿ.';
-      return `${offlinePrefix}${w.locationLabel} ಹವಾಮಾನ: ತಾಪಮಾನ ${w.tempC}°C, ತೇವಾಂಶ ${w.humidity}%, ಗಾಳಿ ${w.windKmh} ಕಿ.ಮೀ/ಗಂ, ಮುಂದಿನ 6 ಗಂಟೆ ಮಳೆ ಸಾಧ್ಯತೆ ${w.rainProbNext6h}%. ${sprayAdvice}${spoilageNote}`;
+      return `${offlinePrefix}${locLabel} ಹವಾಮಾನ: ತಾಪಮಾನ ${w.tempC}°C, ತೇವಾಂಶ ${w.humidity}%, ಗಾಳಿ ${w.windKmh} ${u.kmPerHour}, ಮುಂದಿನ 6 ಗಂಟೆ ಮಳೆ ಸಾಧ್ಯತೆ ${w.rainProbNext6h}%. ${sprayAdvice}${spoilageNote}`;
     }
     case 'kn-en': {
       const sprayAdvice = w.safeToSpray
         ? 'Eega aushadhi spray maadakke safe time ide.'
         : 'Male athava gaali jaasti iruvudarinda spray swalpa mundoodi.';
-      return `${offlinePrefix}${w.locationLabel} havamana: Temp ${w.tempC}°C, humidity ${w.humidity}%, gaali ${w.windKmh} km/h, mundina 6 gante male chance ${w.rainProbNext6h}%. ${sprayAdvice}${spoilageNote}`;
+      return `${offlinePrefix}${locLabel} havamana: Temp ${w.tempC}°C, humidity ${w.humidity}%, gaali ${w.windKmh} km/h, mundina 6 gante male chance ${w.rainProbNext6h}%. ${sprayAdvice}${spoilageNote}`;
     }
     case 'te-IN': {
       const sprayAdvice = w.safeToSpray
         ? 'ఇప్పుడు మందు పిచికారీ చేయడానికి వాతావరణం అనుకూలంగా ఉంది.'
         : 'వర్షం లేదా బలమైన గాలి అవకాశం ఉన్నందున పిచికారీని వాయిదా వేయండి.';
-      return `${offlinePrefix}${w.locationLabel} వాతావరణం: ఉష్ణోగ్రత ${w.tempC}°C, తేమ ${w.humidity}%, గాలి ${w.windKmh} కి.మీ/గం, రాబోయే 6 గంటల్లో వర్షం అవకాశం ${w.rainProbNext6h}%. ${sprayAdvice}${spoilageNote}`;
+      return `${offlinePrefix}${locLabel} వాతావరణం: ఉష్ణోగ్రత ${w.tempC}°C, తేమ ${w.humidity}%, గాలి ${w.windKmh} ${u.kmPerHour}, రాబోయే 6 గంటల్లో వర్షం అవకాశం ${w.rainProbNext6h}%. ${sprayAdvice}${spoilageNote}`;
     }
     case 'ta-IN': {
       const sprayAdvice = w.safeToSpray
         ? 'இப்போது மருந்து தெளிக்க ஏற்ற வானிலை உள்ளது.'
         : 'மழை அல்லது காற்று வாய்ப்பு உள்ளதால் தெளிப்பை ஒத்திவைக்கவும்.';
-      return `${offlinePrefix}${w.locationLabel} வானிலை: வெப்பநிலை ${w.tempC}°C, ஈரப்பதம் ${w.humidity}%, காற்று ${w.windKmh} கி.மீ/மணி, அடுத்த 6 மணி மழை வாய்ப்பு ${w.rainProbNext6h}%. ${sprayAdvice}${spoilageNote}`;
+      return `${offlinePrefix}${locLabel} வானிலை: வெப்பநிலை ${w.tempC}°C, ஈரப்பதம் ${w.humidity}%, காற்று ${w.windKmh} ${u.kmPerHour}, அடுத்த 6 மணி மழை வாய்ப்பு ${w.rainProbNext6h}%. ${sprayAdvice}${spoilageNote}`;
     }
     case 'ml-IN': {
       const sprayAdvice = w.safeToSpray
         ? 'ഇപ്പോൾ മരുന്ന് തളിക്കാൻ അനുയോജ്യമായ കാലാവസ്ഥയാണ്.'
         : 'മഴയോ ശക്തമായ കാറ്റോ ഉണ്ടാകാൻ സാധ്യതയുള്ളതിനാൽ സ്പ്രേ ചെയ്യുന്നത് മാറ്റിവയ്ക്കുക.';
-      return `${offlinePrefix}${w.locationLabel} കാലാവസ്ഥ: താപനില ${w.tempC}°C, ഈർപ്പം ${w.humidity}%, കാറ്റ് ${w.windKmh} കി.മീ/മണിക്കൂർ, അടുത്ത 6 മണിക്കൂറിൽ മഴ സാധ്യത ${w.rainProbNext6h}%. ${sprayAdvice}${spoilageNote}`;
+      return `${offlinePrefix}${locLabel} കാലാവസ്ഥ: താപനില ${w.tempC}°C, ഈർപ്പം ${w.humidity}%, കാറ്റ് ${w.windKmh} ${u.kmPerHour}, അടുത്ത 6 മണിക്കൂറിൽ മഴ സാധ്യത ${w.rainProbNext6h}%. ${sprayAdvice}${spoilageNote}`;
     }
     case 'hi-IN': {
       const sprayAdvice = w.safeToSpray
         ? 'अभी छिड़काव के लिए मौसम सुरक्षित है।'
         : 'बारिश या तेज हवा की संभावना है, इसलिए छिड़काव अभी टालें।';
-      return `${offlinePrefix}${w.locationLabel} मौसम: तापमान ${w.tempC}°C, नमी ${w.humidity}%, हवा ${w.windKmh} किमी/घंटा, अगले 6 घंटे बारिश की संभावना ${w.rainProbNext6h}%। ${sprayAdvice}${spoilageNote}`;
+      return `${offlinePrefix}${locLabel} मौसम: तापमान ${w.tempC}°C, नमी ${w.humidity}%, हवा ${w.windKmh} ${u.kmPerHour}, अगले 6 घंटे बारिश की संभावना ${w.rainProbNext6h}%। ${sprayAdvice}${spoilageNote}`;
     }
     default: {
       const sprayAdvice = w.safeToSpray
         ? 'Conditions are good for spraying right now.'
         : 'Hold off on spraying due to expected rain or higher wind.';
-      return `${offlinePrefix}${w.locationLabel} live weather: ${w.tempC}°C, humidity ${w.humidity}%, wind ${w.windKmh} km/h, and ${w.rainProbNext6h}% rain chance over the next 6 hours. ${sprayAdvice}${spoilageNote}`;
+      return `${offlinePrefix}${locLabel} live weather: ${w.tempC}°C, humidity ${w.humidity}%, wind ${w.windKmh} km/h, and ${w.rainProbNext6h}% rain chance over the next 6 hours. ${sprayAdvice}${spoilageNote}`;
     }
   }
 }

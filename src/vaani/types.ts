@@ -1,3 +1,5 @@
+import type { SplitDraftAction } from '../utils/voiceSplitter';
+
 export type VaaniLang =
   | 'en-IN'
   | 'kn-IN'
@@ -30,8 +32,23 @@ export type VaaniIntent =
   | 'ledger'
   | 'patti_calc'
   | 'quick_entry'
+  | 'auction_copilot'
+  | 'spoilage_shield'
+  | 'khata_witness'
+  | 'tempo_pool'
+  | 'farm_log'
   | 'ambiguous'
   | 'out_of_scope';
+
+export type PattiAuditStatus = 'fair' | 'caution' | 'high_alert';
+
+export interface PattiAuditInfo {
+  status: PattiAuditStatus;
+  title: string;
+  detail: string;
+  commissionPct: number;
+  totalDeductionPct: number;
+}
 
 export interface SourceCitation {
   name: string;
@@ -51,6 +68,7 @@ export interface KnowledgeDoc {
 export interface SouthIndianMarket {
   id: string;
   name: string;
+  localizedName?: Record<VaaniLang, string>;
   district: string;
   state: string;
   lat: number;
@@ -67,6 +85,7 @@ export interface MandiMarketQuote {
 export interface MandiRecord {
   id: string;
   crop: string;
+  localizedCrop?: Record<VaaniLang, string>;
   category: 'vegetable' | 'fruit' | 'staple';
   aliases: string[];
   unit: string;
@@ -95,6 +114,24 @@ export interface SuggestedFinanceEntry {
   notes: string;
 }
 
+export interface SuggestedKhataEntry {
+  customerName: string;
+  amount: number;
+  itemNote: string;
+  date: string;
+  customerPhone?: string | null;
+  witnessSlipText: string;
+}
+
+export interface SuggestedFarmLogBundle {
+  rawTranscript: string;
+  actions: SplitDraftAction[];
+  summaryLines: string[];
+  diaryCount: number;
+  financeCount: number;
+  totalFinanceAmount: number;
+}
+
 export interface VaaniLocation {
   latitude: number;
   longitude: number;
@@ -111,10 +148,18 @@ export interface VaaniReply {
   intent: VaaniIntent;
   text: string;
   spokenText: string;
+  replyLang?: VaaniLang;
   sources: SourceCitation[];
   trustBadge: TrustBadge;
   suggestedReminder?: SuggestedReminder;
   suggestedFinanceEntry?: SuggestedFinanceEntry;
+  suggestedKhataEntry?: SuggestedKhataEntry;
+  suggestedFarmLog?: SuggestedFarmLogBundle;
+  auditStatus?: PattiAuditStatus;
+  pattiAudit?: PattiAuditInfo;
+  shareText?: string;
+  shareLabel?: string;
+  expectsFollowUp?: boolean;
   disambiguationOptions?: string[];
   isFallback?: boolean;
 }
@@ -124,11 +169,21 @@ export interface ChatMessage {
   role: 'user' | 'assistant';
   text: string;
   spokenText?: string;
+  replyLang?: VaaniLang;
+  /** Original user query that triggered this assistant message so switching languages re-localizes instantly */
+  sourceQuery?: string;
   timestamp: string;
   trustBadge?: TrustBadge;
   sources?: SourceCitation[];
   suggestedReminder?: SuggestedReminder;
   suggestedFinanceEntry?: SuggestedFinanceEntry;
+  suggestedKhataEntry?: SuggestedKhataEntry;
+  suggestedFarmLog?: SuggestedFarmLogBundle;
+  auditStatus?: PattiAuditStatus;
+  pattiAudit?: PattiAuditInfo;
+  shareText?: string;
+  shareLabel?: string;
+  expectsFollowUp?: boolean;
   disambiguationOptions?: string[];
   isFallback?: boolean;
 }

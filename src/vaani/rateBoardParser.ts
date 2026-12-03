@@ -1,5 +1,6 @@
 import { todayDateString } from '../utils/format';
 import { VaaniLang } from './types';
+import { getLocalizedUnits, localizeCropByNameOrId } from './vaaniI18n';
 
 export interface RateBoardItem {
   name: string;
@@ -59,25 +60,28 @@ export function formatDailyRateBoard(
   lang: VaaniLang,
   locationLabel?: string
 ): string {
+  const u = getLocalizedUnits(lang);
   const today = todayDateString();
   const locPart = locationLabel ? ` • ${locationLabel}` : '';
-  const rows = items.map((it) => `• ${it.name}: ₹${it.price}/kg`).join('\n');
+  const rows = items
+    .map((it) => `• ${localizeCropByNameOrId(it.name, lang)}: ₹${it.price}${u.perKg}`)
+    .join('\n');
 
   switch (lang) {
     case 'kn-IN':
-      return `📋 ಇಂದಿನ ದರ ಪಟ್ಟಿ (${today}${locPart})\n${rows}\n\nWhatsApp ನಲ್ಲಿ ಹಂಚಿಕೊಳ್ಳಲು ಕೆಳಗಿನ Share ಬಟನ್ ಒತ್ತಿ.`;
+      return `ಇಂದಿನ ದರ ಪಟ್ಟಿ (${today}${locPart})\n${rows}\n\nವಾಟ್ಸಾಪ್‌ನಲ್ಲಿ ಹಂಚಿಕೊಳ್ಳಲು ಕೆಳಗಿನ ಹಂಚಿ ಬಟನ್ ಒತ್ತಿ.`;
     case 'kn-en':
-      return `📋 Indina Daily Rate Board (${today}${locPart})\n${rows}\n\nWhatsApp nalli share maadakke kelagina Share button otti.`;
+      return `Indina Daily Rate Board (${today}${locPart})\n${rows}\n\nWhatsApp nalli share maadakke kelagina Share button otti.`;
     case 'te-IN':
-      return `📋 నేటి రేట్ బోర్డ్ (${today}${locPart})\n${rows}\n\nWhatsApp లో షేర్ చేయడానికి కింద Share నొక్కండి.`;
+      return `నేటి ధరల పట్టిక (${today}${locPart})\n${rows}\n\nవాట్సాప్‌లో షేర్ చేయడానికి కింద షేర్ నొక్కండి.`;
     case 'ta-IN':
-      return `📋 இன்றைய விலை பலகை (${today}${locPart})\n${rows}\n\nWhatsApp-இல் பகிர கீழே உள்ள Share பொத்தானை அழுத்தவும்.`;
+      return `இன்றைய விலை பலகை (${today}${locPart})\n${rows}\n\nவாட்ஸ்அப்பில் பகிர கீழே உள்ள பகிர் பொத்தானை அழுத்தவும்.`;
     case 'ml-IN':
-      return `📋 ഇന്നത്തെ റേറ്റ് ബോർഡ് (${today}${locPart})\n${rows}\n\nWhatsApp-ൽ ഷെയർ ചെയ്യാൻ താഴെ Share അമർത്തുക.`;
+      return `ഇന്നത്തെ വില പട്ടിക (${today}${locPart})\n${rows}\n\nവാട്സ്ആപ്പിൽ ഷെയർ ചെയ്യാൻ താഴെ ഷെയർ അമർത്തുക.`;
     case 'hi-IN':
-      return `📋 आज का रेट बोर्ड (${today}${locPart})\n${rows}\n\nWhatsApp पर शेयर करने के लिए नीचे Share दबाएं।`;
+      return `आज का भाव बोर्ड (${today}${locPart})\n${rows}\n\nव्हाट्सएप पर शेयर करने के लिए नीचे शेयर दबाएं।`;
     default:
-      return `📋 Today's Daily Rate Board (${today}${locPart})\n${rows}\n\nTap Share below to forward this board directly on WhatsApp.`;
+      return `Today's Daily Rate Board (${today}${locPart})\n${rows}\n\nTap Share below to forward this board directly on WhatsApp.`;
   }
 }
 

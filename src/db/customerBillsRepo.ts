@@ -1,5 +1,6 @@
 import * as SQLite from 'expo-sqlite';
 import { todayDateString } from '../utils/format';
+import { notifyDataChanged } from './dataChangeBus';
 import type { PricingTier } from './rateBookRepo';
 
 export type CustomerBillStatus = 'pending' | 'paid' | 'cancelled';
@@ -340,6 +341,7 @@ export async function createCustomerBill(
     walletCredited
   );
 
+  notifyDataChanged('bills');
   return {
     id: result.lastInsertRowId,
     workspaceId,
@@ -402,6 +404,7 @@ export async function updateCustomerBillStatus(
     billId,
     workspaceId
   );
+  notifyDataChanged('bills');
 }
 
 /**
@@ -502,6 +505,7 @@ export async function recordUdhaarPayment(
     billId
   );
 
+  notifyDataChanged('bills');
   return {
     bill: {
       ...bill,
@@ -540,6 +544,7 @@ export async function deleteCustomerBill(
     billId,
     workspaceId
   );
+  notifyDataChanged('bills');
 }
 
 

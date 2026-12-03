@@ -10,6 +10,7 @@ import { listFinanceEntries } from '../db/financeRepo';
 import { listRateBookItems } from '../db/rateBookRepo';
 import { formatINR, todayDateString } from '../utils/format';
 import { VaaniLang, VaaniReply } from './types';
+import { localizeUnitWord } from './vaaniI18n';
 
 export interface VaaniLedgerContext {
   db: SQLite.SQLiteDatabase | null;
@@ -175,9 +176,9 @@ export async function queryLocalLedger(
             text =
               `ಇಂದಿನ ಗಲ್ಲಾ (${today} • ${galla.billsCount} ಬಿಲ್‌ಗಳು):\n` +
               `• ನಿವ್ವಳ ಮಾರಾಟ: ${formatINR(galla.netProduceSales)}\n` +
-              `• ನಗದು (Cash): ${formatINR(galla.cashCollected)} | UPI: ${formatINR(galla.upiCollected)}\n` +
-              `• ಗಲ್ಲಾ ನಗದು (Drawer): ${formatINR(galla.expectedCashInDrawer)}\n` +
-              `• ಇಂದಿನ ಉದ್ರಿ (Udhaar): ${formatINR(galla.newUdhaarGiven)}`;
+              `• ನಗದು: ${formatINR(galla.cashCollected)} | ಯುಪಿಐ: ${formatINR(galla.upiCollected)}\n` +
+              `• ಗಲ್ಲಾ ನಗದು: ${formatINR(galla.expectedCashInDrawer)}\n` +
+              `• ಇಂದಿನ ಉದ್ರಿ: ${formatINR(galla.newUdhaarGiven)}`;
             break;
           case 'kn-en':
             text =
@@ -191,31 +192,31 @@ export async function queryLocalLedger(
             text =
               `నేటి గల్లా (${today} • ${galla.billsCount} బిల్లులు):\n` +
               `• నికర అమ్మకం: ${formatINR(galla.netProduceSales)}\n` +
-              `• నగదు (Cash): ${formatINR(galla.cashCollected)} | UPI: ${formatINR(galla.upiCollected)}\n` +
+              `• నగదు: ${formatINR(galla.cashCollected)} | యూపీఐ: ${formatINR(galla.upiCollected)}\n` +
               `• డ్రాయర్‌లో నగదు: ${formatINR(galla.expectedCashInDrawer)}\n` +
-              `• నేటి బాకీ (Udhaar): ${formatINR(galla.newUdhaarGiven)}`;
+              `• నేటి బాకీ: ${formatINR(galla.newUdhaarGiven)}`;
             break;
           case 'ta-IN':
             text =
               `இன்றைய கல்லா (${today} • ${galla.billsCount} பில்கள்):\n` +
               `• நிகர விற்பனை: ${formatINR(galla.netProduceSales)}\n` +
-              `• ரொக்கம் (Cash): ${formatINR(galla.cashCollected)} | UPI: ${formatINR(galla.upiCollected)}\n` +
+              `• ரொக்கம்: ${formatINR(galla.cashCollected)} | யுபிஐ: ${formatINR(galla.upiCollected)}\n` +
               `• கல்லா ரொக்கம்: ${formatINR(galla.expectedCashInDrawer)}\n` +
-              `• இன்றைய பாக்கி (Udhaar): ${formatINR(galla.newUdhaarGiven)}`;
+              `• இன்றைய பாக்கி: ${formatINR(galla.newUdhaarGiven)}`;
             break;
           case 'ml-IN':
             text =
               `ഇന്നത്തെ ഗല്ല (${today} • ${galla.billsCount} ബില്ലുകൾ):\n` +
               `• ആകെ വിൽപ്പന: ${formatINR(galla.netProduceSales)}\n` +
-              `• ക്യാഷ്: ${formatINR(galla.cashCollected)} | UPI: ${formatINR(galla.upiCollected)}\n` +
+              `• ക്യാഷ്: ${formatINR(galla.cashCollected)} | യുപിഐ: ${formatINR(galla.upiCollected)}\n` +
               `• ഡ്രോയർ ക്യാഷ്: ${formatINR(galla.expectedCashInDrawer)}\n` +
-              `• ഇന്നത്തെ ബാക്കി (Udhaar): ${formatINR(galla.newUdhaarGiven)}`;
+              `• ഇന്നത്തെ ബാക്കി: ${formatINR(galla.newUdhaarGiven)}`;
             break;
           case 'hi-IN':
             text =
               `आज का गल्ला (${today} • ${galla.billsCount} बिल):\n` +
               `• शुद्ध बिक्री: ${formatINR(galla.netProduceSales)}\n` +
-              `• नकद (Cash): ${formatINR(galla.cashCollected)} | UPI: ${formatINR(galla.upiCollected)}\n` +
+              `• नकद: ${formatINR(galla.cashCollected)} | यूपीआई: ${formatINR(galla.upiCollected)}\n` +
               `• गल्ले में नकद: ${formatINR(galla.expectedCashInDrawer)}\n` +
               `• आज का उधार: ${formatINR(galla.newUdhaarGiven)}`;
             break;
@@ -279,9 +280,19 @@ export async function queryLocalLedger(
               (walletTotal > 0 ? ` Customer wallet advance held: ${formatINR(walletTotal)}.` : '');
         }
       } else {
+        const formatBills = (n: number): string => {
+          switch (lang) {
+            case 'kn-IN': return `${n} ${n === 1 ? 'ಬಿಲ್' : 'ಬಿಲ್‌ಗಳು'}`;
+            case 'te-IN': return `${n} ${n === 1 ? 'బిల్లు' : 'బిల్లులు'}`;
+            case 'ta-IN': return `${n} ${n === 1 ? 'பில்' : 'பில்கள்'}`;
+            case 'ml-IN': return `${n} ${n === 1 ? 'ബിൽ' : 'ബില്ലുകൾ'}`;
+            case 'hi-IN': return `${n} बिल`;
+            default: return `${n} bill${n === 1 ? '' : 's'}`;
+          }
+        };
         const topLines = pending
           .slice(0, 5)
-          .map((c) => `• ${c.customerName}: ${formatINR(c.totalBalanceDue)} (${c.pendingBillsCount} bill${c.pendingBillsCount === 1 ? '' : 's'})`)
+          .map((c) => `• ${c.customerName}: ${formatINR(c.totalBalanceDue)} (${formatBills(c.pendingBillsCount)})`)
           .join('\n');
 
         switch (lang) {
@@ -324,22 +335,22 @@ export async function queryLocalLedger(
       if (items.length === 0) {
         switch (lang) {
           case 'kn-IN':
-            text = 'ನಿಮ್ಮ ದರ ಪುಸ್ತಕದಲ್ಲಿ (Rate Book) ಇನ್ನೂ ಯಾವುದೇ ವಸ್ತುಗಳನ್ನು ಉಳಿಸಿಲ್ಲ. Quick Bill ನಲ್ಲಿ ನಿಮ್ಮ ಅಂಗಡಿ ದರಗಳನ್ನು ಸೇರಿಸಿ.';
+            text = 'ನಿಮ್ಮ ದರ ಪುಸ್ತಕದಲ್ಲಿ ಇನ್ನೂ ಯಾವುದೇ ವಸ್ತುಗಳನ್ನು ಉಳಿಸಿಲ್ಲ. ಕ್ವಿಕ್ ಬಿಲ್ ನಲ್ಲಿ ನಿಮ್ಮ ಅಂಗಡಿ ದರಗಳನ್ನು ಸೇರಿಸಿ.';
             break;
           case 'kn-en':
             text = 'Nimma Rate Book nalli innu yaavude item save aagilla. Quick Bill nalli shop rates add maadi.';
             break;
           case 'te-IN':
-            text = 'మీ రేట్ బుక్‌లో ఇంకా ఏ వస్తువు సేవ్ కాలేదు. Quick Bill లో మీ దుకాణం ధరలు జోడించండి.';
+            text = 'మీ రేట్ బుక్‌లో ఇంకా ఏ వస్తువు సేవ్ కాలేదు. క్విక్ బిల్‌లో మీ దుకాణం ధరలు జోడించండి.';
             break;
           case 'ta-IN':
-            text = 'உங்கள் விலை புத்தகத்தில் (Rate Book) இன்னும் எந்த பொருளும் சேமிக்கப்படவில்லை. Quick Bill இல் விலைகளைச் சேர்க்கவும்.';
+            text = 'உங்கள் விலை புத்தகத்தில் இன்னும் எந்த பொருளும் சேமிக்கப்படவில்லை. விரைவு பில்லில் விலைகளைச் சேர்க்கவும்.';
             break;
           case 'ml-IN':
-            text = 'നിങ്ങളുടെ റേറ്റ് ബുക്കിൽ ഇതുവരെ ഇനങ്ങളൊന്നും സേവ് ചെയ്തിട്ടില്ല. Quick Bill-ൽ വിലകൾ ചേർക്കുക.';
+            text = 'നിങ്ങളുടെ റേറ്റ് ബുക്കിൽ ഇതുവരെ ഇനങ്ങളൊന്നും സേവ് ചെയ്തിട്ടില്ല. ക്വിക്ക് ബില്ലിൽ വിലകൾ ചേർക്കുക.';
             break;
           case 'hi-IN':
-            text = 'आपकी रेट बुक (Rate Book) में अभी कोई आइटम सेव नहीं है। Quick Bill में अपने भाव जोड़ें।';
+            text = 'आपकी रेट बुक में अभी कोई आइटम सेव नहीं है। क्विक बिल में अपने भाव जोड़ें।';
             break;
           default:
             text = 'Your Rate Book has no saved items yet. Add your retail and wholesale rates in Quick Bill to check them by voice.';
@@ -349,10 +360,28 @@ export async function queryLocalLedger(
           normalizedQuery.includes(item.name.toLowerCase())
         );
         const listToShow = matched.length > 0 ? matched : items.slice(0, 6);
+        const retailWord: Record<VaaniLang, string> = {
+          'en-IN': 'Retail',
+          'kn-IN': 'ಚಿಲ್ಲರೆ',
+          'kn-en': 'Retail',
+          'te-IN': 'రిటైల్',
+          'ta-IN': 'சில்லறை',
+          'ml-IN': 'റീട്ടെയിൽ',
+          'hi-IN': 'खुदरा',
+        };
+        const wholesaleWord: Record<VaaniLang, string> = {
+          'en-IN': 'Wholesale',
+          'kn-IN': 'ಸಗಟು',
+          'kn-en': 'Wholesale',
+          'te-IN': 'హోల్‌సేల్',
+          'ta-IN': 'மொத்த விலை',
+          'ml-IN': 'ഹോൾസെയിൽ',
+          'hi-IN': 'थोक',
+        };
         const lines = listToShow
           .map(
             (it) =>
-              `• ${it.name} (/${it.unit}): Retail ${formatINR(it.retailPrice)} | Wholesale ${formatINR(it.wholesalePrice)}`
+              `• ${it.name} (${localizeUnitWord(it.unit, lang)}): ${retailWord[lang]} ${formatINR(it.retailPrice)} | ${wholesaleWord[lang]} ${formatINR(it.wholesalePrice)}`
           )
           .join('\n');
 
@@ -396,22 +425,22 @@ export async function queryLocalLedger(
       if (entries.length === 0) {
         switch (lang) {
           case 'kn-IN':
-            text = 'ನಿಮ್ಮ ಕೃಷಿ ಡೈರಿಯಲ್ಲಿ ಇನ್ನೂ ಯಾವುದೇ ದಾಖಲೆಗಳಿಲ್ಲ. Diary ಟ್ಯಾಬ್‌ನಲ್ಲಿ ನಿಮ್ಮ ಮೊದಲ ಕೃಷಿ ಕೆಲಸವನ್ನು ಸೇರಿಸಿ.';
+            text = 'ನಿಮ್ಮ ಕೃಷಿ ಡೈರಿಯಲ್ಲಿ ಇನ್ನೂ ಯಾವುದೇ ದಾಖಲೆಗಳಿಲ್ಲ. ಡೈರಿ ಟ್ಯಾಬ್‌ನಲ್ಲಿ ನಿಮ್ಮ ಮೊದಲ ಕೃಷಿ ಕೆಲಸವನ್ನು ಸೇರಿಸಿ.';
             break;
           case 'kn-en':
             text = 'Nimma Farm Diary nalli innu yaavude entry illa. Diary tab nalli modala kelasa add maadi.';
             break;
           case 'te-IN':
-            text = 'మీ వ్యవసాయ డైరీలో ఇంకా ఏ నమోదు లేదు. Diary ట్యాబ్‌లో మీ మొదటి పనిని జోడించండి.';
+            text = 'మీ వ్యవసాయ డైరీలో ఇంకా ఏ నమోదు లేదు. డైరీ ట్యాబ్‌లో మీ మొదటి పనిని జోడించండి.';
             break;
           case 'ta-IN':
-            text = 'உங்கள் விவசாய நாட்குறிப்பில் இன்னும் எந்தப் பதிவும் இல்லை. Diary தாவலில் உங்கள் முதல் பணியைச் சேர்க்கவும்.';
+            text = 'உங்கள் விவசாய நாட்குறிப்பில் இன்னும் எந்தப் பதிவும் இல்லை. நாட்குறிப்பு தாவலில் உங்கள் முதல் பணியைச் சேர்க்கவும்.';
             break;
           case 'ml-IN':
-            text = 'നിങ്ങളുടെ കൃഷി ഡയറിയിൽ ഇതുവരെ രേഖകളൊന്നുമില്ല. Diary ടാബിൽ നിങ്ങളുടെ ആദ്യത്തെ കൃഷിപ്പണി ചേർക്കുക.';
+            text = 'നിങ്ങളുടെ കൃഷി ഡയറിയിൽ ഇതുവരെ രേഖകളൊന്നുമില്ല. ഡയറി ടാബിൽ നിങ്ങളുടെ ആദ്യത്തെ കൃഷിപ്പണി ചേർക്കുക.';
             break;
           case 'hi-IN':
-            text = 'आपकी खेत की डायरी में अभी कोई एंट्री दर्ज नहीं है। Diary टैब में अपना पहला काम जोड़ें।';
+            text = 'आपकी खेत की डायरी में अभी कोई एंट्री दर्ज नहीं है। डायरी टैब में अपना पहला काम जोड़ें।';
             break;
           default:
             text = 'No farm diary logs recorded yet. Add your first activity in the Diary tab.';

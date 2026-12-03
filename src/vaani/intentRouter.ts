@@ -1,9 +1,14 @@
+import { hasAuctionCopilotSignal } from './auctionCopilot';
+import { hasKhataWitnessSignal } from './khataWitness';
 import { detectLedgerQueryType } from './localLedgerService';
 import { lookupMandiPrice } from './mandiService';
+import { hasMuddyHandsFarmLogSignal } from './muddyHandsBridge';
 import { hasPattiIntentSignal } from './pattiCalculator';
 import { parseQuickFinanceEntry } from './quickEntryParser';
 import { hasRateBoardSignal } from './rateBoardParser';
 import { normalizeSpeechQuery } from './speechNormalizer';
+import { hasSpoilageShieldSignal } from './spoilageShield';
+import { hasTempoPoolSignal } from './tempoPoolCalculator';
 import { VaaniIntent } from './types';
 
 const WEATHER_KEYS = [
@@ -71,32 +76,57 @@ export function detectIntent(query: string): VaaniIntent {
 
   const combined = `${normalized} ${raw.toLowerCase()}`;
 
-  // 1. Voice Daily Rate Board (e.g. "rate board tomato 30 onion 40 banana 55")
+  // 1. Voice Khata Witness (counter credit entry with customer + amount)
+  if (hasKhataWitnessSignal(normalized, raw)) {
+    return 'khata_witness';
+  }
+
+  // 2. Village Split-Load Tempo Pool Calculator
+  if (hasTempoPoolSignal(normalized, raw)) {
+    return 'tempo_pool';
+  }
+
+  // 3. Dynamic 3-Window Spoilage Pricing Shield (must run before quick_entry/weather)
+  if (hasSpoilageShieldSignal(normalized, raw)) {
+    return 'spoilage_shield';
+  }
+
+  // 4. Live Auction Ear Break-Even Co-Pilot (must run before mandi/patti)
+  if (hasAuctionCopilotSignal(normalized, raw)) {
+    return 'auction_copilot';
+  }
+
+  // 5. Voice Daily Rate Board (e.g. "rate board tomato 30 onion 40 banana 55")
   if (hasRateBoardSignal(normalized, raw)) {
     return 'rate_board';
   }
 
-  // 2. Deterministic Mandi Patti calculation
+  // 6. Deterministic Talking Patti Audit Calculator
   if (hasPattiIntentSignal(normalized, raw)) {
     return 'patti_calc';
   }
 
-  // 3. Voice-to-Finance draft entry
+  // 7. Unified Muddy-Hands Multi-Activity Farm Diary & Finance Log
+  if (hasMuddyHandsFarmLogSignal(normalized, raw)) {
+    return 'farm_log';
+  }
+
+  // 8. Voice-to-Finance draft entry
   if (parseQuickFinanceEntry(raw, normalized) !== null) {
     return 'quick_entry';
   }
 
-  // 4. Personal / Shop SQLite ledger queries
+  // 8. Personal / Shop SQLite ledger queries
   if (detectLedgerQueryType(normalized, raw) !== null) {
     return 'ledger';
   }
 
-  // 5. General nearby markets / compare 3 nearby APMCs
+  // 9. General nearby markets / compare 3 nearby APMCs
   if (hasAny(combined, NEARBY_MARKET_KEYS) && lookupMandiPrice(combined) === null) {
     return 'nearby_markets';
   }
 
-  // 6. Core farm & market intents
+  // 10. Core farm & market intents
   if (hasAny(combined, REMINDER_KEYS) && !hasAny(combined, ['heat', 'freshness', 'spoilage'])) {
     return 'reminder';
   }
@@ -105,7 +135,7 @@ export function detectIntent(query: string): VaaniIntent {
   if (hasAny(combined, SCHEME_KEYS)) return 'scheme';
   if (hasAny(combined, GUIDE_KEYS)) return 'guide';
 
-  // 7. Ambiguity detection: bare crop name without explicit price/disease/patti keyword
+  // 11. Ambiguity detection: bare crop name without explicit price/disease/patti keyword
   if (lookupMandiPrice(normalized) !== null || lookupMandiPrice(raw) !== null) {
     return 'ambiguous';
   }

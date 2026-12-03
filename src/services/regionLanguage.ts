@@ -99,7 +99,7 @@ export interface DetectedRegionLanguage {
   source: RegionDetectionSource;
 }
 
-const DEFAULT_FALLBACK_LANG: SupportedLanguageCode = 'kn';
+const DEFAULT_FALLBACK_LANG: SupportedLanguageCode = 'en';
 
 export function languageToVoiceLocale(code: SupportedLanguageCode): VoiceLocale {
   return LANGUAGE_META_BY_CODE[code]?.voiceLocale ?? 'en-IN';
@@ -128,9 +128,42 @@ export function normalizeVoiceLocale(raw: string | null | undefined): VoiceLocal
   return code ? languageToVoiceLocale(code) : null;
 }
 
+const HINDI_BELT_PATTERNS = [
+  'uttar pradesh',
+  'madhya pradesh',
+  'bihar',
+  'rajasthan',
+  'haryana',
+  'delhi',
+  'new delhi',
+  'jharkhand',
+  'chhattisgarh',
+  'uttarakhand',
+  'uttaranchal',
+  'himachal pradesh',
+  'chandigarh',
+  'उत्तर प्रदेश',
+  'मध्य प्रदेश',
+  'बिहार',
+  'राजस्थान',
+  'हरियाणा',
+  'दिल्ली',
+  'झारखंड',
+  'छत्तीसगढ़',
+  'उत्तराखंड',
+  'हिमाचल प्रदेश',
+];
+
 /**
  * Maps an Indian state/UT name (from reverse geocoding or farm profile) to the
- * primary regional language among the 6 supported languages.
+ * primary regional language among the 6 supported languages:
+ * - Karnataka -> kn
+ * - Andhra Pradesh / Telangana -> te
+ * - Tamil Nadu / Puducherry -> ta
+ * - Kerala / Lakshadweep -> ml
+ * - Hindi-belt states (UP, MP, Bihar, Rajasthan, Haryana, Delhi, Jharkhand,
+ *   Chhattisgarh, Uttarakhand, HP) -> hi
+ * - Other states -> en
  */
 export function mapStateNameToLanguage(
   stateName: string | null | undefined
@@ -172,13 +205,19 @@ export function mapStateNameToLanguage(
   ) {
     return 'ml';
   }
+  if (
+    HINDI_BELT_PATTERNS.some(p => s.includes(p)) ||
+    ['up', 'mp', 'br', 'rj', 'hr', 'dl', 'jh', 'cg', 'ct', 'uk', 'ut', 'hp'].includes(s)
+  ) {
+    return 'hi';
+  }
 
-  // Rest of India -> Hindi fallback
-  return 'hi';
+  // Other states default to English
+  return 'en';
 }
 
 /**
- * Lightweight offline lat/lng bounding-box detector for South Indian states
+ * Lightweight offline lat/lng bounding-box detector for Indian states
  * (works with zero internet in rural areas).
  */
 export function mapCoordsToStateLanguage(
@@ -214,13 +253,13 @@ export function mapCoordsToStateLanguage(
     return { lang: 'te', stateName: 'Andhra Pradesh / Telangana' };
   }
 
-  // 5. Rest of India -> Hindi
-  if (latitude >= 6.5 && latitude <= 37.5 && longitude >= 68.0 && longitude <= 97.5) {
-    return { lang: 'hi', stateName: 'India' };
+  // 5. Core Hindi-belt states (MP, Rajasthan, UP, Haryana, Delhi, Bihar, Jharkhand, Chhattisgarh, Uttarakhand, HP)
+  if (latitude >= 21.8 && latitude <= 32.8 && longitude >= 72.8 && longitude <= 87.6) {
+    return { lang: 'hi', stateName: 'North / Central India' };
   }
 
-  // Outside India -> default fallback
-  return { lang: DEFAULT_FALLBACK_LANG, stateName: 'Karnataka' };
+  // 6. Other states / outside mapped regions -> English default
+  return { lang: DEFAULT_FALLBACK_LANG, stateName: 'India' };
 }
 
 /**
@@ -398,7 +437,7 @@ export async function detectRegionLanguage(options?: {
           ]);
           const regionName = addresses?.[0]?.region || addresses?.[0]?.subregion || null;
           const mapped = mapStateNameToLanguage(regionName);
-          if (mapped && mapped !== 'en') {
+          if (mapped) {
             const detected: DetectedRegionLanguage = {
               priorityLang: mapped,
               voiceLocale: languageToVoiceLocale(mapped),

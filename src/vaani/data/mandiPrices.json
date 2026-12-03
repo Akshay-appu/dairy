@@ -1,29 +1,313 @@
 {
   "markets": [
-    { "id": "kolar", "name": "Kolar APMC", "district": "Kolar", "state": "Karnataka", "lat": 13.1367, "lon": 78.1292 },
-    { "id": "chikkaballapur", "name": "Chikkaballapur APMC", "district": "Chikkaballapur", "state": "Karnataka", "lat": 13.4355, "lon": 77.7315 },
-    { "id": "bengaluru", "name": "Bengaluru Yeshwanthpur / KR Market", "district": "Bengaluru", "state": "Karnataka", "lat": 13.0285, "lon": 77.5409 },
-    { "id": "mandya", "name": "Mandya APMC", "district": "Mandya", "state": "Karnataka", "lat": 12.5218, "lon": 76.8951 },
-    { "id": "mysuru", "name": "Mysuru APMC", "district": "Mysuru", "state": "Karnataka", "lat": 12.2958, "lon": 76.6394 },
-    { "id": "tumakuru", "name": "Tumakuru APMC", "district": "Tumakuru", "state": "Karnataka", "lat": 13.3379, "lon": 77.1173 },
-    { "id": "hubballi", "name": "Hubballi APMC", "district": "Dharwad", "state": "Karnataka", "lat": 15.3647, "lon": 75.1240 },
-    { "id": "kalaburagi", "name": "Kalaburagi APMC", "district": "Kalaburagi", "state": "Karnataka", "lat": 17.3297, "lon": 76.8343 },
-    { "id": "madanapalle", "name": "Madanapalle APMC", "district": "Annamayya", "state": "Andhra Pradesh", "lat": 13.5503, "lon": 78.5029 },
-    { "id": "chittoor", "name": "Chittoor Market", "district": "Chittoor", "state": "Andhra Pradesh", "lat": 13.2172, "lon": 79.1003 },
-    { "id": "hyderabad", "name": "Hyderabad Bowenpally", "district": "Hyderabad", "state": "Telangana", "lat": 17.4685, "lon": 78.4770 },
-    { "id": "hosur", "name": "Hosur Vegetable Market", "district": "Krishnagiri", "state": "Tamil Nadu", "lat": 12.7409, "lon": 77.8253 },
-    { "id": "krishnagiri", "name": "Krishnagiri Market", "district": "Krishnagiri", "state": "Tamil Nadu", "lat": 12.5186, "lon": 78.2137 },
-    { "id": "chennai", "name": "Chennai Koyambedu", "district": "Chennai", "state": "Tamil Nadu", "lat": 13.0694, "lon": 80.1948 },
-    { "id": "coimbatore", "name": "Coimbatore Uzhavar Sandhai", "district": "Coimbatore", "state": "Tamil Nadu", "lat": 11.0168, "lon": 76.9558 },
-    { "id": "ernakulam", "name": "Ernakulam Market", "district": "Ernakulam", "state": "Kerala", "lat": 9.9816, "lon": 76.2999 },
-    { "id": "kozhikode", "name": "Kozhikode Market", "district": "Kozhikode", "state": "Kerala", "lat": 11.2588, "lon": 75.7804 }
+    {
+      "id": "kolar",
+      "name": "Kolar APMC",
+      "district": "Kolar",
+      "state": "Karnataka",
+      "lat": 13.1367,
+      "lon": 78.1292,
+      "localizedName": {
+        "en-IN": "Kolar APMC",
+        "kn-IN": "ಕೋಲಾರ ಎಪಿಎಂಸಿ",
+        "kn-en": "Kolar APMC (ಕೋಲಾರ)",
+        "te-IN": "కోలార్ ఏపీఎంసీ",
+        "ta-IN": "கோலார் சந்தை",
+        "ml-IN": "കോലാർ എപിഎംസി",
+        "hi-IN": "कोलार मंडी"
+      }
+    },
+    {
+      "id": "chikkaballapur",
+      "name": "Chikkaballapur APMC",
+      "district": "Chikkaballapur",
+      "state": "Karnataka",
+      "lat": 13.4355,
+      "lon": 77.7315,
+      "localizedName": {
+        "en-IN": "Chikkaballapur APMC",
+        "kn-IN": "ಚಿಕ್ಕಬಳ್ಳಾಪುರ ಎಪಿಎಂಸಿ",
+        "kn-en": "Chikkaballapur APMC (ಚಿಕ್ಕಬಳ್ಳಾಪುರ)",
+        "te-IN": "చిక్కబళ్లాపుర ఏపీఎంసీ",
+        "ta-IN": "சிக்கபள்ளாப்பூர் சந்தை",
+        "ml-IN": "ചിക്കബല്ലാപൂർ എപിഎംസി",
+        "hi-IN": "चिक्कबल्लापुर मंडी"
+      }
+    },
+    {
+      "id": "bengaluru",
+      "name": "Bengaluru Yeshwanthpur / KR Market",
+      "district": "Bengaluru",
+      "state": "Karnataka",
+      "lat": 13.0285,
+      "lon": 77.5409,
+      "localizedName": {
+        "en-IN": "Bengaluru Yeshwanthpur / KR Market",
+        "kn-IN": "ಬೆಂಗಳೂರು ಯಶವಂತಪುರ / ಕೆಆರ್ ಮಾರುಕಟ್ಟೆ",
+        "kn-en": "Bengaluru Yeshwanthpur / KR Market",
+        "te-IN": "బెంగళూరు యశ్వంత్‌పూర్ / కెఆర్ మార్కెట్",
+        "ta-IN": "பெங்களூரு யஷ்வந்த்பூர் / கேஆர் சந்தை",
+        "ml-IN": "ബെംഗളൂരു യശ്വന്ത്പൂർ / കെആർ മാർക്കറ്റ്",
+        "hi-IN": "बेंगलुरु यशवंतपुर / केआर मार्केट"
+      }
+    },
+    {
+      "id": "mandya",
+      "name": "Mandya APMC",
+      "district": "Mandya",
+      "state": "Karnataka",
+      "lat": 12.5218,
+      "lon": 76.8951,
+      "localizedName": {
+        "en-IN": "Mandya APMC",
+        "kn-IN": "ಮಂಡ್ಯ ಎಪಿಎಂಸಿ",
+        "kn-en": "Mandya APMC (ಮಂಡ್ಯ)",
+        "te-IN": "మండ్యా ఏపీఎంసీ",
+        "ta-IN": "மாண்டியா சந்தை",
+        "ml-IN": "മണ്ഡ്യ എപിഎംസി",
+        "hi-IN": "मांड्या मंडी"
+      }
+    },
+    {
+      "id": "mysuru",
+      "name": "Mysuru APMC",
+      "district": "Mysuru",
+      "state": "Karnataka",
+      "lat": 12.2958,
+      "lon": 76.6394,
+      "localizedName": {
+        "en-IN": "Mysuru APMC",
+        "kn-IN": "ಮೈಸೂರು ಎಪಿಎಂಸಿ",
+        "kn-en": "Mysuru APMC (ಮೈಸೂರು)",
+        "te-IN": "మైసూరు ఏపీఎంసీ",
+        "ta-IN": "மைசூரு சந்தை",
+        "ml-IN": "മൈസൂരു എപിഎംസി",
+        "hi-IN": "मैसूरु मंडी"
+      }
+    },
+    {
+      "id": "tumakuru",
+      "name": "Tumakuru APMC",
+      "district": "Tumakuru",
+      "state": "Karnataka",
+      "lat": 13.3379,
+      "lon": 77.1173,
+      "localizedName": {
+        "en-IN": "Tumakuru APMC",
+        "kn-IN": "ತುಮಕೂರು ಎಪಿಎಂಸಿ",
+        "kn-en": "Tumakuru APMC (ತುಮಕೂರು)",
+        "te-IN": "తుమకూరు ఏపీఎంసీ",
+        "ta-IN": "துமக்கூரு சந்தை",
+        "ml-IN": "തുമകൂരു എപിഎംസി",
+        "hi-IN": "तुमकुरु मंडी"
+      }
+    },
+    {
+      "id": "hubballi",
+      "name": "Hubballi APMC",
+      "district": "Dharwad",
+      "state": "Karnataka",
+      "lat": 15.3647,
+      "lon": 75.124,
+      "localizedName": {
+        "en-IN": "Hubballi APMC",
+        "kn-IN": "ಹುಬ್ಬಳ್ಳಿ ಎಪಿಎಂಸಿ",
+        "kn-en": "Hubballi APMC (ಹುಬ್ಬಳ್ಳಿ)",
+        "te-IN": "హుబ్బళ్లి ఏపీఎంసీ",
+        "ta-IN": "ஹுப்பள்ளி சந்தை",
+        "ml-IN": "ഹുബ്ബള്ളി എപിഎംസി",
+        "hi-IN": "हुब्बल्ली मंडी"
+      }
+    },
+    {
+      "id": "kalaburagi",
+      "name": "Kalaburagi APMC",
+      "district": "Kalaburagi",
+      "state": "Karnataka",
+      "lat": 17.3297,
+      "lon": 76.8343,
+      "localizedName": {
+        "en-IN": "Kalaburagi APMC",
+        "kn-IN": "ಕಲಬುರಗಿ ಎಪಿಎಂಸಿ",
+        "kn-en": "Kalaburagi APMC (ಕಲಬುರಗಿ)",
+        "te-IN": "కలబురిగి ఏపీఎంసీ",
+        "ta-IN": "கலபுரகி சந்தை",
+        "ml-IN": "കലബുറഗി എപിഎംസി",
+        "hi-IN": "कलबुर्गी मंडी"
+      }
+    },
+    {
+      "id": "madanapalle",
+      "name": "Madanapalle APMC",
+      "district": "Annamayya",
+      "state": "Andhra Pradesh",
+      "lat": 13.5503,
+      "lon": 78.5029,
+      "localizedName": {
+        "en-IN": "Madanapalle APMC",
+        "kn-IN": "ಮದನಪಲ್ಲೆ ಎಪಿಎಂಸಿ",
+        "kn-en": "Madanapalle APMC",
+        "te-IN": "మదనపల్లె ఏపీఎంసీ",
+        "ta-IN": "மதனப்பள்ளி சந்தை",
+        "ml-IN": "മദനപ്പള്ളി എപിഎംസി",
+        "hi-IN": "मदनपल्ले मंडी"
+      }
+    },
+    {
+      "id": "chittoor",
+      "name": "Chittoor Market",
+      "district": "Chittoor",
+      "state": "Andhra Pradesh",
+      "lat": 13.2172,
+      "lon": 79.1003,
+      "localizedName": {
+        "en-IN": "Chittoor Market",
+        "kn-IN": "ಚಿತ್ತೂರು ಮಾರುಕಟ್ಟೆ",
+        "kn-en": "Chittoor Market",
+        "te-IN": "చిత్తూరు మార్కెట్",
+        "ta-IN": "சித்தூர் சந்தை",
+        "ml-IN": "ചിറ്റൂർ മാർക്കറ്റ്",
+        "hi-IN": "चित्तूर मंडी"
+      }
+    },
+    {
+      "id": "hyderabad",
+      "name": "Hyderabad Bowenpally",
+      "district": "Hyderabad",
+      "state": "Telangana",
+      "lat": 17.4685,
+      "lon": 78.477,
+      "localizedName": {
+        "en-IN": "Hyderabad Bowenpally",
+        "kn-IN": "ಹೈದರಾಬಾದ್ ಬೋವೆನ್‌ಪಲ್ಲಿ",
+        "kn-en": "Hyderabad Bowenpally",
+        "te-IN": "హైదరాబాద్ బోయినపల్లి మార్కెట్",
+        "ta-IN": "ஹைதராபாத் போயன்பள்ளி சந்தை",
+        "ml-IN": "ഹൈദരാബാദ് ബോവൻപള്ളി മാർക്കറ്റ്",
+        "hi-IN": "हैदराबाद बोवेनपल्ली मंडी"
+      }
+    },
+    {
+      "id": "hosur",
+      "name": "Hosur Vegetable Market",
+      "district": "Krishnagiri",
+      "state": "Tamil Nadu",
+      "lat": 12.7409,
+      "lon": 77.8253,
+      "localizedName": {
+        "en-IN": "Hosur Vegetable Market",
+        "kn-IN": "ಹೊಸೂರು ತರಕಾರಿ ಮಾರುಕಟ್ಟೆ",
+        "kn-en": "Hosur Vegetable Market (ಹೊಸೂರು)",
+        "te-IN": "హోసూరు కూరగాయల మార్కెట్",
+        "ta-IN": "ஓசூர் காய்கறி சந்தை",
+        "ml-IN": "ഹൊസൂർ പച്ചക്കറി മാർക്കറ്റ്",
+        "hi-IN": "होसूर सब्जी मंडी"
+      }
+    },
+    {
+      "id": "krishnagiri",
+      "name": "Krishnagiri Market",
+      "district": "Krishnagiri",
+      "state": "Tamil Nadu",
+      "lat": 12.5186,
+      "lon": 78.2137,
+      "localizedName": {
+        "en-IN": "Krishnagiri Market",
+        "kn-IN": "ಕೃಷ್ಣಗಿರಿ ಮಾರುಕಟ್ಟೆ",
+        "kn-en": "Krishnagiri Market",
+        "te-IN": "కృష్ణగిరి మార్కెట్",
+        "ta-IN": "கிருஷ்ணகிரி சந்தை",
+        "ml-IN": "കൃഷ്ണഗിരി മാർക്കറ്റ്",
+        "hi-IN": "कृष्णगिरि मंडी"
+      }
+    },
+    {
+      "id": "chennai",
+      "name": "Chennai Koyambedu",
+      "district": "Chennai",
+      "state": "Tamil Nadu",
+      "lat": 13.0694,
+      "lon": 80.1948,
+      "localizedName": {
+        "en-IN": "Chennai Koyambedu",
+        "kn-IN": "ಚೆನ್ನೈ ಕೊಯಂಬೇಡು ಮಾರುಕಟ್ಟೆ",
+        "kn-en": "Chennai Koyambedu",
+        "te-IN": "చెన్నై కోయంబేడు మార్కెట్",
+        "ta-IN": "சென்னை கோயம்பேடு சந்தை",
+        "ml-IN": "ചെന്നൈ കോയമ്പേട് മാർക്കറ്റ്",
+        "hi-IN": "चेन्नई कोयंबेडु मंडी"
+      }
+    },
+    {
+      "id": "coimbatore",
+      "name": "Coimbatore Uzhavar Sandhai",
+      "district": "Coimbatore",
+      "state": "Tamil Nadu",
+      "lat": 11.0168,
+      "lon": 76.9558,
+      "localizedName": {
+        "en-IN": "Coimbatore Uzhavar Sandhai",
+        "kn-IN": "ಕೊಯಮತ್ತೂರು ಉಳವರ್ ಸಂತೈ",
+        "kn-en": "Coimbatore Uzhavar Sandhai",
+        "te-IN": "కోయంబత్తూరు ఉழவர் సంతై",
+        "ta-IN": "கோயம்புத்தூர் உழவர் சந்தை",
+        "ml-IN": "കോയമ്പത്തൂർ ഉഴവർ സന്തൈ",
+        "hi-IN": "कोयंबटूर उझवर संधई मंडी"
+      }
+    },
+    {
+      "id": "ernakulam",
+      "name": "Ernakulam Market",
+      "district": "Ernakulam",
+      "state": "Kerala",
+      "lat": 9.9816,
+      "lon": 76.2999,
+      "localizedName": {
+        "en-IN": "Ernakulam Market",
+        "kn-IN": "ಎರ್ನಾಕುಲಂ ಮಾರುಕಟ್ಟೆ",
+        "kn-en": "Ernakulam Market",
+        "te-IN": "ఎర్నాకుళం మార్కెట్",
+        "ta-IN": "எர்ணாகுளம் சந்தை",
+        "ml-IN": "എറണാകുളം മാർക്കറ്റ്",
+        "hi-IN": "एर्नाकुलम मंडी"
+      }
+    },
+    {
+      "id": "kozhikode",
+      "name": "Kozhikode Market",
+      "district": "Kozhikode",
+      "state": "Kerala",
+      "lat": 11.2588,
+      "lon": 75.7804,
+      "localizedName": {
+        "en-IN": "Kozhikode Market",
+        "kn-IN": "ಕೋಝಿಕ್ಕೋಡ್ ಮಾರುಕಟ್ಟೆ",
+        "kn-en": "Kozhikode Market",
+        "te-IN": "కోజికోడ్ మార్కెట్",
+        "ta-IN": "கோழிக்கோடு சந்தை",
+        "ml-IN": "കോഴിക്കോട് മാർക്കറ്റ്",
+        "hi-IN": "कोझिकोड मंडी"
+      }
+    }
   ],
   "crops": [
     {
       "id": "tomato",
       "crop": "Tomato",
       "category": "vegetable",
-      "aliases": ["tomato", "tamatar", "thakkali", "takkali", "ಟೊಮೆಟೊ", "ಟೊಮ್ಯಾಟೊ", "టమాటా", "టొమాటో", "தக்காளி", "തക്കാളി", "टमाटर"],
+      "aliases": [
+        "tomato",
+        "tamatar",
+        "thakkali",
+        "takkali",
+        "ಟೊಮೆಟೊ",
+        "ಟೊಮ್ಯಾಟೊ",
+        "టమాటా",
+        "టొమాటో",
+        "தக்காளி",
+        "തക്കാളി",
+        "टमाटर"
+      ],
       "market": "Kolar APMC",
       "state": "Karnataka",
       "minPrice": 1500,
@@ -32,23 +316,97 @@
       "unit": "quintal",
       "updatedAt": "Sample APMC Rate (Dec 2026)",
       "quotes": [
-        { "marketId": "kolar", "minPrice": 1500, "modalPrice": 2150, "maxPrice": 2750 },
-        { "marketId": "madanapalle", "minPrice": 1650, "modalPrice": 2350, "maxPrice": 2950 },
-        { "marketId": "bengaluru", "minPrice": 1800, "modalPrice": 2450, "maxPrice": 3000 },
-        { "marketId": "chikkaballapur", "minPrice": 1550, "modalPrice": 2200, "maxPrice": 2700 },
-        { "marketId": "hosur", "minPrice": 1600, "modalPrice": 2280, "maxPrice": 2800 },
-        { "marketId": "mysuru", "minPrice": 1600, "modalPrice": 2250, "maxPrice": 2800 },
-        { "marketId": "chennai", "minPrice": 2000, "modalPrice": 2650, "maxPrice": 3200 },
-        { "marketId": "coimbatore", "minPrice": 1850, "modalPrice": 2400, "maxPrice": 2950 },
-        { "marketId": "hyderabad", "minPrice": 1750, "modalPrice": 2350, "maxPrice": 2900 },
-        { "marketId": "ernakulam", "minPrice": 2100, "modalPrice": 2750, "maxPrice": 3300 }
-      ]
+        {
+          "marketId": "kolar",
+          "minPrice": 1500,
+          "modalPrice": 2150,
+          "maxPrice": 2750
+        },
+        {
+          "marketId": "madanapalle",
+          "minPrice": 1650,
+          "modalPrice": 2350,
+          "maxPrice": 2950
+        },
+        {
+          "marketId": "bengaluru",
+          "minPrice": 1800,
+          "modalPrice": 2450,
+          "maxPrice": 3000
+        },
+        {
+          "marketId": "chikkaballapur",
+          "minPrice": 1550,
+          "modalPrice": 2200,
+          "maxPrice": 2700
+        },
+        {
+          "marketId": "hosur",
+          "minPrice": 1600,
+          "modalPrice": 2280,
+          "maxPrice": 2800
+        },
+        {
+          "marketId": "mysuru",
+          "minPrice": 1600,
+          "modalPrice": 2250,
+          "maxPrice": 2800
+        },
+        {
+          "marketId": "chennai",
+          "minPrice": 2000,
+          "modalPrice": 2650,
+          "maxPrice": 3200
+        },
+        {
+          "marketId": "coimbatore",
+          "minPrice": 1850,
+          "modalPrice": 2400,
+          "maxPrice": 2950
+        },
+        {
+          "marketId": "hyderabad",
+          "minPrice": 1750,
+          "modalPrice": 2350,
+          "maxPrice": 2900
+        },
+        {
+          "marketId": "ernakulam",
+          "minPrice": 2100,
+          "modalPrice": 2750,
+          "maxPrice": 3300
+        }
+      ],
+      "localizedCrop": {
+        "en-IN": "Tomato",
+        "kn-IN": "ಟೊಮೆಟೊ",
+        "kn-en": "Tomato (ಟೊಮೆಟೊ)",
+        "te-IN": "టమాటా",
+        "ta-IN": "தக்காளி",
+        "ml-IN": "തക്കാളി",
+        "hi-IN": "टमाटर"
+      }
     },
     {
       "id": "onion",
       "crop": "Onion",
       "category": "vegetable",
-      "aliases": ["onion", "eerulli", "irulli", "ullipaya", "vengayam", "savala", "pyaz", "kanda", "ಈರುಳ್ಳಿ", "ఉల్లిపాయ", "வெங்காயம்", "സവാള", "ഉള്ളി", "प्याज"],
+      "aliases": [
+        "onion",
+        "eerulli",
+        "irulli",
+        "ullipaya",
+        "vengayam",
+        "savala",
+        "pyaz",
+        "kanda",
+        "ಈರುಳ್ಳಿ",
+        "ఉల్లిపాయ",
+        "வெங்காயம்",
+        "സവാള",
+        "ഉള്ളി",
+        "प्याज"
+      ],
       "market": "Bengaluru Yeshwanthpur / KR Market",
       "state": "Karnataka",
       "minPrice": 1900,
@@ -57,23 +415,94 @@
       "unit": "quintal",
       "updatedAt": "Sample APMC Rate (Dec 2026)",
       "quotes": [
-        { "marketId": "bengaluru", "minPrice": 1900, "modalPrice": 2650, "maxPrice": 3250 },
-        { "marketId": "kolar", "minPrice": 1800, "modalPrice": 2500, "maxPrice": 3050 },
-        { "marketId": "chikkaballapur", "minPrice": 1850, "modalPrice": 2550, "maxPrice": 3100 },
-        { "marketId": "hubballi", "minPrice": 1700, "modalPrice": 2400, "maxPrice": 2950 },
-        { "marketId": "tumakuru", "minPrice": 1800, "modalPrice": 2480, "maxPrice": 3000 },
-        { "marketId": "hosur", "minPrice": 1950, "modalPrice": 2600, "maxPrice": 3150 },
-        { "marketId": "madanapalle", "minPrice": 1850, "modalPrice": 2520, "maxPrice": 3050 },
-        { "marketId": "chennai", "minPrice": 2200, "modalPrice": 2900, "maxPrice": 3500 },
-        { "marketId": "hyderabad", "minPrice": 1950, "modalPrice": 2680, "maxPrice": 3250 },
-        { "marketId": "ernakulam", "minPrice": 2300, "modalPrice": 3000, "maxPrice": 3600 }
-      ]
+        {
+          "marketId": "bengaluru",
+          "minPrice": 1900,
+          "modalPrice": 2650,
+          "maxPrice": 3250
+        },
+        {
+          "marketId": "kolar",
+          "minPrice": 1800,
+          "modalPrice": 2500,
+          "maxPrice": 3050
+        },
+        {
+          "marketId": "chikkaballapur",
+          "minPrice": 1850,
+          "modalPrice": 2550,
+          "maxPrice": 3100
+        },
+        {
+          "marketId": "hubballi",
+          "minPrice": 1700,
+          "modalPrice": 2400,
+          "maxPrice": 2950
+        },
+        {
+          "marketId": "tumakuru",
+          "minPrice": 1800,
+          "modalPrice": 2480,
+          "maxPrice": 3000
+        },
+        {
+          "marketId": "hosur",
+          "minPrice": 1950,
+          "modalPrice": 2600,
+          "maxPrice": 3150
+        },
+        {
+          "marketId": "madanapalle",
+          "minPrice": 1850,
+          "modalPrice": 2520,
+          "maxPrice": 3050
+        },
+        {
+          "marketId": "chennai",
+          "minPrice": 2200,
+          "modalPrice": 2900,
+          "maxPrice": 3500
+        },
+        {
+          "marketId": "hyderabad",
+          "minPrice": 1950,
+          "modalPrice": 2680,
+          "maxPrice": 3250
+        },
+        {
+          "marketId": "ernakulam",
+          "minPrice": 2300,
+          "modalPrice": 3000,
+          "maxPrice": 3600
+        }
+      ],
+      "localizedCrop": {
+        "en-IN": "Onion",
+        "kn-IN": "ಈರುಳ್ಳಿ",
+        "kn-en": "Onion (ಈರುಳ್ಳಿ)",
+        "te-IN": "ఉల్లిపాయ",
+        "ta-IN": "வெங்காயம்",
+        "ml-IN": "സവാള",
+        "hi-IN": "प्याज"
+      }
     },
     {
       "id": "potato",
       "crop": "Potato",
       "category": "vegetable",
-      "aliases": ["potato", "alugadde", "bangaladumpa", "urulaikizhangu", "urulakizhangu", "aloo", "ಆಲೂಗಡ್ಡೆ", "బంగాళాదుంప", "உருளைக்கிழங்கு", "ഉരുളക്കിഴങ്ങ്", "आलू"],
+      "aliases": [
+        "potato",
+        "alugadde",
+        "bangaladumpa",
+        "urulaikizhangu",
+        "urulakizhangu",
+        "aloo",
+        "ಆಲೂಗಡ್ಡೆ",
+        "బంగాళాదుంప",
+        "உருளைக்கிழங்கு",
+        "ഉരുളക്കിഴങ്ങ്",
+        "आलू"
+      ],
       "market": "Kolar APMC",
       "state": "Karnataka",
       "minPrice": 1650,
@@ -82,21 +511,87 @@
       "unit": "quintal",
       "updatedAt": "Sample APMC Rate (Dec 2026)",
       "quotes": [
-        { "marketId": "kolar", "minPrice": 1650, "modalPrice": 2200, "maxPrice": 2650 },
-        { "marketId": "chikkaballapur", "minPrice": 1700, "modalPrice": 2280, "maxPrice": 2700 },
-        { "marketId": "bengaluru", "minPrice": 1850, "modalPrice": 2420, "maxPrice": 2850 },
-        { "marketId": "hosur", "minPrice": 1750, "modalPrice": 2300, "maxPrice": 2750 },
-        { "marketId": "mysuru", "minPrice": 1700, "modalPrice": 2250, "maxPrice": 2700 },
-        { "marketId": "chennai", "minPrice": 2000, "modalPrice": 2600, "maxPrice": 3100 },
-        { "marketId": "coimbatore", "minPrice": 1900, "modalPrice": 2480, "maxPrice": 2950 },
-        { "marketId": "ernakulam", "minPrice": 2100, "modalPrice": 2700, "maxPrice": 3200 }
-      ]
+        {
+          "marketId": "kolar",
+          "minPrice": 1650,
+          "modalPrice": 2200,
+          "maxPrice": 2650
+        },
+        {
+          "marketId": "chikkaballapur",
+          "minPrice": 1700,
+          "modalPrice": 2280,
+          "maxPrice": 2700
+        },
+        {
+          "marketId": "bengaluru",
+          "minPrice": 1850,
+          "modalPrice": 2420,
+          "maxPrice": 2850
+        },
+        {
+          "marketId": "hosur",
+          "minPrice": 1750,
+          "modalPrice": 2300,
+          "maxPrice": 2750
+        },
+        {
+          "marketId": "mysuru",
+          "minPrice": 1700,
+          "modalPrice": 2250,
+          "maxPrice": 2700
+        },
+        {
+          "marketId": "chennai",
+          "minPrice": 2000,
+          "modalPrice": 2600,
+          "maxPrice": 3100
+        },
+        {
+          "marketId": "coimbatore",
+          "minPrice": 1900,
+          "modalPrice": 2480,
+          "maxPrice": 2950
+        },
+        {
+          "marketId": "ernakulam",
+          "minPrice": 2100,
+          "modalPrice": 2700,
+          "maxPrice": 3200
+        }
+      ],
+      "localizedCrop": {
+        "en-IN": "Potato",
+        "kn-IN": "ಆಲೂಗಡ್ಡೆ",
+        "kn-en": "Potato (ಆಲೂಗಡ್ಡೆ)",
+        "te-IN": "బంగాళాదుంప",
+        "ta-IN": "உருளைக்கிழங்கு",
+        "ml-IN": "ഉരുളക്കിഴങ്ങ്",
+        "hi-IN": "आलू"
+      }
     },
     {
       "id": "green-chilli",
       "crop": "Green Chilli",
       "category": "vegetable",
-      "aliases": ["green chilli", "chilli", "chili", "menasinakayi", "hasiru menasu", "pachimirchi", "mirchi", "pachai milagai", "pachamulaku", "ಹಸಿಮೆಣಸಿನಕಾಯಿ", "ಮೆಣಸಿನಕಾಯಿ", "పచ్చిమిర్చి", "பச்சை மிளகாய்", "പച്ചമുളക്", "हरी मिर्च", "मिर्च"],
+      "aliases": [
+        "green chilli",
+        "chilli",
+        "chili",
+        "menasinakayi",
+        "hasiru menasu",
+        "pachimirchi",
+        "mirchi",
+        "pachai milagai",
+        "pachamulaku",
+        "ಹಸಿಮೆಣಸಿನಕಾಯಿ",
+        "ಮೆಣಸಿನಕಾಯಿ",
+        "పచ్చిమిర్చి",
+        "பச்சை மிளகாய்",
+        "പച്ചമുളക്",
+        "हरी मिर्च",
+        "मिर्च"
+      ],
       "market": "Kolar APMC",
       "state": "Karnataka",
       "minPrice": 2800,
@@ -105,21 +600,83 @@
       "unit": "quintal",
       "updatedAt": "Sample APMC Rate (Dec 2026)",
       "quotes": [
-        { "marketId": "kolar", "minPrice": 2800, "modalPrice": 3600, "maxPrice": 4400 },
-        { "marketId": "chikkaballapur", "minPrice": 2900, "modalPrice": 3750, "maxPrice": 4500 },
-        { "marketId": "bengaluru", "minPrice": 3200, "modalPrice": 4050, "maxPrice": 4800 },
-        { "marketId": "madanapalle", "minPrice": 3000, "modalPrice": 3850, "maxPrice": 4600 },
-        { "marketId": "hosur", "minPrice": 2950, "modalPrice": 3780, "maxPrice": 4500 },
-        { "marketId": "hyderabad", "minPrice": 3100, "modalPrice": 3900, "maxPrice": 4700 },
-        { "marketId": "chennai", "minPrice": 3400, "modalPrice": 4250, "maxPrice": 5000 },
-        { "marketId": "coimbatore", "minPrice": 3150, "modalPrice": 3950, "maxPrice": 4650 }
-      ]
+        {
+          "marketId": "kolar",
+          "minPrice": 2800,
+          "modalPrice": 3600,
+          "maxPrice": 4400
+        },
+        {
+          "marketId": "chikkaballapur",
+          "minPrice": 2900,
+          "modalPrice": 3750,
+          "maxPrice": 4500
+        },
+        {
+          "marketId": "bengaluru",
+          "minPrice": 3200,
+          "modalPrice": 4050,
+          "maxPrice": 4800
+        },
+        {
+          "marketId": "madanapalle",
+          "minPrice": 3000,
+          "modalPrice": 3850,
+          "maxPrice": 4600
+        },
+        {
+          "marketId": "hosur",
+          "minPrice": 2950,
+          "modalPrice": 3780,
+          "maxPrice": 4500
+        },
+        {
+          "marketId": "hyderabad",
+          "minPrice": 3100,
+          "modalPrice": 3900,
+          "maxPrice": 4700
+        },
+        {
+          "marketId": "chennai",
+          "minPrice": 3400,
+          "modalPrice": 4250,
+          "maxPrice": 5000
+        },
+        {
+          "marketId": "coimbatore",
+          "minPrice": 3150,
+          "modalPrice": 3950,
+          "maxPrice": 4650
+        }
+      ],
+      "localizedCrop": {
+        "en-IN": "Green Chilli",
+        "kn-IN": "ಹಸಿಮೆಣಸಿನಕಾಯಿ",
+        "kn-en": "Green Chilli (ಹಸಿಮೆಣಸಿನಕಾಯಿ)",
+        "te-IN": "పచ్చిమిర్చి",
+        "ta-IN": "பச்சை மிளகாய்",
+        "ml-IN": "പച്ചമുളക്",
+        "hi-IN": "हरी मिर्च"
+      }
     },
     {
       "id": "beans",
       "crop": "Beans",
       "category": "vegetable",
-      "aliases": ["beans", "french beans", "hurulikayi", "chikkudu", "avarakkai", "ಬೀನ್ಸ್", "ಹುರುಳಿಕಾಯಿ", "బీన్స్", "பீன்ஸ்", "ബീൻസ്", "बीन्स", "फली"],
+      "aliases": [
+        "beans",
+        "french beans",
+        "hurulikayi",
+        "chikkudu",
+        "avarakkai",
+        "ಬೀನ್ಸ್",
+        "ಹುರುಳಿಕಾಯಿ",
+        "బీన్స్",
+        "பீன்ஸ்",
+        "ബീൻസ്",
+        "बीन्स",
+        "फली"
+      ],
       "market": "Chikkaballapur APMC",
       "state": "Karnataka",
       "minPrice": 3200,
@@ -128,20 +685,74 @@
       "unit": "quintal",
       "updatedAt": "Sample APMC Rate (Dec 2026)",
       "quotes": [
-        { "marketId": "chikkaballapur", "minPrice": 3200, "modalPrice": 4100, "maxPrice": 4900 },
-        { "marketId": "kolar", "minPrice": 3100, "modalPrice": 3950, "maxPrice": 4700 },
-        { "marketId": "bengaluru", "minPrice": 3500, "modalPrice": 4450, "maxPrice": 5200 },
-        { "marketId": "hosur", "minPrice": 3300, "modalPrice": 4200, "maxPrice": 4950 },
-        { "marketId": "mysuru", "minPrice": 3250, "modalPrice": 4150, "maxPrice": 4850 },
-        { "marketId": "coimbatore", "minPrice": 3600, "modalPrice": 4500, "maxPrice": 5300 },
-        { "marketId": "chennai", "minPrice": 3800, "modalPrice": 4700, "maxPrice": 5500 }
-      ]
+        {
+          "marketId": "chikkaballapur",
+          "minPrice": 3200,
+          "modalPrice": 4100,
+          "maxPrice": 4900
+        },
+        {
+          "marketId": "kolar",
+          "minPrice": 3100,
+          "modalPrice": 3950,
+          "maxPrice": 4700
+        },
+        {
+          "marketId": "bengaluru",
+          "minPrice": 3500,
+          "modalPrice": 4450,
+          "maxPrice": 5200
+        },
+        {
+          "marketId": "hosur",
+          "minPrice": 3300,
+          "modalPrice": 4200,
+          "maxPrice": 4950
+        },
+        {
+          "marketId": "mysuru",
+          "minPrice": 3250,
+          "modalPrice": 4150,
+          "maxPrice": 4850
+        },
+        {
+          "marketId": "coimbatore",
+          "minPrice": 3600,
+          "modalPrice": 4500,
+          "maxPrice": 5300
+        },
+        {
+          "marketId": "chennai",
+          "minPrice": 3800,
+          "modalPrice": 4700,
+          "maxPrice": 5500
+        }
+      ],
+      "localizedCrop": {
+        "en-IN": "Beans",
+        "kn-IN": "ಬೀನ್ಸ್",
+        "kn-en": "Beans (ಬೀನ್ಸ್)",
+        "te-IN": "బీన్స్",
+        "ta-IN": "பீன்ஸ்",
+        "ml-IN": "ബീൻസ്",
+        "hi-IN": "बीन्स"
+      }
     },
     {
       "id": "carrot",
       "crop": "Carrot",
       "category": "vegetable",
-      "aliases": ["carrot", "gajar", "gajjari", "ಕ್ಯಾರೆಟ್", "ಗಜ್ಜರಿ", "క్యారెట్", "கேரட்", "കാരറ്റ്", "गाजर"],
+      "aliases": [
+        "carrot",
+        "gajar",
+        "gajjari",
+        "ಕ್ಯಾರೆಟ್",
+        "ಗಜ್ಜರಿ",
+        "క్యారెట్",
+        "கேரட்",
+        "കാരറ്റ്",
+        "गाजर"
+      ],
       "market": "Hosur Vegetable Market",
       "state": "Tamil Nadu",
       "minPrice": 2600,
@@ -150,19 +761,70 @@
       "unit": "quintal",
       "updatedAt": "Sample APMC Rate (Dec 2026)",
       "quotes": [
-        { "marketId": "hosur", "minPrice": 2600, "modalPrice": 3400, "maxPrice": 4100 },
-        { "marketId": "kolar", "minPrice": 2500, "modalPrice": 3250, "maxPrice": 3900 },
-        { "marketId": "bengaluru", "minPrice": 2900, "modalPrice": 3750, "maxPrice": 4450 },
-        { "marketId": "coimbatore", "minPrice": 2700, "modalPrice": 3500, "maxPrice": 4200 },
-        { "marketId": "chennai", "minPrice": 3100, "modalPrice": 3950, "maxPrice": 4650 },
-        { "marketId": "ernakulam", "minPrice": 3200, "modalPrice": 4050, "maxPrice": 4750 }
-      ]
+        {
+          "marketId": "hosur",
+          "minPrice": 2600,
+          "modalPrice": 3400,
+          "maxPrice": 4100
+        },
+        {
+          "marketId": "kolar",
+          "minPrice": 2500,
+          "modalPrice": 3250,
+          "maxPrice": 3900
+        },
+        {
+          "marketId": "bengaluru",
+          "minPrice": 2900,
+          "modalPrice": 3750,
+          "maxPrice": 4450
+        },
+        {
+          "marketId": "coimbatore",
+          "minPrice": 2700,
+          "modalPrice": 3500,
+          "maxPrice": 4200
+        },
+        {
+          "marketId": "chennai",
+          "minPrice": 3100,
+          "modalPrice": 3950,
+          "maxPrice": 4650
+        },
+        {
+          "marketId": "ernakulam",
+          "minPrice": 3200,
+          "modalPrice": 4050,
+          "maxPrice": 4750
+        }
+      ],
+      "localizedCrop": {
+        "en-IN": "Carrot",
+        "kn-IN": "ಕ್ಯಾರೆಟ್",
+        "kn-en": "Carrot (ಕ್ಯಾರೆಟ್)",
+        "te-IN": "క్యారెట్",
+        "ta-IN": "கேரட்",
+        "ml-IN": "കാരറ്റ്",
+        "hi-IN": "गाजर"
+      }
     },
     {
       "id": "cabbage",
       "crop": "Cabbage",
       "category": "vegetable",
-      "aliases": ["cabbage", "elekosu", "muttaikose", "pattagobhi", "gobhi", "ಎಲೆಕೋಸು", "ಕ್ಯಾಬೇಜ್", "క్యాబేజీ", "முட்டைக்கோஸ்", "കാബേജ്", "पत्तागोभी"],
+      "aliases": [
+        "cabbage",
+        "elekosu",
+        "muttaikose",
+        "pattagobhi",
+        "gobhi",
+        "ಎಲೆಕೋಸು",
+        "ಕ್ಯಾಬೇಜ್",
+        "క్యాబేజీ",
+        "முட்டைக்கோஸ்",
+        "കാബേജ്",
+        "पत्तागोभी"
+      ],
       "market": "Hosur Vegetable Market",
       "state": "Tamil Nadu",
       "minPrice": 1100,
@@ -171,19 +833,71 @@
       "unit": "quintal",
       "updatedAt": "Sample APMC Rate (Dec 2026)",
       "quotes": [
-        { "marketId": "hosur", "minPrice": 1100, "modalPrice": 1550, "maxPrice": 1950 },
-        { "marketId": "kolar", "minPrice": 1050, "modalPrice": 1480, "maxPrice": 1850 },
-        { "marketId": "bengaluru", "minPrice": 1300, "modalPrice": 1780, "maxPrice": 2200 },
-        { "marketId": "mysuru", "minPrice": 1150, "modalPrice": 1600, "maxPrice": 2000 },
-        { "marketId": "chennai", "minPrice": 1450, "modalPrice": 1950, "maxPrice": 2400 },
-        { "marketId": "coimbatore", "minPrice": 1250, "modalPrice": 1700, "maxPrice": 2100 }
-      ]
+        {
+          "marketId": "hosur",
+          "minPrice": 1100,
+          "modalPrice": 1550,
+          "maxPrice": 1950
+        },
+        {
+          "marketId": "kolar",
+          "minPrice": 1050,
+          "modalPrice": 1480,
+          "maxPrice": 1850
+        },
+        {
+          "marketId": "bengaluru",
+          "minPrice": 1300,
+          "modalPrice": 1780,
+          "maxPrice": 2200
+        },
+        {
+          "marketId": "mysuru",
+          "minPrice": 1150,
+          "modalPrice": 1600,
+          "maxPrice": 2000
+        },
+        {
+          "marketId": "chennai",
+          "minPrice": 1450,
+          "modalPrice": 1950,
+          "maxPrice": 2400
+        },
+        {
+          "marketId": "coimbatore",
+          "minPrice": 1250,
+          "modalPrice": 1700,
+          "maxPrice": 2100
+        }
+      ],
+      "localizedCrop": {
+        "en-IN": "Cabbage",
+        "kn-IN": "ಎಲೆಕೋಸು",
+        "kn-en": "Cabbage (ಎಲೆಕೋಸು)",
+        "te-IN": "క్యాబేజీ",
+        "ta-IN": "முட்டைக்கோஸ்",
+        "ml-IN": "കാബേജ്",
+        "hi-IN": "पत्तागोभी"
+      }
     },
     {
       "id": "banana",
       "crop": "Banana",
       "category": "fruit",
-      "aliases": ["banana", "balehannu", "aratipandu", "vazhaipazham", "vazhappazham", "kela", "ಬಾಳೆಹಣ್ಣು", "ಬಾಳೆ", "అరటిపండు", "வாழைப்பழம்", "വാഴപ്പഴം", "केला"],
+      "aliases": [
+        "banana",
+        "balehannu",
+        "aratipandu",
+        "vazhaipazham",
+        "vazhappazham",
+        "kela",
+        "ಬಾಳೆಹಣ್ಣು",
+        "ಬಾಳೆ",
+        "అరటిపండు",
+        "வாழைப்பழம்",
+        "വാഴപ്പഴം",
+        "केला"
+      ],
       "market": "Mysuru APMC",
       "state": "Karnataka",
       "minPrice": 2400,
@@ -192,21 +906,83 @@
       "unit": "quintal",
       "updatedAt": "Sample APMC Rate (Dec 2026)",
       "quotes": [
-        { "marketId": "mysuru", "minPrice": 2400, "modalPrice": 3200, "maxPrice": 4000 },
-        { "marketId": "mandya", "minPrice": 2300, "modalPrice": 3050, "maxPrice": 3800 },
-        { "marketId": "bengaluru", "minPrice": 2700, "modalPrice": 3550, "maxPrice": 4300 },
-        { "marketId": "kolar", "minPrice": 2450, "modalPrice": 3250, "maxPrice": 3950 },
-        { "marketId": "coimbatore", "minPrice": 2600, "modalPrice": 3400, "maxPrice": 4150 },
-        { "marketId": "ernakulam", "minPrice": 3100, "modalPrice": 3950, "maxPrice": 4800 },
-        { "marketId": "kozhikode", "minPrice": 3000, "modalPrice": 3850, "maxPrice": 4650 },
-        { "marketId": "chennai", "minPrice": 2800, "modalPrice": 3650, "maxPrice": 4400 }
-      ]
+        {
+          "marketId": "mysuru",
+          "minPrice": 2400,
+          "modalPrice": 3200,
+          "maxPrice": 4000
+        },
+        {
+          "marketId": "mandya",
+          "minPrice": 2300,
+          "modalPrice": 3050,
+          "maxPrice": 3800
+        },
+        {
+          "marketId": "bengaluru",
+          "minPrice": 2700,
+          "modalPrice": 3550,
+          "maxPrice": 4300
+        },
+        {
+          "marketId": "kolar",
+          "minPrice": 2450,
+          "modalPrice": 3250,
+          "maxPrice": 3950
+        },
+        {
+          "marketId": "coimbatore",
+          "minPrice": 2600,
+          "modalPrice": 3400,
+          "maxPrice": 4150
+        },
+        {
+          "marketId": "ernakulam",
+          "minPrice": 3100,
+          "modalPrice": 3950,
+          "maxPrice": 4800
+        },
+        {
+          "marketId": "kozhikode",
+          "minPrice": 3000,
+          "modalPrice": 3850,
+          "maxPrice": 4650
+        },
+        {
+          "marketId": "chennai",
+          "minPrice": 2800,
+          "modalPrice": 3650,
+          "maxPrice": 4400
+        }
+      ],
+      "localizedCrop": {
+        "en-IN": "Banana",
+        "kn-IN": "ಬಾಳೆಹಣ್ಣು",
+        "kn-en": "Banana (ಬಾಳೆಹಣ್ಣು)",
+        "te-IN": "అరటిపండు",
+        "ta-IN": "வாழைப்பழம்",
+        "ml-IN": "വാഴപ്പഴം",
+        "hi-IN": "केला"
+      }
     },
     {
       "id": "mango",
       "crop": "Mango",
       "category": "fruit",
-      "aliases": ["mango", "mavinahannu", "mamidi", "maampazham", "mambazham", "aam", "ಮಾವಿನಹಣ್ಣು", "ಮಾವು", "మామిడి", "மாம்பழம்", "മാമ്പഴം", "आम"],
+      "aliases": [
+        "mango",
+        "mavinahannu",
+        "mamidi",
+        "maampazham",
+        "mambazham",
+        "aam",
+        "ಮಾವಿನಹಣ್ಣು",
+        "ಮಾವು",
+        "మామిడి",
+        "மாம்பழம்",
+        "മാമ്പഴം",
+        "आम"
+      ],
       "market": "Kolar APMC",
       "state": "Karnataka",
       "minPrice": 4200,
@@ -215,20 +991,77 @@
       "unit": "quintal",
       "updatedAt": "Sample APMC Rate (Dec 2026)",
       "quotes": [
-        { "marketId": "kolar", "minPrice": 4200, "modalPrice": 5600, "maxPrice": 7200 },
-        { "marketId": "chittoor", "minPrice": 4300, "modalPrice": 5750, "maxPrice": 7400 },
-        { "marketId": "krishnagiri", "minPrice": 4100, "modalPrice": 5500, "maxPrice": 7000 },
-        { "marketId": "bengaluru", "minPrice": 4800, "modalPrice": 6250, "maxPrice": 7900 },
-        { "marketId": "madanapalle", "minPrice": 4250, "modalPrice": 5650, "maxPrice": 7150 },
-        { "marketId": "chennai", "minPrice": 5000, "modalPrice": 6500, "maxPrice": 8200 },
-        { "marketId": "hyderabad", "minPrice": 4600, "modalPrice": 6050, "maxPrice": 7600 }
-      ]
+        {
+          "marketId": "kolar",
+          "minPrice": 4200,
+          "modalPrice": 5600,
+          "maxPrice": 7200
+        },
+        {
+          "marketId": "chittoor",
+          "minPrice": 4300,
+          "modalPrice": 5750,
+          "maxPrice": 7400
+        },
+        {
+          "marketId": "krishnagiri",
+          "minPrice": 4100,
+          "modalPrice": 5500,
+          "maxPrice": 7000
+        },
+        {
+          "marketId": "bengaluru",
+          "minPrice": 4800,
+          "modalPrice": 6250,
+          "maxPrice": 7900
+        },
+        {
+          "marketId": "madanapalle",
+          "minPrice": 4250,
+          "modalPrice": 5650,
+          "maxPrice": 7150
+        },
+        {
+          "marketId": "chennai",
+          "minPrice": 5000,
+          "modalPrice": 6500,
+          "maxPrice": 8200
+        },
+        {
+          "marketId": "hyderabad",
+          "minPrice": 4600,
+          "modalPrice": 6050,
+          "maxPrice": 7600
+        }
+      ],
+      "localizedCrop": {
+        "en-IN": "Mango",
+        "kn-IN": "ಮಾವಿನಹಣ್ಣು",
+        "kn-en": "Mango (ಮಾವಿನಹಣ್ಣು)",
+        "te-IN": "మామిడి",
+        "ta-IN": "மாம்பழம்",
+        "ml-IN": "മാമ്പഴം",
+        "hi-IN": "आम"
+      }
     },
     {
       "id": "grapes",
       "crop": "Grapes",
       "category": "fruit",
-      "aliases": ["grapes", "grape", "drakshi", "draksha", "thiratchai", "munthiri", "angoor", "ದ್ರಾಕ್ಷಿ", "ద్రాక్ష", "திராட்சை", "മുന്തിരി", "अंगूर"],
+      "aliases": [
+        "grapes",
+        "grape",
+        "drakshi",
+        "draksha",
+        "thiratchai",
+        "munthiri",
+        "angoor",
+        "ದ್ರಾಕ್ಷಿ",
+        "ద్రాక్ష",
+        "திராட்சை",
+        "മുന്തിരി",
+        "अंगूर"
+      ],
       "market": "Chikkaballapur APMC",
       "state": "Karnataka",
       "minPrice": 4500,
@@ -237,19 +1070,71 @@
       "unit": "quintal",
       "updatedAt": "Sample APMC Rate (Dec 2026)",
       "quotes": [
-        { "marketId": "chikkaballapur", "minPrice": 4500, "modalPrice": 6200, "maxPrice": 7800 },
-        { "marketId": "bengaluru", "minPrice": 5100, "modalPrice": 6800, "maxPrice": 8400 },
-        { "marketId": "kolar", "minPrice": 4600, "modalPrice": 6250, "maxPrice": 7750 },
-        { "marketId": "hyderabad", "minPrice": 5000, "modalPrice": 6650, "maxPrice": 8200 },
-        { "marketId": "chennai", "minPrice": 5400, "modalPrice": 7100, "maxPrice": 8800 },
-        { "marketId": "coimbatore", "minPrice": 5200, "modalPrice": 6900, "maxPrice": 8500 }
-      ]
+        {
+          "marketId": "chikkaballapur",
+          "minPrice": 4500,
+          "modalPrice": 6200,
+          "maxPrice": 7800
+        },
+        {
+          "marketId": "bengaluru",
+          "minPrice": 5100,
+          "modalPrice": 6800,
+          "maxPrice": 8400
+        },
+        {
+          "marketId": "kolar",
+          "minPrice": 4600,
+          "modalPrice": 6250,
+          "maxPrice": 7750
+        },
+        {
+          "marketId": "hyderabad",
+          "minPrice": 5000,
+          "modalPrice": 6650,
+          "maxPrice": 8200
+        },
+        {
+          "marketId": "chennai",
+          "minPrice": 5400,
+          "modalPrice": 7100,
+          "maxPrice": 8800
+        },
+        {
+          "marketId": "coimbatore",
+          "minPrice": 5200,
+          "modalPrice": 6900,
+          "maxPrice": 8500
+        }
+      ],
+      "localizedCrop": {
+        "en-IN": "Grapes",
+        "kn-IN": "ದ್ರಾಕ್ಷಿ",
+        "kn-en": "Grapes (ದ್ರಾಕ್ಷಿ)",
+        "te-IN": "ద్రాక్ష",
+        "ta-IN": "திராட்சை",
+        "ml-IN": "മുന്തിരി",
+        "hi-IN": "अंगूर"
+      }
     },
     {
       "id": "pomegranate",
       "crop": "Pomegranate",
       "category": "fruit",
-      "aliases": ["pomegranate", "dalimbe", "danimma", "mathulai", "madhulai", "mathalam", "anar", "ದಾಳಿಂಬೆ", "దానిమ్మ", "மாதுளை", "മാതളം", "अनार"],
+      "aliases": [
+        "pomegranate",
+        "dalimbe",
+        "danimma",
+        "mathulai",
+        "madhulai",
+        "mathalam",
+        "anar",
+        "ದಾಳಿಂಬೆ",
+        "దానిమ్మ",
+        "மாதுளை",
+        "മാതളം",
+        "अनार"
+      ],
       "market": "Bengaluru Yeshwanthpur / KR Market",
       "state": "Karnataka",
       "minPrice": 7200,
@@ -258,19 +1143,71 @@
       "unit": "quintal",
       "updatedAt": "Sample APMC Rate (Dec 2026)",
       "quotes": [
-        { "marketId": "bengaluru", "minPrice": 7200, "modalPrice": 9400, "maxPrice": 11800 },
-        { "marketId": "tumakuru", "minPrice": 6800, "modalPrice": 8900, "maxPrice": 11200 },
-        { "marketId": "kolar", "minPrice": 6900, "modalPrice": 9050, "maxPrice": 11300 },
-        { "marketId": "hubballi", "minPrice": 6700, "modalPrice": 8800, "maxPrice": 11000 },
-        { "marketId": "hyderabad", "minPrice": 7300, "modalPrice": 9600, "maxPrice": 12000 },
-        { "marketId": "chennai", "minPrice": 7600, "modalPrice": 9950, "maxPrice": 12400 }
-      ]
+        {
+          "marketId": "bengaluru",
+          "minPrice": 7200,
+          "modalPrice": 9400,
+          "maxPrice": 11800
+        },
+        {
+          "marketId": "tumakuru",
+          "minPrice": 6800,
+          "modalPrice": 8900,
+          "maxPrice": 11200
+        },
+        {
+          "marketId": "kolar",
+          "minPrice": 6900,
+          "modalPrice": 9050,
+          "maxPrice": 11300
+        },
+        {
+          "marketId": "hubballi",
+          "minPrice": 6700,
+          "modalPrice": 8800,
+          "maxPrice": 11000
+        },
+        {
+          "marketId": "hyderabad",
+          "minPrice": 7300,
+          "modalPrice": 9600,
+          "maxPrice": 12000
+        },
+        {
+          "marketId": "chennai",
+          "minPrice": 7600,
+          "modalPrice": 9950,
+          "maxPrice": 12400
+        }
+      ],
+      "localizedCrop": {
+        "en-IN": "Pomegranate",
+        "kn-IN": "ದಾಳಿಂಬೆ",
+        "kn-en": "Pomegranate (ದಾಳಿಂಬೆ)",
+        "te-IN": "దానిమ్మ",
+        "ta-IN": "மாதுளை",
+        "ml-IN": "മാതളം",
+        "hi-IN": "अनार"
+      }
     },
     {
       "id": "papaya",
       "crop": "Papaya",
       "category": "fruit",
-      "aliases": ["papaya", "parangi", "boppai", "pappali", "omakka", "papita", "ಪಪ್ಪಾಯಿ", "ಬೊಪ್ಪಾಯಿ", "బొప్పాయి", "பப்பாளி", "പപ്പായ", "पपीता"],
+      "aliases": [
+        "papaya",
+        "parangi",
+        "boppai",
+        "pappali",
+        "omakka",
+        "papita",
+        "ಪಪ್ಪಾಯಿ",
+        "ಬೊಪ್ಪಾಯಿ",
+        "బొప్పాయి",
+        "பப்பாளி",
+        "പപ്പായ",
+        "पपीता"
+      ],
       "market": "Kolar APMC",
       "state": "Karnataka",
       "minPrice": 1300,
@@ -279,19 +1216,72 @@
       "unit": "quintal",
       "updatedAt": "Sample APMC Rate (Dec 2026)",
       "quotes": [
-        { "marketId": "kolar", "minPrice": 1300, "modalPrice": 1850, "maxPrice": 2400 },
-        { "marketId": "bengaluru", "minPrice": 1550, "modalPrice": 2150, "maxPrice": 2700 },
-        { "marketId": "madanapalle", "minPrice": 1350, "modalPrice": 1900, "maxPrice": 2450 },
-        { "marketId": "hosur", "minPrice": 1400, "modalPrice": 1950, "maxPrice": 2500 },
-        { "marketId": "hyderabad", "minPrice": 1500, "modalPrice": 2050, "maxPrice": 2600 },
-        { "marketId": "chennai", "minPrice": 1650, "modalPrice": 2250, "maxPrice": 2850 }
-      ]
+        {
+          "marketId": "kolar",
+          "minPrice": 1300,
+          "modalPrice": 1850,
+          "maxPrice": 2400
+        },
+        {
+          "marketId": "bengaluru",
+          "minPrice": 1550,
+          "modalPrice": 2150,
+          "maxPrice": 2700
+        },
+        {
+          "marketId": "madanapalle",
+          "minPrice": 1350,
+          "modalPrice": 1900,
+          "maxPrice": 2450
+        },
+        {
+          "marketId": "hosur",
+          "minPrice": 1400,
+          "modalPrice": 1950,
+          "maxPrice": 2500
+        },
+        {
+          "marketId": "hyderabad",
+          "minPrice": 1500,
+          "modalPrice": 2050,
+          "maxPrice": 2600
+        },
+        {
+          "marketId": "chennai",
+          "minPrice": 1650,
+          "modalPrice": 2250,
+          "maxPrice": 2850
+        }
+      ],
+      "localizedCrop": {
+        "en-IN": "Papaya",
+        "kn-IN": "ಪಪ್ಪಾಯಿ",
+        "kn-en": "Papaya (ಪಪ್ಪಾಯಿ)",
+        "te-IN": "బొప్పాయి",
+        "ta-IN": "பப்பாளி",
+        "ml-IN": "പപ്പായ",
+        "hi-IN": "पपीता"
+      }
     },
     {
       "id": "coconut",
       "crop": "Coconut",
       "category": "fruit",
-      "aliases": ["coconut", "tengu", "tenginakayi", "kobbari", "thengai", "thenga", "nariyal", "ತೆಂಗಿನಕಾಯಿ", "ತೆಂಗು", "కొబ్బరి", "தேங்காய்", "തേങ്ങ", "नारियल"],
+      "aliases": [
+        "coconut",
+        "tengu",
+        "tenginakayi",
+        "kobbari",
+        "thengai",
+        "thenga",
+        "nariyal",
+        "ತೆಂಗಿನಕಾಯಿ",
+        "ತೆಂಗು",
+        "కొబ్బరి",
+        "தேங்காய்",
+        "തേങ്ങ",
+        "नारियल"
+      ],
       "market": "Tumakuru APMC",
       "state": "Karnataka",
       "minPrice": 3200,
@@ -300,20 +1290,76 @@
       "unit": "quintal",
       "updatedAt": "Sample APMC Rate (Dec 2026)",
       "quotes": [
-        { "marketId": "tumakuru", "minPrice": 3200, "modalPrice": 3850, "maxPrice": 4400 },
-        { "marketId": "mandya", "minPrice": 3150, "modalPrice": 3800, "maxPrice": 4350 },
-        { "marketId": "mysuru", "minPrice": 3250, "modalPrice": 3920, "maxPrice": 4480 },
-        { "marketId": "bengaluru", "minPrice": 3450, "modalPrice": 4150, "maxPrice": 4700 },
-        { "marketId": "coimbatore", "minPrice": 3400, "modalPrice": 4050, "maxPrice": 4600 },
-        { "marketId": "kozhikode", "minPrice": 3600, "modalPrice": 4250, "maxPrice": 4850 },
-        { "marketId": "ernakulam", "minPrice": 3650, "modalPrice": 4300, "maxPrice": 4900 }
-      ]
+        {
+          "marketId": "tumakuru",
+          "minPrice": 3200,
+          "modalPrice": 3850,
+          "maxPrice": 4400
+        },
+        {
+          "marketId": "mandya",
+          "minPrice": 3150,
+          "modalPrice": 3800,
+          "maxPrice": 4350
+        },
+        {
+          "marketId": "mysuru",
+          "minPrice": 3250,
+          "modalPrice": 3920,
+          "maxPrice": 4480
+        },
+        {
+          "marketId": "bengaluru",
+          "minPrice": 3450,
+          "modalPrice": 4150,
+          "maxPrice": 4700
+        },
+        {
+          "marketId": "coimbatore",
+          "minPrice": 3400,
+          "modalPrice": 4050,
+          "maxPrice": 4600
+        },
+        {
+          "marketId": "kozhikode",
+          "minPrice": 3600,
+          "modalPrice": 4250,
+          "maxPrice": 4850
+        },
+        {
+          "marketId": "ernakulam",
+          "minPrice": 3650,
+          "modalPrice": 4300,
+          "maxPrice": 4900
+        }
+      ],
+      "localizedCrop": {
+        "en-IN": "Coconut",
+        "kn-IN": "ತೆಂಗಿನಕಾಯಿ",
+        "kn-en": "Coconut (ತೆಂಗಿನಕಾಯಿ)",
+        "te-IN": "కొబ్బరి",
+        "ta-IN": "தேங்காய்",
+        "ml-IN": "തേങ്ങ",
+        "hi-IN": "नारियल"
+      }
     },
     {
       "id": "watermelon",
       "crop": "Watermelon",
       "category": "fruit",
-      "aliases": ["watermelon", "kallangadi", "puchakaya", "tharpoosani", "thannimathan", "tarbooz", "ಕಲ್ಲಂಗಡಿ", "పుచ్చకాయ", "தர்பூசணி", "തണ്ണിമത്തൻ", "तरबूज"],
+      "aliases": [
+        "watermelon",
+        "kallangadi",
+        "puchakaya",
+        "tharpoosani",
+        "thannimathan",
+        "tarbooz",
+        "ಕಲ್ಲಂಗಡಿ",
+        "పుచ్చకాయ",
+        "தர்பூசணி",
+        "തണ്ണിമത്തൻ",
+        "तरबूज"
+      ],
       "market": "Kolar APMC",
       "state": "Karnataka",
       "minPrice": 1100,
@@ -322,19 +1368,69 @@
       "unit": "quintal",
       "updatedAt": "Sample APMC Rate (Dec 2026)",
       "quotes": [
-        { "marketId": "kolar", "minPrice": 1100, "modalPrice": 1650, "maxPrice": 2200 },
-        { "marketId": "chittoor", "minPrice": 1150, "modalPrice": 1720, "maxPrice": 2280 },
-        { "marketId": "bengaluru", "minPrice": 1400, "modalPrice": 2000, "maxPrice": 2550 },
-        { "marketId": "krishnagiri", "minPrice": 1200, "modalPrice": 1780, "maxPrice": 2300 },
-        { "marketId": "chennai", "minPrice": 1550, "modalPrice": 2150, "maxPrice": 2700 },
-        { "marketId": "hyderabad", "minPrice": 1350, "modalPrice": 1950, "maxPrice": 2480 }
-      ]
+        {
+          "marketId": "kolar",
+          "minPrice": 1100,
+          "modalPrice": 1650,
+          "maxPrice": 2200
+        },
+        {
+          "marketId": "chittoor",
+          "minPrice": 1150,
+          "modalPrice": 1720,
+          "maxPrice": 2280
+        },
+        {
+          "marketId": "bengaluru",
+          "minPrice": 1400,
+          "modalPrice": 2000,
+          "maxPrice": 2550
+        },
+        {
+          "marketId": "krishnagiri",
+          "minPrice": 1200,
+          "modalPrice": 1780,
+          "maxPrice": 2300
+        },
+        {
+          "marketId": "chennai",
+          "minPrice": 1550,
+          "modalPrice": 2150,
+          "maxPrice": 2700
+        },
+        {
+          "marketId": "hyderabad",
+          "minPrice": 1350,
+          "modalPrice": 1950,
+          "maxPrice": 2480
+        }
+      ],
+      "localizedCrop": {
+        "en-IN": "Watermelon",
+        "kn-IN": "ಕಲ್ಲಂಗಡಿ",
+        "kn-en": "Watermelon (ಕಲ್ಲಂಗಡಿ)",
+        "te-IN": "పుచ్చకాయ",
+        "ta-IN": "தர்பூசணி",
+        "ml-IN": "തണ്ണിമത്തൻ",
+        "hi-IN": "तरबूज"
+      }
     },
     {
       "id": "ragi",
       "crop": "Ragi (Finger Millet)",
       "category": "staple",
-      "aliases": ["ragi", "finger millet", "kelvaragu", "ragulu", "panjappullu", "ರಾಗಿ", "రాగులు", "கேழ்வரகு", "റാഗി", "रागी"],
+      "aliases": [
+        "ragi",
+        "finger millet",
+        "kelvaragu",
+        "ragulu",
+        "panjappullu",
+        "ರಾಗಿ",
+        "రాగులు",
+        "கேழ்வரகு",
+        "റാഗി",
+        "रागी"
+      ],
       "market": "Tumakuru APMC",
       "state": "Karnataka",
       "minPrice": 3500,
@@ -343,19 +1439,80 @@
       "unit": "quintal",
       "updatedAt": "Sample APMC Rate (Dec 2026)",
       "quotes": [
-        { "marketId": "tumakuru", "minPrice": 3500, "modalPrice": 3980, "maxPrice": 4350 },
-        { "marketId": "mandya", "minPrice": 3450, "modalPrice": 3920, "maxPrice": 4300 },
-        { "marketId": "bengaluru", "minPrice": 3650, "modalPrice": 4150, "maxPrice": 4550 },
-        { "marketId": "kolar", "minPrice": 3480, "modalPrice": 3950, "maxPrice": 4320 },
-        { "marketId": "krishnagiri", "minPrice": 3520, "modalPrice": 4000, "maxPrice": 4380 },
-        { "marketId": "mysuru", "minPrice": 3480, "modalPrice": 3960, "maxPrice": 4340 }
-      ]
+        {
+          "marketId": "tumakuru",
+          "minPrice": 3500,
+          "modalPrice": 3980,
+          "maxPrice": 4350
+        },
+        {
+          "marketId": "mandya",
+          "minPrice": 3450,
+          "modalPrice": 3920,
+          "maxPrice": 4300
+        },
+        {
+          "marketId": "bengaluru",
+          "minPrice": 3650,
+          "modalPrice": 4150,
+          "maxPrice": 4550
+        },
+        {
+          "marketId": "kolar",
+          "minPrice": 3480,
+          "modalPrice": 3950,
+          "maxPrice": 4320
+        },
+        {
+          "marketId": "krishnagiri",
+          "minPrice": 3520,
+          "modalPrice": 4000,
+          "maxPrice": 4380
+        },
+        {
+          "marketId": "mysuru",
+          "minPrice": 3480,
+          "modalPrice": 3960,
+          "maxPrice": 4340
+        }
+      ],
+      "localizedCrop": {
+        "en-IN": "Ragi (Finger Millet)",
+        "kn-IN": "ರಾಗಿ",
+        "kn-en": "Ragi (ರಾಗಿ)",
+        "te-IN": "రాగులు",
+        "ta-IN": "கேழ்வரகு",
+        "ml-IN": "റാഗി",
+        "hi-IN": "रागी"
+      }
     },
     {
       "id": "paddy",
       "crop": "Paddy (Rice)",
       "category": "staple",
-      "aliases": ["paddy", "rice", "bhatta", "vadlu", "biyyam", "nel", "arisi", "nellu", "ari", "dhan", "chawal", "ಭತ್ತ", "ಅಕ್ಕಿ", "వరి", "బియ్యం", "நெல்", "அரிசி", "നെല്ല്", "അരി", "धान", "चावल"],
+      "aliases": [
+        "paddy",
+        "rice",
+        "bhatta",
+        "vadlu",
+        "biyyam",
+        "nel",
+        "arisi",
+        "nellu",
+        "ari",
+        "dhan",
+        "chawal",
+        "ಭತ್ತ",
+        "ಅಕ್ಕಿ",
+        "వరి",
+        "బియ్యం",
+        "நெல்",
+        "அரிசி",
+        "നെല്ല്",
+        "അരി",
+        "धान",
+        "चावल"
+      ],
       "market": "Mandya APMC",
       "state": "Karnataka",
       "minPrice": 2250,
@@ -364,20 +1521,79 @@
       "unit": "quintal",
       "updatedAt": "Sample APMC Rate (Dec 2026)",
       "quotes": [
-        { "marketId": "mandya", "minPrice": 2250, "modalPrice": 2580, "maxPrice": 2950 },
-        { "marketId": "mysuru", "minPrice": 2300, "modalPrice": 2640, "maxPrice": 3000 },
-        { "marketId": "bengaluru", "minPrice": 2400, "modalPrice": 2750, "maxPrice": 3100 },
-        { "marketId": "chittoor", "minPrice": 2280, "modalPrice": 2620, "maxPrice": 2980 },
-        { "marketId": "hyderabad", "minPrice": 2350, "modalPrice": 2700, "maxPrice": 3080 },
-        { "marketId": "coimbatore", "minPrice": 2380, "modalPrice": 2720, "maxPrice": 3060 },
-        { "marketId": "ernakulam", "minPrice": 2500, "modalPrice": 2860, "maxPrice": 3200 }
-      ]
+        {
+          "marketId": "mandya",
+          "minPrice": 2250,
+          "modalPrice": 2580,
+          "maxPrice": 2950
+        },
+        {
+          "marketId": "mysuru",
+          "minPrice": 2300,
+          "modalPrice": 2640,
+          "maxPrice": 3000
+        },
+        {
+          "marketId": "bengaluru",
+          "minPrice": 2400,
+          "modalPrice": 2750,
+          "maxPrice": 3100
+        },
+        {
+          "marketId": "chittoor",
+          "minPrice": 2280,
+          "modalPrice": 2620,
+          "maxPrice": 2980
+        },
+        {
+          "marketId": "hyderabad",
+          "minPrice": 2350,
+          "modalPrice": 2700,
+          "maxPrice": 3080
+        },
+        {
+          "marketId": "coimbatore",
+          "minPrice": 2380,
+          "modalPrice": 2720,
+          "maxPrice": 3060
+        },
+        {
+          "marketId": "ernakulam",
+          "minPrice": 2500,
+          "modalPrice": 2860,
+          "maxPrice": 3200
+        }
+      ],
+      "localizedCrop": {
+        "en-IN": "Paddy (Rice)",
+        "kn-IN": "ಭತ್ತ",
+        "kn-en": "Paddy (ಭತ್ತ)",
+        "te-IN": "వరి",
+        "ta-IN": "நெல்",
+        "ml-IN": "നെല്ല്",
+        "hi-IN": "धान"
+      }
     },
     {
       "id": "groundnut",
       "crop": "Groundnut",
       "category": "staple",
-      "aliases": ["groundnut", "peanut", "kadalekai", "shenga", "verusenaga", "verkadalai", "nilakkadala", "moongfali", "ಕಡಲೆಕಾಯಿ", "ಶೇಂಗಾ", "వేరుశనగ", "நிலக்கடலை", "നിലക്കടല", "मूंगफली"],
+      "aliases": [
+        "groundnut",
+        "peanut",
+        "kadalekai",
+        "shenga",
+        "verusenaga",
+        "verkadalai",
+        "nilakkadala",
+        "moongfali",
+        "ಕಡಲೆಕಾಯಿ",
+        "ಶೇಂಗಾ",
+        "వేరుశనగ",
+        "நிலக்கடலை",
+        "നിലക്കടല",
+        "मूंगफली"
+      ],
       "market": "Tumakuru APMC",
       "state": "Karnataka",
       "minPrice": 5500,
@@ -386,19 +1602,72 @@
       "unit": "quintal",
       "updatedAt": "Sample APMC Rate (Dec 2026)",
       "quotes": [
-        { "marketId": "tumakuru", "minPrice": 5500, "modalPrice": 6250, "maxPrice": 6950 },
-        { "marketId": "hubballi", "minPrice": 5600, "modalPrice": 6400, "maxPrice": 7100 },
-        { "marketId": "chikkaballapur", "minPrice": 5450, "modalPrice": 6200, "maxPrice": 6850 },
-        { "marketId": "madanapalle", "minPrice": 5550, "modalPrice": 6320, "maxPrice": 7000 },
-        { "marketId": "chittoor", "minPrice": 5500, "modalPrice": 6280, "maxPrice": 6950 },
-        { "marketId": "krishnagiri", "minPrice": 5480, "modalPrice": 6220, "maxPrice": 6900 }
-      ]
+        {
+          "marketId": "tumakuru",
+          "minPrice": 5500,
+          "modalPrice": 6250,
+          "maxPrice": 6950
+        },
+        {
+          "marketId": "hubballi",
+          "minPrice": 5600,
+          "modalPrice": 6400,
+          "maxPrice": 7100
+        },
+        {
+          "marketId": "chikkaballapur",
+          "minPrice": 5450,
+          "modalPrice": 6200,
+          "maxPrice": 6850
+        },
+        {
+          "marketId": "madanapalle",
+          "minPrice": 5550,
+          "modalPrice": 6320,
+          "maxPrice": 7000
+        },
+        {
+          "marketId": "chittoor",
+          "minPrice": 5500,
+          "modalPrice": 6280,
+          "maxPrice": 6950
+        },
+        {
+          "marketId": "krishnagiri",
+          "minPrice": 5480,
+          "modalPrice": 6220,
+          "maxPrice": 6900
+        }
+      ],
+      "localizedCrop": {
+        "en-IN": "Groundnut",
+        "kn-IN": "ಕಡಲೆಕಾಯಿ (ಶೇಂಗಾ)",
+        "kn-en": "Groundnut (ಶೇಂಗಾ)",
+        "te-IN": "వేరుశనగ",
+        "ta-IN": "நிலக்கடலை",
+        "ml-IN": "നിലക്കടല",
+        "hi-IN": "मूंगफली"
+      }
     },
     {
       "id": "tur",
       "crop": "Tur Dal (Red Gram)",
       "category": "staple",
-      "aliases": ["tur", "toor", "togari", "kandulu", "thuvarai", "thuvara", "arhar", "ತೊಗರಿ", "కందులు", "துவரை", "തുവര", "अरहर", "तूर"],
+      "aliases": [
+        "tur",
+        "toor",
+        "togari",
+        "kandulu",
+        "thuvarai",
+        "thuvara",
+        "arhar",
+        "ತೊಗರಿ",
+        "కందులు",
+        "துவரை",
+        "തുവര",
+        "अरहर",
+        "तूर"
+      ],
       "market": "Kalaburagi APMC",
       "state": "Karnataka",
       "minPrice": 7900,
@@ -407,12 +1676,46 @@
       "unit": "quintal",
       "updatedAt": "Sample APMC Rate (Dec 2026)",
       "quotes": [
-        { "marketId": "kalaburagi", "minPrice": 7900, "modalPrice": 8650, "maxPrice": 9350 },
-        { "marketId": "hubballi", "minPrice": 7800, "modalPrice": 8520, "maxPrice": 9200 },
-        { "marketId": "hyderabad", "minPrice": 8050, "modalPrice": 8820, "maxPrice": 9500 },
-        { "marketId": "bengaluru", "minPrice": 8100, "modalPrice": 8900, "maxPrice": 9600 },
-        { "marketId": "tumakuru", "minPrice": 7850, "modalPrice": 8550, "maxPrice": 9250 }
-      ]
+        {
+          "marketId": "kalaburagi",
+          "minPrice": 7900,
+          "modalPrice": 8650,
+          "maxPrice": 9350
+        },
+        {
+          "marketId": "hubballi",
+          "minPrice": 7800,
+          "modalPrice": 8520,
+          "maxPrice": 9200
+        },
+        {
+          "marketId": "hyderabad",
+          "minPrice": 8050,
+          "modalPrice": 8820,
+          "maxPrice": 9500
+        },
+        {
+          "marketId": "bengaluru",
+          "minPrice": 8100,
+          "modalPrice": 8900,
+          "maxPrice": 9600
+        },
+        {
+          "marketId": "tumakuru",
+          "minPrice": 7850,
+          "modalPrice": 8550,
+          "maxPrice": 9250
+        }
+      ],
+      "localizedCrop": {
+        "en-IN": "Tur Dal (Red Gram)",
+        "kn-IN": "ತೊಗರಿ ಬೇಳೆ",
+        "kn-en": "Tur Dal (ತೊಗರಿ)",
+        "te-IN": "కందులు",
+        "ta-IN": "துவரை",
+        "ml-IN": "തുവര",
+        "hi-IN": "अरहर (तूर दाल)"
+      }
     }
   ]
 }

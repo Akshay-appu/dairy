@@ -1,6 +1,7 @@
 import * as SQLite from 'expo-sqlite';
 import { FinanceEntry, FinanceType } from './schema';
 import { uuidv4 } from '../utils/uuid';
+import { notifyDataChanged } from './dataChangeBus';
 
 export type FinanceInput = {
   type: FinanceType;
@@ -23,6 +24,7 @@ export async function addFinanceEntry(db: SQLite.SQLiteDatabase, input: FinanceI
     'INSERT INTO finance_entries (type, amount, category, date, notes, createdAt, updatedAt, uuid, userId, workspaceId) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
     input.type, input.amount, input.category, input.date, input.notes, now, now, uuidv4(), ownerId, workspaceId
   );
+  notifyDataChanged('finance');
 }
 
 export async function updateFinanceEntry(db: SQLite.SQLiteDatabase, id: number, input: FinanceInput, ownerId: string | null, workspaceId: string = 'default'): Promise<void> {
@@ -30,6 +32,7 @@ export async function updateFinanceEntry(db: SQLite.SQLiteDatabase, id: number, 
     'UPDATE finance_entries SET type = ?, amount = ?, category = ?, date = ?, notes = ?, updatedAt = ? WHERE id = ? AND (userId IS ?) AND workspaceId = ?',
     input.type, input.amount, input.category, input.date, input.notes, new Date().toISOString(), id, ownerId, workspaceId
   );
+  notifyDataChanged('finance');
 }
 
 export async function deleteFinanceEntry(db: SQLite.SQLiteDatabase, id: number, ownerId: string | null, workspaceId: string = 'default'): Promise<void> {
@@ -38,6 +41,7 @@ export async function deleteFinanceEntry(db: SQLite.SQLiteDatabase, id: number, 
     'UPDATE finance_entries SET deletedAt = ?, updatedAt = ? WHERE id = ? AND (userId IS ?) AND workspaceId = ?',
     now, now, id, ownerId, workspaceId
   );
+  notifyDataChanged('finance');
 }
 
 export async function getFinanceTotals(

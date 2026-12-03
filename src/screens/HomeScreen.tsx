@@ -10,7 +10,9 @@ import { Stat } from '../components/Stat';
 import { CropStageCalendar } from '../components/CropStageCalendar';
 import { ReceiptVault } from '../components/ReceiptVault';
 import { FarmerToolCard } from '../components/FarmerToolCard';
+import { HomeVaaniCard } from '../components/HomeVaaniCard';
 import { Copy, Language } from '../i18n/copy';
+import { getSpeechLocale } from '../i18n/languageUtils';
 import { Entry, FarmProfile } from '../db/schema';
 import { shared } from '../styles/shared';
 import { GREEN } from '../theme';
@@ -29,6 +31,7 @@ export function HomeScreen({
   workspaceName,
   workspaceId,
   db,
+  ownerId,
   farmProfile,
   financeTotals,
   currentSeasonLabel,
@@ -39,6 +42,8 @@ export function HomeScreen({
   onOpenMarket,
   onOpenQuickBill,
   onOpenVoiceLog,
+  onOpenVaani,
+  onDataSaved,
 }: {
   t: Copy;
   language: Language;
@@ -52,6 +57,7 @@ export function HomeScreen({
   workspaceName: string;
   workspaceId?: string;
   db?: SQLite.SQLiteDatabase | null;
+  ownerId?: string | null;
   farmProfile?: FarmProfile | null;
   financeTotals: { totalIncome: number; totalExpenses: number; netBalance: number };
   currentSeasonLabel: string;
@@ -62,11 +68,25 @@ export function HomeScreen({
   onOpenMarket: () => void;
   onOpenQuickBill: () => void;
   onOpenVoiceLog?: () => void;
+  onOpenVaani?: () => void;
+  onDataSaved?: () => void;
 }) {
-  const locale = language === 'kn' ? 'kn-IN' : language === 'hi' ? 'hi-IN' : 'en-IN';
+  const locale = getSpeechLocale(language);
 
   return (
     <>
+      {/* Sleek Interactive BS Vaani Live Card on Home Screen */}
+      {onOpenVaani && (
+        <HomeVaaniCard
+          db={db ?? null}
+          ownerId={ownerId ?? null}
+          workspaceId={workspaceId || 'default'}
+          onOpenFullVaani={onOpenVaani}
+          onOpenMuddyHandsModal={onOpenVoiceLog}
+          onDataSaved={onDataSaved}
+        />
+      )}
+
       <View style={[shared.welcome, lg && shared.welcomeLg]}>
         <View style={{ flexDirection: 'row', alignItems: 'center', marginBottom: 6, flexWrap: 'wrap', gap: 6 }}>
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 5, backgroundColor: '#E8F5E9', paddingHorizontal: 10, paddingVertical: 4, borderRadius: 12, marginRight: 4, flexShrink: 0 }}>

@@ -1,4 +1,20 @@
+import { parseAuctionQuery, runAuctionCopilot } from './auctionCopilot';
+import {
+  buildCancelConfirmation,
+  buildClarifyingPrompt,
+  clearPendingSlot,
+  detectIncompleteSlotPrompt,
+  resetConversationState,
+  setPendingSlot,
+  tryResolvePendingSlot,
+} from './conversationEngine';
 import { detectIntent } from './intentRouter';
+import { buildKhataWitnessReply, parseKhataWitnessQuery } from './khataWitness';
+import {
+  buildLanguageSwitchConfirmation,
+  detectExplicitLanguageSwitch,
+  detectUserLanguage,
+} from './languageDetector';
 import {
   detectLedgerQueryType,
   queryLocalLedger,
@@ -8,19 +24,26 @@ import {
   extractPlaceFromQuery,
   geocodePlaceName,
   getUserLocation,
+  localizePlaceLabel,
 } from './locationService';
 import {
   formatMandiReply,
   formatMultipleMandiReplies,
   formatNearbyMarketsOverview,
+  getLocalizedCropName,
   listSupportedCrops,
   lookupMandiPrice,
   lookupMandiPrices,
 } from './mandiService';
+import { getLocalizedUnits } from './vaaniI18n';
+import { buildMuddyHandsDraftReply } from './muddyHandsBridge';
 import {
+  auditPattiDeductions,
   calculateMandiPatti,
   formatPattiReply,
+  formatPattiShareSlip,
   formatPattiUsageHint,
+  parsePartialPattiForSlot,
   parsePattiExpression,
 } from './pattiCalculator';
 import {
@@ -34,6 +57,8 @@ import {
   parseRateBoardItems,
 } from './rateBoardParser';
 import { normalizeSpeechQuery } from './speechNormalizer';
+import { runSpoilageShield } from './spoilageShield';
+import { parseTempoPoolQuery, runTempoPoolCalculator } from './tempoPoolCalculator';
 import {
   SuggestedReminder,
   VaaniIntent,
@@ -62,23 +87,24 @@ export function resetVaaniSessionMemory(): void {
   sessionMemory.lastPlace = null;
   sessionMemory.lastIntent = null;
   sessionMemory.lastWeather = null;
+  resetConversationState();
 }
 
 const OUT_OF_SCOPE: Record<VaaniLang, string> = {
   'en-IN':
-    'I am BS Vaani, your farm & mandi voice assistant. I can help with live weather, spraying/sowing reminders, nearby APMC prices, Mandi Patti calculations, Daily Rate Boards, your Galla/Khata/Rate Book/Diary ledger, government schemes (PM-KISAN, PMFBY, KCC, Krishi Bhagya), and crop care guides.',
+    'I am BS Vaani, your farm & mandi voice assistant. Ask me about live weather, spraying reminders, nearby APMC prices, Auction Break-Even bids, Talking Patti audits, 3-Window Spoilage Shield, Voice Khata Witness, Split-Load Tempo pools, Galla/Khata/Diary, or PM-KISAN schemes.',
   'kn-IN':
-    'ನಾನು BS Vaani ಕೃಷಿ ಮತ್ತು ಮಂಡಿ ಧ್ವನಿ ಸಹಾಯಕ. ಹವಾಮಾನ, ಸಿಂಪಡಣೆ ಜ್ಞಾಪನೆ, ಹತ್ತಿರದ APMC ದರ, ಮಂಡಿ ಪಟ್ಟಿ ಲೆಕ್ಕ, ದರ ಪಟ್ಟಿ, ನಿಮ್ಮ ಗಲ್ಲಾ/ಖಾತಾ/ದರ ಪುಸ್ತಕ/ಡೈರಿ, ಸರ್ಕಾರಿ ಯೋಜನೆಗಳು ಮತ್ತು ಬೆಳೆ ಮಾರ್ಗದರ್ಶನದಲ್ಲಿ ಸಹಾಯ ಮಾಡಬಲ್ಲೆ.',
+    'ನಾನು ಬಿಎಸ್ ವಾಣಿ ಕೃಷಿ ಮತ್ತು ಮಂಡಿ ಧ್ವನಿ ಸಹಾಯಕ. ಹವಾಮಾನ, ಹತ್ತಿರದ ಎಪಿಎಂಸಿ ದರ, ಹರಾಜು ಬ್ರೇಕ್-ಈವನ್, ಟಾಕಿಂಗ್ ಪಟ್ಟಿ ಆಡಿಟ್, 3-ವಿಂಡೋ ಸ್ಪಾಯ್ಲೇಜ್ ಶೀಲ್ಡ್, ವಾಯ್ಸ್ ಖಾತಾ ಸಾಕ್ಷಿ, ಟೆಂಪೋ ಹಂಚಿಕೆ, ಗಲ್ಲಾ/ಖಾತಾ/ಡೈರಿ ಅಥವಾ ಸರ್ಕಾರಿ ಯೋಜನೆಗಳ ಬಗ್ಗೆ ಕೇಳಿ.',
   'kn-en':
-    'Naanu BS Vaani krishi mattu mandi voice assistant. Live havamana, spray reminder, hattirada APMC rates, Mandi Patti lekka, Daily Rate Board, nimma Galla/Khata/Diary mattu government schemes bagge sahaya maadaballe.',
+    'Naanu BS VAANI krishi mattu mandi voice assistant. Live havamana, hattirada APMC rates, Auction Break-Even, Talking Patti Audit, 3-Window Spoilage Shield, Voice Khata Witness, Split-Load Tempo, Galla/Khata/Diary athava PM-KISAN bagge keli.',
   'te-IN':
-    'నేను BS Vaani వ్యవసాయ & మండీ వాయిస్ అసిస్టెంట్. లైవ్ వాతావరణం, పిచికారీ రిమైండర్లు, సమీప APMC ధరలు, మండీ పట్టీ లెక్క, డైలీ రేట్ బోర్డ్, మీ గల్లా/ఖాతా/డైరీ మరియు ప్రభుత్వ పథకాలపై సహాయం చేయగలను.',
+    'నేను బిఎస్ వాణి వ్యవసాయ & మండీ వాయిస్ అసిస్టెంట్. లైవ్ వాతావరణం, సమీప ఏపీఎంసీ ధరలు, వేలం బ్రేక్-ఈవెన్, టాకింగ్ పట్టీ ఆడిట్, 3-విండో స్పాయిలేజ్ షీల్డ్, వాయిస్ ఖాతా సాక్షి, టెంపో షేర్, గల్లా/ఖాతా/డైరీ లేదా ప్రభుత్వ పథకాల గురించి అడగండి.',
   'ta-IN':
-    'நான் BS Vaani விவசாயம் மற்றும் மண்டி குரல் உதவியாளர். வானிலை, தெளிப்பு நினைவூட்டல், அருகிலுள்ள சந்தை விலை, மண்டி பட்டி கணக்கு, விலை பலகை, உங்கள் கல்லா/கணக்கு/நாட்குறிப்பு மற்றும் அரசுத் திட்டங்களில் உதவ முடியும்.',
+    'நான் பிஎஸ் வாணி விவசாயம் மற்றும் மண்டி குரல் உதவியாளர். வானிலை, அருகிலுள்ள சந்தை விலை, ஏல பிரேக்-ஈவன், மண்டி பட்டி தணிக்கை, 3-விண்டோ விலை அட்டவணை, குரல் கணக்கு சாட்சி, டெம்போ பகிர்வு, கல்லா/பாக்கி/நாட்குறிப்பு மற்றும் அரசுத் திட்டங்களில் உதவுவேன்.',
   'ml-IN':
-    'ഞാൻ BS Vaani കൃഷി & മണ്ടി വോയ്സ് അസിസ്റ്റന്റാണ്. തത്സമയ കാലാവസ്ഥ, സ്പ്രേ ഓർമ്മപ്പെടുത്തൽ, സമീപ APMC നിരക്കുകൾ, മണ്ടി പട്ടി കണക്ക്, റേറ്റ് ബോർഡ്, ഗല്ല/ഖാത/ഡയറി, സർക്കാർ പദ്ധതികൾ എന്നിവയിൽ സഹായിക്കാം.',
+    'ഞാൻ ബിഎസ് വാണി കൃഷി & മണ്ടി വോയ്സ് അസിസ്റ്റന്റാണ്. കാലാവസ്ഥ, സമീപ എപിഎംസി നിരക്കുകൾ, ലേല ബ്രേക്ക്-ഈവൻ, ടോക്കിംഗ് പട്ടി ഓഡിറ്റ്, 3-വിൻഡോ സ്പോയിലേജ് ഷീൽഡ്, വോയ്സ് ഖാത സാക്ഷ്യം, ടെമ്പോ ഷെയർ, ഗല്ല/ഖാത/ഡയറി എന്നിവ ചോദിക്കാം.',
   'hi-IN':
-    'मैं BS Vaani कृषि और मंडी वॉइस सहायक हूँ। मैं लाइव मौसम, छिड़काव रिमाइंडर, नजदीकी APMC भाव, मंडी पट्टी हिसाब, डेली रेट बोर्ड, आपके गल्ला/खाता/डायरी, सरकारी योजनाओं और फसल मार्गदर्शन में मदद कर सकता हूँ।',
+    'मैं बीएस वाणी कृषि और मंडी वॉइस सहायक हूँ। लाइव मौसम, नजदीकी एपीएमसी भाव, नीलामी ब्रेक-ईवन, टॉकिंग पट्टी ऑडिट, 3-विंडो रेट शील्ड, वॉइस खाता साक्षी, टेम्पो शेयर, गल्ला/खाता/डायरी या सरकारी योजनाओं के बारे में पूछें।',
 };
 
 const WEATHER_ERROR_FALLBACK: Record<VaaniLang, string> = {
@@ -99,7 +125,7 @@ const WEATHER_ERROR_FALLBACK: Record<VaaniLang, string> = {
 };
 
 function formatMandiPrompt(lang: VaaniLang): string {
-  const crops = listSupportedCrops();
+  const crops = listSupportedCrops(lang);
   switch (lang) {
     case 'kn-IN':
       return `ಮಾರುಕಟ್ಟೆ ದರಕ್ಕಾಗಿ ದಯವಿಟ್ಟು ಬೆಳೆಯ ಹೆಸರನ್ನು ಹೇಳಿ. ಲಭ್ಯವಿರುವ ಬೆಳೆಗಳು: ${crops}.`;
@@ -115,6 +141,56 @@ function formatMandiPrompt(lang: VaaniLang): string {
       return `मंडी भाव के लिए कृपया फसल का नाम बताएं। उपलब्ध फसलें: ${crops}।`;
     default:
       return `Please mention a crop name for mandi prices. Available crops: ${crops}.`;
+  }
+}
+
+function getPattiShareLabel(lang: VaaniLang): string {
+  switch (lang) {
+    case 'kn-IN': return 'ಪಟ್ಟಿ ಸ್ಲಿಪ್ ಶೇರ್';
+    case 'kn-en': return 'Share Patti Slip';
+    case 'te-IN': return 'పట్టీ స్లిప్ షేర్';
+    case 'ta-IN': return 'பட்டி சீட்டு பகிர்';
+    case 'ml-IN': return 'പട്ടി സ്ലിപ്പ് ഷെയർ';
+    case 'hi-IN': return 'पट्टी पर्ची शेयर';
+    default: return 'Share Patti Slip';
+  }
+}
+
+function formatAuctionUsageHint(lang: VaaniLang): string {
+  switch (lang) {
+    case 'kn-IN':
+      return 'ಹರಾಜು ಬ್ರೇಕ್-ಈವನ್ ಪರಿಶೀಲಿಸಲು ಬಿಡ್ ದರ ಮತ್ತು ಪ್ರಮಾಣ ಹೇಳಿ. ಉದಾ: "auction 440 per crate 40 crates tomato".';
+    case 'kn-en':
+      return 'Auction break-even check maadakke bid rate mattu quantity heli. Example: "auction 440 per crate 40 crates tomato".';
+    case 'te-IN':
+      return 'వేలం బ్రేక్-ఈవెన్ కోసం బిడ్ ధర మరియు పరిమాణం చెప్పండి. ఉదా: "auction 440 per crate 40 crates tomato".';
+    case 'ta-IN':
+      return 'ஏல பிரேக்-ஈவன் கணக்கிற்கு விலை மற்றும் அளவைச் சொல்லுங்கள். எ.கா: "auction 440 per crate 40 crates tomato".';
+    case 'ml-IN':
+      return 'ലേല ബ്രേക്ക്-ഈവൻ പരിശോധിക്കാൻ നിരക്കും അളവും പറയുക. ഉദാ: "auction 440 per crate 40 crates tomato".';
+    case 'hi-IN':
+      return 'नीलामी ब्रेक-ईवन के लिए बोली भाव और मात्रा बोलें। उदाहरण: "auction 440 per crate 40 crates tomato"।';
+    default:
+      return 'Share the auction bid rate, quantity, and crop for an instant break-even verdict. Example: "auction 440 per crate 40 crates tomato".';
+  }
+}
+
+function formatTempoUsageHint(lang: VaaniLang): string {
+  switch (lang) {
+    case 'kn-IN':
+      return 'ಟೆಂಪೋ ಹಂಚಿಕೆಗೆ ರೈತರ ಕ್ರೇಟ್ ಸಂಖ್ಯೆ ಮತ್ತು ಬಾಡಿಗೆ ಹೇಳಿ. ಉದಾ: "Akshay 12 crates, Ravi 18 crates, tempo 1500".';
+    case 'kn-en':
+      return 'Tempo split lekkakke crates mattu fare heli. Example: "Akshay 12 crates, Ravi 18 crates, tempo 1500".';
+    case 'te-IN':
+      return 'టెంపో షేర్ కోసం క్రేట్ల సంఖ్య మరియు బాడుగ చెప్పండి. ఉదా: "Akshay 12 crates, Ravi 18 crates, tempo 1500".';
+    case 'ta-IN':
+      return 'டெம்போ பகிர்வுக்கு கிரேட் எண்ணிக்கை மற்றும் வாடகையைச் சொல்லுங்கள். எ.கா: "Akshay 12 crates, Ravi 18 crates, tempo 1500".';
+    case 'ml-IN':
+      return 'ടെമ്പോ ഷെയറിനായി ക്രേറ്റ് എണ്ണവും വാടകയും പറയുക. ഉദാ: "Akshay 12 crates, Ravi 18 crates, tempo 1500".';
+    case 'hi-IN':
+      return 'टेम्पो शेयर के लिए क्रेट संख्या और भाड़ा बताएं। उदाहरण: "Akshay 12 crates, Ravi 18 crates, tempo 1500"।';
+    default:
+      return 'Tell me each farmer’s crates and the total tempo fare to split costs cleanly. Example: "Akshay 12 crates, Ravi 18 crates, tempo 1500".';
   }
 }
 
@@ -230,47 +306,48 @@ function buildDisambiguationReply(cropId: string, cropName: string, lang: VaaniL
 }
 
 function buildWeatherReminder(weather: WeatherSummary, lang: VaaniLang): SuggestedReminder {
+  const locLabel = localizePlaceLabel(weather.placeName, weather.district, weather.state, lang);
   switch (lang) {
     case 'kn-IN':
       return {
         title: weather.safeToSpray ? 'ಔಷಧಿ ಸಿಂಪಡಣೆ / ಬಿತ್ತನೆ ಜ್ಞಾಪನೆ' : 'ಸಿಂಪಡಣೆಗೆ ಮುನ್ನ ಮಳೆ ಪರಿಶೀಲಿಸಿ',
-        detail: `${weather.locationLabel} • ಮಳೆ ${weather.rainProbNext6h}%, ಗಾಳಿ ${weather.windKmh} ಕಿ.ಮೀ/ಗಂ`,
+        detail: `${locLabel} • ಮಳೆ ${weather.rainProbNext6h}%, ಗಾಳಿ ${weather.windKmh} ಕಿ.ಮೀ/ಗಂ`,
         recommendedTime: weather.safeToSpray ? 'ಇಂದು ಸಂಜೆ 4:30 ಅಥವಾ ನಾಳೆ ಬೆಳಿಗ್ಗೆ 6:30' : 'ನಾಳೆ ಬೆಳಿಗ್ಗೆ 6:30',
       };
     case 'kn-en':
       return {
         title: weather.safeToSpray ? 'Spray / Sowing Reminder' : 'Spray munche male check maadi',
-        detail: `${weather.locationLabel} • Rain ${weather.rainProbNext6h}%, Wind ${weather.windKmh} km/h`,
+        detail: `${locLabel} • Rain ${weather.rainProbNext6h}%, Wind ${weather.windKmh} km/h`,
         recommendedTime: weather.safeToSpray ? 'Indu sanje 4:30 PM athava naale 6:30 AM' : 'Naale beligge 6:30 AM',
       };
     case 'te-IN':
       return {
         title: weather.safeToSpray ? 'పిచికారీ / విత్తన రిమైండర్' : 'పిచికారీ ముందు వర్షం తనిఖీ చేయండి',
-        detail: `${weather.locationLabel} • వర్షం ${weather.rainProbNext6h}%, గాలి ${weather.windKmh} కి.మీ/గం`,
+        detail: `${locLabel} • వర్షం ${weather.rainProbNext6h}%, గాలి ${weather.windKmh} కి.మీ/గం`,
         recommendedTime: weather.safeToSpray ? 'ఈరోజు సా. 4:30 లేదా రేపు ఉ. 6:30' : 'రేపు ఉ. 6:30',
       };
     case 'ta-IN':
       return {
         title: weather.safeToSpray ? 'மருந்து தெளிப்பு / விதைப்பு நினைவூட்டல்' : 'தெளிப்புக்கு முன் மழையைச் சரிபார்க்கவும்',
-        detail: `${weather.locationLabel} • மழை ${weather.rainProbNext6h}%, காற்று ${weather.windKmh} கி.மீ/மணி`,
+        detail: `${locLabel} • மழை ${weather.rainProbNext6h}%, காற்று ${weather.windKmh} கி.மீ/மணி`,
         recommendedTime: weather.safeToSpray ? 'இன்று மாலை 4:30 அல்லது நாளை காலை 6:30' : 'நாளை காலை 6:30',
       };
     case 'ml-IN':
       return {
         title: weather.safeToSpray ? 'സ്പ്രേ / വിതയ്ക്കൽ ഓർമ്മപ്പെടുത്തൽ' : 'സ്പ്രേയ്ക്ക് മുമ്പ് മഴ പരിശോധിക്കുക',
-        detail: `${weather.locationLabel} • മഴ ${weather.rainProbNext6h}%, കാറ്റ് ${weather.windKmh} കി.മീ/മണിക്കൂർ`,
+        detail: `${locLabel} • മഴ ${weather.rainProbNext6h}%, കാറ്റ് ${weather.windKmh} കി.മീ/മണിക്കൂർ`,
         recommendedTime: weather.safeToSpray ? 'ഇന്ന് വൈകിട്ട് 4:30 അല്ലെങ്കിൽ നാളെ രാവിലെ 6:30' : 'നാളെ രാവിലെ 6:30',
       };
     case 'hi-IN':
       return {
         title: weather.safeToSpray ? 'छिड़काव / बुवाई रिमाइंडर' : 'छिड़काव से पहले बारिश जांचें',
-        detail: `${weather.locationLabel} • बारिश ${weather.rainProbNext6h}%, हवा ${weather.windKmh} किमी/घंटा`,
+        detail: `${locLabel} • बारिश ${weather.rainProbNext6h}%, हवा ${weather.windKmh} किमी/घंटा`,
         recommendedTime: weather.safeToSpray ? 'आज शाम 4:30 या कल सुबह 6:30' : 'कल सुबह 6:30',
       };
     default:
       return {
         title: weather.safeToSpray ? 'Spraying / Sowing Window Open' : 'Check Rain Before Spraying',
-        detail: `${weather.locationLabel} • Rain ${weather.rainProbNext6h}%, Wind ${weather.windKmh} km/h`,
+        detail: `${locLabel} • Rain ${weather.rainProbNext6h}%, Wind ${weather.windKmh} km/h`,
         recommendedTime: weather.safeToSpray ? 'Today 4:30 PM or Tomorrow 6:30 AM' : 'Tomorrow 6:30 AM',
       };
   }
@@ -330,15 +407,102 @@ function buildGuideReminder(docId: string, lang: VaaniLang): SuggestedReminder |
 }
 
 export async function processVaaniQuery(
-  query: string,
-  lang: VaaniLang,
+  rawInputQuery: string,
+  fallbackLang: VaaniLang,
   ledgerContext?: VaaniLedgerContext,
   userLocation?: VaaniLocation | null
 ): Promise<VaaniReply> {
+  // 1. Explicit voice/text language switch ("speak in kannada", "hindi mein bolo", etc.)
+  const explicitSwitch = detectExplicitLanguageSwitch(rawInputQuery);
+  if (explicitSwitch) {
+    clearPendingSlot();
+    const confirmText = buildLanguageSwitchConfirmation(explicitSwitch);
+    return {
+      intent: 'out_of_scope',
+      text: confirmText,
+      spokenText: confirmText,
+      replyLang: explicitSwitch,
+      sources: [],
+      trustBadge: 'ready',
+    };
+  }
+
+  // 2. Auto-detect spoken/typed language so BS Vaani ALWAYS replies & speaks in that exact language
+  const lang = detectUserLanguage(rawInputQuery, fallbackLang);
+  const reply = await processVaaniQueryInLanguage(
+    rawInputQuery,
+    lang,
+    ledgerContext,
+    userLocation
+  );
+  return { ...reply, replyLang: lang };
+}
+
+/**
+ * Process a query strictly in `forcedLang` without auto-detecting a different language.
+ * Used when tapping localized UI chips/Saved Records boxes OR when silently re-localizing
+ * existing displayed chat bubbles after the user switches language mid-session.
+ */
+export async function processVaaniQueryInExactLanguage(
+  rawInputQuery: string,
+  forcedLang: VaaniLang,
+  ledgerContext?: VaaniLedgerContext,
+  userLocation?: VaaniLocation | null,
+  options?: { skipSlotMutation?: boolean }
+): Promise<VaaniReply> {
+  const reply = await processVaaniQueryInLanguage(
+    rawInputQuery,
+    forcedLang,
+    ledgerContext,
+    userLocation,
+    options?.skipSlotMutation ?? false
+  );
+  return { ...reply, replyLang: forcedLang };
+}
+
+async function processVaaniQueryInLanguage(
+  rawInputQuery: string,
+  lang: VaaniLang,
+  ledgerContext?: VaaniLedgerContext,
+  userLocation?: VaaniLocation | null,
+  skipSlotMutation = false
+): Promise<VaaniReply> {
+  // --- Step 0: Multi-Turn Conversation Slot Resolution ---
+  const initialNormalized = normalizeSpeechQuery(rawInputQuery);
+  const slotResolution = skipSlotMutation
+    ? { handled: false as const, cancelled: false as const, rewrittenQuery: undefined }
+    : tryResolvePendingSlot(rawInputQuery, initialNormalized);
+  if (slotResolution.handled && slotResolution.cancelled) {
+    const text = buildCancelConfirmation(lang);
+    return {
+      intent: 'out_of_scope',
+      text,
+      spokenText: text,
+      sources: [],
+      trustBadge: 'ready',
+    };
+  }
+
+  const query = slotResolution.rewrittenQuery ?? rawInputQuery;
   const normalized = normalizeSpeechQuery(query);
   let intent = detectIntent(query);
   const askedPlace = extractPlaceFromQuery(query);
   const resolvedBaseLocation = userLocation ?? (await getUserLocation());
+
+  // --- Proactive Incomplete-Slot Check (e.g., "save 800 rupees" without expense/sale) ---
+  if (!skipSlotMutation && (intent === 'out_of_scope' || intent === 'ambiguous')) {
+    const incomplete = detectIncompleteSlotPrompt(query, normalized, lang);
+    if (incomplete) {
+      return {
+        intent: 'quick_entry',
+        text: incomplete.prompt,
+        spokenText: incomplete.prompt,
+        sources: [],
+        trustBadge: 'local_ledger',
+        expectsFollowUp: true,
+      };
+    }
+  }
 
   // --- Conversational Session Memory Follow-Ups ---
   const lowerRaw = query.toLowerCase();
@@ -355,18 +519,114 @@ export async function processVaaniQuery(
     /\b(it|this|that|same)\b/i.test(lowerRaw) &&
     sessionMemory.lastCrop !== null;
 
-  // 1. Voice Daily Rate Board
+  // 1. Voice Khata Witness (Zero-Dispute Counter Credit)
+  if (intent === 'khata_witness') {
+    const parsedKhata = parseKhataWitnessQuery(query, lang);
+    if (parsedKhata) {
+      if (!skipSlotMutation) {
+        sessionMemory.lastIntent = 'khata_witness';
+        setPendingSlot('khata_confirm', { amount: parsedKhata.amount }, 2);
+      }
+      return buildKhataWitnessReply(parsedKhata, lang);
+    }
+  }
+
+  // 2. Village Split-Load Tempo Pool Calculator
+  if (intent === 'tempo_pool') {
+    if (!skipSlotMutation) sessionMemory.lastIntent = 'tempo_pool';
+    const parsedTempo = parseTempoPoolQuery(query);
+    if (parsedTempo) {
+      if (parsedTempo.totalFare === null) {
+        const prompt = buildClarifyingPrompt('tempo_fare', { tempoMembersRaw: query }, lang);
+        if (!skipSlotMutation) setPendingSlot('tempo_fare', { tempoMembersRaw: query }, 2);
+        return {
+          intent: 'tempo_pool',
+          text: prompt,
+          spokenText: prompt,
+          sources: [],
+          trustBadge: 'calculator',
+          expectsFollowUp: true,
+        };
+      }
+      if (!skipSlotMutation) clearPendingSlot();
+      return runTempoPoolCalculator(parsedTempo, lang, resolvedBaseLocation);
+    }
+    const hint = formatTempoUsageHint(lang);
+    return {
+      intent: 'tempo_pool',
+      text: hint,
+      spokenText: hint,
+      sources: [],
+      trustBadge: 'calculator',
+    };
+  }
+
+  // 3. Dynamic 3-Window Spoilage Pricing Shield
+  if (intent === 'spoilage_shield') {
+    if (!skipSlotMutation) {
+      sessionMemory.lastIntent = 'spoilage_shield';
+      clearPendingSlot();
+    }
+    return runSpoilageShield(query, lang, resolvedBaseLocation);
+  }
+
+  // 4. Live "Auction Ear" Break-Even Co-Pilot
+  if (intent === 'auction_copilot') {
+    if (!skipSlotMutation) sessionMemory.lastIntent = 'auction_copilot';
+    const parsedAuction = parseAuctionQuery(query, normalized);
+    if (parsedAuction) {
+      if (parsedAuction.quantity === null) {
+        const fields = {
+          bidRate: parsedAuction.bidRate,
+          unit: parsedAuction.unit,
+          cropName: parsedAuction.cropLabel,
+        };
+        const prompt = buildClarifyingPrompt('auction_qty', fields, lang);
+        if (!skipSlotMutation) setPendingSlot('auction_qty', fields, 2);
+        return {
+          intent: 'auction_copilot',
+          text: prompt,
+          spokenText: prompt,
+          sources: [],
+          trustBadge: 'calculator',
+          expectsFollowUp: true,
+        };
+      }
+      if (!skipSlotMutation) clearPendingSlot();
+      if (!skipSlotMutation && parsedAuction.cropRecord) {
+        sessionMemory.lastCrop = parsedAuction.cropRecord.crop;
+      }
+      return runAuctionCopilot(parsedAuction, lang, ledgerContext, resolvedBaseLocation);
+    }
+    const hint = formatAuctionUsageHint(lang);
+    return {
+      intent: 'auction_copilot',
+      text: hint,
+      spokenText: hint,
+      sources: [],
+      trustBadge: 'calculator',
+    };
+  }
+
+  // 5. Voice Daily Rate Board
   if (intent === 'rate_board') {
     sessionMemory.lastIntent = 'rate_board';
     const parsedItems = parseRateBoardItems(query);
     if (parsedItems.length > 0) {
-      const text = formatDailyRateBoard(parsedItems, lang, resolvedBaseLocation.displayLabel);
+      const locLabel = localizePlaceLabel(
+        resolvedBaseLocation.placeName,
+        resolvedBaseLocation.district,
+        resolvedBaseLocation.state,
+        lang
+      );
+      const text = formatDailyRateBoard(parsedItems, lang, locLabel);
       return {
         intent: 'rate_board',
         text,
         spokenText: text,
         sources: [],
         trustBadge: 'calculator',
+        shareText: text,
       };
     }
     const hint = formatRateBoardHint(lang);
@@ -379,19 +639,39 @@ export async function processVaaniQuery(
     };
   }
 
-  // 2. Deterministic Mandi Patti Calculator
+  // 6. Deterministic Talking Patti Fair-Deduction Auditor
   if (intent === 'patti_calc') {
-    sessionMemory.lastIntent = 'patti_calc';
+    if (!skipSlotMutation) sessionMemory.lastIntent = 'patti_calc';
     const parsed = parsePattiExpression(normalized, query);
     if (parsed) {
+      if (!skipSlotMutation) clearPendingSlot();
       const calc = calculateMandiPatti(parsed);
-      const text = formatPattiReply(calc, lang);
+      const audit = auditPattiDeductions(calc, lang);
+      const text = formatPattiReply(calc, lang, audit);
       return {
         intent: 'patti_calc',
         text,
         spokenText: text,
         sources: [],
         trustBadge: 'calculator',
+        auditStatus: audit.status,
+        pattiAudit: audit,
+        shareText: formatPattiShareSlip(calc, lang, audit),
+        shareLabel: getPattiShareLabel(lang),
+      };
+    }
+    // Check for partial Patti (e.g. "mandi patti 20 crates" without rate) -> ask clarifying question!
+    const partial = parsePartialPattiForSlot(normalized, query);
+    if (partial) {
+      const prompt = buildClarifyingPrompt('patti_rate', partial, lang);
+      if (!skipSlotMutation) setPendingSlot('patti_rate', partial, 2);
+      return {
+        intent: 'patti_calc',
+        text: prompt,
+        spokenText: prompt,
+        sources: [],
+        trustBadge: 'calculator',
+        expectsFollowUp: true,
       };
     }
     const hint = formatPattiUsageHint(lang);
@@ -404,11 +684,26 @@ export async function processVaaniQuery(
     };
   }
 
-  // 3. Voice-to-Finance Quick Draft
+  // 6b. Unified Muddy-Hands Multi-Activity Farm Diary & Finance Log
+  if (intent === 'farm_log') {
+    const farmDraft = buildMuddyHandsDraftReply(query, lang);
+    if (farmDraft) {
+      if (!skipSlotMutation) {
+        sessionMemory.lastIntent = 'farm_log';
+        setPendingSlot('finance_confirm', {}, 2);
+      }
+      return farmDraft;
+    }
+  }
+
+  // 7. Voice-to-Finance Quick Draft
   if (intent === 'quick_entry') {
     const draft = parseQuickFinanceEntry(query, normalized);
     if (draft) {
-      sessionMemory.lastIntent = 'quick_entry';
+      if (!skipSlotMutation) {
+        sessionMemory.lastIntent = 'quick_entry';
+        setPendingSlot('finance_confirm', { amount: draft.amount }, 2);
+      }
       const text = formatQuickEntryDraftReply(draft, lang);
       return {
         intent: 'quick_entry',
@@ -417,11 +712,12 @@ export async function processVaaniQuery(
         sources: [],
         trustBadge: 'local_ledger',
         suggestedFinanceEntry: draft,
+        expectsFollowUp: true,
       };
     }
   }
 
-  // 4. Local SQLite Ledger
+  // 8. Local SQLite Ledger
   if (intent === 'ledger') {
     const ledgerType = detectLedgerQueryType(normalized, query);
     if (ledgerType) {
@@ -430,28 +726,31 @@ export async function processVaaniQuery(
     }
   }
 
-  // 5. Weather & Spraying/Sowing Reminder (place-aware + GPS reverse-geocoded)
+  // 9. Weather & Spraying/Sowing Reminder (place-aware + GPS reverse-geocoded)
   if (intent === 'weather' || intent === 'reminder') {
     try {
       const placeToUse = askedPlace ?? (intent === 'reminder' ? sessionMemory.lastPlace : null);
       const weather =
-        intent === 'reminder' && !askedPlace && sessionMemory.lastWeather
+        (intent === 'reminder' || skipSlotMutation) && !askedPlace && sessionMemory.lastWeather
           ? sessionMemory.lastWeather
           : await fetchLiveWeather({
               placeQuery: placeToUse,
               userLocation: resolvedBaseLocation,
             });
-      sessionMemory.lastIntent = intent;
-      sessionMemory.lastWeather = weather;
-      if (askedPlace) {
-        sessionMemory.lastPlace = askedPlace;
+      if (!skipSlotMutation) {
+        sessionMemory.lastIntent = intent;
+        sessionMemory.lastWeather = weather;
+        if (askedPlace) {
+          sessionMemory.lastPlace = askedPlace;
+        }
       }
       const text = formatWeatherReply(weather, lang);
+      const u = getLocalizedUnits(lang);
       return {
         intent,
         text,
         spokenText: text,
-        sources: [{ name: 'Open-Meteo Live Weather', url: 'https://open-meteo.com' }],
+        sources: [{ name: u.sourceOpenMeteo, url: 'https://open-meteo.com' }],
         trustBadge: weather.isOfflineCache ? 'offline_cache' : 'live_api',
         suggestedReminder: buildWeatherReminder(weather, lang),
       };
@@ -468,7 +767,7 @@ export async function processVaaniQuery(
     }
   }
 
-  // 6. General Nearby Markets / Compare 3 Nearby Markets
+  // 10. General Nearby Markets / Compare 3 Nearby Markets
   if (intent === 'nearby_markets') {
     const targetLoc = askedPlace
       ? (await geocodePlaceName(askedPlace)) ?? resolvedBaseLocation
@@ -476,7 +775,7 @@ export async function processVaaniQuery(
     sessionMemory.lastIntent = 'nearby_markets';
     if (askedPlace) sessionMemory.lastPlace = askedPlace;
 
-    // If user asked "Compare 3 nearby markets" right after asking about a specific crop, compare that crop!
+    const u = getLocalizedUnits(lang);
     if (/compare/i.test(lowerRaw) && sessionMemory.lastCrop) {
       const remembered = lookupMandiPrice(sessionMemory.lastCrop);
       if (remembered) {
@@ -485,7 +784,7 @@ export async function processVaaniQuery(
           intent: 'mandi',
           text,
           spokenText: text,
-          sources: [{ name: 'Agmarknet / Nearby South Indian APMCs', url: 'https://agmarknet.gov.in' }],
+          sources: [{ name: u.sourceNearbyApmc, url: 'https://agmarknet.gov.in' }],
           trustBadge: 'sample_rate',
         };
       }
@@ -496,13 +795,14 @@ export async function processVaaniQuery(
       intent: 'nearby_markets',
       text,
       spokenText: text,
-      sources: [{ name: 'Agmarknet / Nearby South Indian APMCs', url: 'https://agmarknet.gov.in' }],
+      sources: [{ name: u.sourceNearbyApmc, url: 'https://agmarknet.gov.in' }],
       trustBadge: 'sample_rate',
     };
   }
 
-  // 7. Crop-Specific Nearby APMC Mandi Rates + Best Net Return Highlight
+  // 11. Crop-Specific Nearby APMC Mandi Rates + Best Net Return Highlight
   if (intent === 'mandi') {
+    const u = getLocalizedUnits(lang);
     const targetLoc = askedPlace
       ? (await geocodePlaceName(askedPlace)) ?? resolvedBaseLocation
       : resolvedBaseLocation;
@@ -516,7 +816,7 @@ export async function processVaaniQuery(
         intent: 'mandi',
         text,
         spokenText: text,
-        sources: [{ name: 'Agmarknet / Nearby APMC Rates', url: 'https://agmarknet.gov.in' }],
+        sources: [{ name: u.sourceNearbyApmc, url: 'https://agmarknet.gov.in' }],
         trustBadge: 'sample_rate',
       };
     }
@@ -525,13 +825,13 @@ export async function processVaaniQuery(
       intent: 'mandi',
       text,
       spokenText: text,
-      sources: [{ name: 'Agmarknet Portal', url: 'https://agmarknet.gov.in' }],
+      sources: [{ name: u.sourceAgmarknet, url: 'https://agmarknet.gov.in' }],
       trustBadge: 'guardrail',
       isFallback: true,
     };
   }
 
-  // 8. Schemes & Farming Guides (including follow-up "disease tips for it?")
+  // 12. Schemes & Farming Guides
   if (intent === 'scheme' || intent === 'guide') {
     const searchQuery = isFollowUpDisease
       ? `${sessionMemory.lastCrop} ${normalized} ${query}`
@@ -551,13 +851,13 @@ export async function processVaaniQuery(
     }
   }
 
-  // 9. Ambiguous bare crop query -> clarify instead of guessing
+  // 13. Ambiguous bare crop query -> clarify instead of guessing
   if (intent === 'ambiguous') {
     const cropRecord = lookupMandiPrice(normalized) ?? lookupMandiPrice(query);
     if (cropRecord) {
       sessionMemory.lastCrop = cropRecord.crop;
       sessionMemory.lastIntent = 'ambiguous';
-      return buildDisambiguationReply(cropRecord.id, cropRecord.crop, lang);
+      return buildDisambiguationReply(cropRecord.id, getLocalizedCropName(cropRecord, lang), lang);
     }
   }
 
