@@ -2,39 +2,62 @@ import { detectLedgerQueryType } from './localLedgerService';
 import { lookupMandiPrice } from './mandiService';
 import { hasPattiIntentSignal } from './pattiCalculator';
 import { parseQuickFinanceEntry } from './quickEntryParser';
+import { hasRateBoardSignal } from './rateBoardParser';
 import { normalizeSpeechQuery } from './speechNormalizer';
 import { VaaniIntent } from './types';
 
 const WEATHER_KEYS = [
-  'weather', 'rain', 'temperature', 'forecast', 'climate', 'wind', 'heat', 'spoilage', 'humidity',
+  'weather', 'rain', 'temperature', 'forecast', 'climate', 'wind', 'heat', 'spoilage', 'freshness', 'humidity',
   'havamana', 'male', 'ಹವಾಮಾನ', 'ಮಳೆ', 'ಬಿಸಿಲು',
+  'వాతావరణం', 'వర్షం', 'ఎండ',
   'mausam', 'barish', 'मौसम', 'बारिश', 'गर्मी',
   'vanilai', 'mazhai', 'வானிலை', 'மழை', 'வெப்பம்',
+  'കാലാവസ്ഥ', 'മഴ', 'ചൂട്',
+];
+
+const NEARBY_MARKET_KEYS = [
+  'nearby market', 'nearby markets', 'nearby apmc', 'compare 3 nearby', 'compare nearby',
+  'today’s market prices', "today's market prices", 'market prices', 'veg & fruit rates', 'veg and fruit',
+  'ಹತ್ತಿರದ ಮಾರುಕಟ್ಟೆ', 'ಹತ್ತಿರದ apmc', 'ಸಮೀಪದ ಮಾರುಕಟ್ಟೆ', 'hattirada market',
+  'సమీప మార్కెట్', 'సమీప apmc', 'அருகிலுள்ள சந்தை', 'அருகிலுள்ள apmc',
+  'സമീപ മാർക്കറ്റ്', 'സമീപ apmc', 'नजदीकी मंडी', 'नजदीकी बाजार',
 ];
 
 const MANDI_KEYS = [
-  'price', 'rate', 'mandi', 'market', 'apmc', 'bele', 'bhav', 'vilai',
-  'ದರ', 'ಬೆಲೆ', 'ಮಾರುಕಟ್ಟೆ', 'ಮಂಡಿ', 'भाव', 'मंडी', 'दाम', 'விலை', 'சந்தை',
+  'price', 'rate', 'rates', 'mandi', 'market', 'apmc', 'bele', 'bhav', 'vilai',
+  'ದರ', 'ಬೆಲೆ', 'ಮಾರುಕಟ್ಟೆ', 'ಮಂಡಿ',
+  'ధర', 'మార్కెట్', 'మండీ',
+  'भाव', 'मंडी', 'दाम',
+  'விலை', 'சந்தை',
+  'വില', 'നിരക്ക്', 'മാർക്കറ്റ്',
 ];
 
 const REMINDER_KEYS = [
   'remind', 'reminder', 'alert', 'schedule', 'alarm',
-  'ಜ್ಞಾಪನೆ', 'ನೆನಪಿಸು', 'रिमाइंडर', 'याद', 'நினைவூட்டல்',
+  'ಜ್ಞಾಪನೆ', 'ನೆನಪಿಸು',
+  'రిమైండర్', 'గుర్తుచేయి',
+  'रिमाइंडर', 'याद',
+  'நினைவூட்டல்',
+  'ഓർമ്മപ്പെടുത്തൽ',
 ];
 
 const SCHEME_KEYS = [
   'scheme', 'yojana', 'subsidy', 'kisan', 'pm-kisan', 'pmkisan', 'pmfby',
   'bima', 'insurance', 'loan', 'kcc', 'krishi bhagya',
   'ಯೋಜನೆ', 'ಸಬ್ಸಿಡಿ', 'ವಿಮೆ', 'ಸಾಲ', 'ಪಿಎಂ-ಕಿಸಾನ್', 'ಪಿಎಂ ಕಿಸಾನ್',
+  'పథకం', 'రాయితీ', 'బీమా', 'రుణం', 'పిఎం కిసాన్',
   'योजना', 'सब्सिडी', 'बीमा', 'पीएम-किसान', 'पीएम किसान',
   'திட்டம்', 'மானியம்', 'காப்பீடு', 'பிஎம்-கிசான்', 'பிஎம் கிசான்',
+  'പദ്ധതി', 'സബ്സിഡി', 'ഇൻഷുറൻസ്', 'വായ്പ', 'പിഎം കിസാൻ',
 ];
 
 const GUIDE_KEYS = [
   'spray', 'spraying', 'sowing', 'seed', 'blight', 'pest', 'disease', 'fertilizer', 'crop', 'guide',
   'ಸಿಂಪಡಣೆ', 'ಬಿತ್ತನೆ', 'ರೋಗ', 'ಕೀಟ', 'ಮಾರ್ಗದರ್ಶನ',
+  'పిచికారీ', 'విత్తనం', 'తెగులు', 'రోగం',
   'छिड़काव', 'बुवाई', 'रोग', 'मार्गदर्शन',
   'தெளிப்பு', 'விதைப்பு', 'நோய்', 'வழிகாட்டுதல்',
+  'സ്പ്രേ', 'വിത്ത്', 'രോഗം', 'കീടം',
 ];
 
 function hasAny(q: string, keys: string[]): boolean {
@@ -48,29 +71,41 @@ export function detectIntent(query: string): VaaniIntent {
 
   const combined = `${normalized} ${raw.toLowerCase()}`;
 
-  // 1. Deterministic Mandi Patti calculation (e.g. "20 crates @ 450, 5% comm" or "tomato patti calculation")
+  // 1. Voice Daily Rate Board (e.g. "rate board tomato 30 onion 40 banana 55")
+  if (hasRateBoardSignal(normalized, raw)) {
+    return 'rate_board';
+  }
+
+  // 2. Deterministic Mandi Patti calculation
   if (hasPattiIntentSignal(normalized, raw)) {
     return 'patti_calc';
   }
 
-  // 2. Voice-to-Finance draft entry (e.g. "spent 1200 on urea", "sold 500 tomato")
+  // 3. Voice-to-Finance draft entry
   if (parseQuickFinanceEntry(raw, normalized) !== null) {
     return 'quick_entry';
   }
 
-  // 3. Personal / Shop SQLite ledger queries (Galla, Khata, Rate Book, Diary logs, Weekly expenses)
+  // 4. Personal / Shop SQLite ledger queries
   if (detectLedgerQueryType(normalized, raw) !== null) {
     return 'ledger';
   }
 
-  // 4. Core farm & market intents
-  if (hasAny(combined, REMINDER_KEYS)) return 'reminder';
+  // 5. General nearby markets / compare 3 nearby APMCs
+  if (hasAny(combined, NEARBY_MARKET_KEYS) && lookupMandiPrice(combined) === null) {
+    return 'nearby_markets';
+  }
+
+  // 6. Core farm & market intents
+  if (hasAny(combined, REMINDER_KEYS) && !hasAny(combined, ['heat', 'freshness', 'spoilage'])) {
+    return 'reminder';
+  }
   if (hasAny(combined, WEATHER_KEYS)) return 'weather';
   if (hasAny(combined, MANDI_KEYS)) return 'mandi';
   if (hasAny(combined, SCHEME_KEYS)) return 'scheme';
   if (hasAny(combined, GUIDE_KEYS)) return 'guide';
 
-  // 5. Ambiguity detection: bare crop name without a clear price/disease/patti intent
+  // 7. Ambiguity detection: bare crop name without explicit price/disease/patti keyword
   if (lookupMandiPrice(normalized) !== null || lookupMandiPrice(raw) !== null) {
     return 'ambiguous';
   }

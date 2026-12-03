@@ -8,7 +8,7 @@ import type {
 } from 'expo-speech-recognition';
 import { stopActiveVoiceSession } from '../hooks/useVoiceInput';
 import { VAANI_CONTEXTUAL_STRINGS } from './speechNormalizer';
-import { VaaniLang } from './types';
+import { toSpeechLocale, VaaniLang } from './types';
 
 type NativeSpeechRecognitionModule = typeof ExpoSpeechRecognitionModule;
 type NativeEventSubscription = { remove?: () => void };
@@ -175,6 +175,33 @@ const VOICE_ERRORS: Record<
     network: 'वॉइस पहचान के दौरान नेटवर्क समस्या आई। कृपया कनेक्शन जांचें।',
     generic: 'स्पष्ट सुनाई नहीं दिया। कृपया माइक दबाकर फिर से प्रयास करें।',
   },
+  'kn-en': {
+    browserUnsupported: 'Voice input Chrome athava Edge nalli channagi kelasa maadutte. Kelage type kooda maadabahudu.',
+    expoGoUnsupported: 'Native voice ge Android/iOS app build beku. Kelage type maadi kelabahudu.',
+    deviceUnavailable: 'Ee phone nalli ee bhashege voice recognition illa.',
+    permissionDenied: 'BS Vaani jothe maatanadakke microphone permission kodi.',
+    noSpeech: 'Dhvani spastavagi kelisalilla. Mic otti matte maatanadi.',
+    network: 'Voice recognition network error aayitu. Internet check maadi.',
+    generic: 'Spastavagi kelisalilla. Mic otti matte try maadi.',
+  },
+  'te-IN': {
+    browserUnsupported: 'వాయిస్ ఇన్‌పుట్ Chrome లేదా Edge లో బాగా పనిచేస్తుంది. మీరు కింద టైప్ కూడా చేయవచ్చు.',
+    expoGoUnsupported: 'వాయిస్ గుర్తింపుకు Android/iOS యాప్ బిల్డ్ అవసరం. కింద టైప్ చేయండి.',
+    deviceUnavailable: 'ఈ భాషకు మీ ఫోన్‌లో వాయిస్ గుర్తింపు అందుబాటులో లేదు.',
+    permissionDenied: 'BS Vaani తో మాట్లాడటానికి మైక్రోఫోన్ అనుమతి ఇవ్వండి.',
+    noSpeech: 'మాట స్పష్టంగా వినిపించలేదు. మైక్ నొక్కి మళ్లీ మాట్లాడండి.',
+    network: 'వాయిస్ గుర్తింపులో నెట్‌వర్క్ లోపం వచ్చింది. ఇంటర్నెట్ తనిఖీ చేయండి.',
+    generic: 'స్పష్టంగా వినిపించలేదు. దయచేసి మైక్ నొక్కి మళ్లీ ప్రయత్నించండి.',
+  },
+  'ml-IN': {
+    browserUnsupported: 'വോയ്സ് ഇൻപുട്ട് Chrome അല്ലെങ്കിൽ Edge-ൽ മികച്ച രീതിയിൽ പ്രവർത്തിക്കും. താഴെ ടൈപ്പ് ചെയ്യാം.',
+    expoGoUnsupported: 'വോയ്സ് തിരിച്ചറിയലിന് Android/iOS ആപ്പ് ബിൽഡ് ആവശ്യമാണ്. താഴെ ടൈപ്പ് ചെയ്യുക.',
+    deviceUnavailable: 'ഈ ഭാഷയ്ക്ക് നിങ്ങളുടെ ഫോണിൽ വോയ്സ് തിരിച്ചറിയൽ ലഭ്യമല്ല.',
+    permissionDenied: 'BS Vaani യോട് സംസാരിക്കാൻ മൈക്രോഫോൺ അനുമതി നൽകുക.',
+    noSpeech: 'ശബ്ദം വ്യക്തമായി കേട്ടില്ല. മൈക്ക് അമർത്തി വീണ്ടും സംസാരിക്കുക.',
+    network: 'വോയ്സ് തിരിച്ചറിയലിൽ നെറ്റ്‌വർക്ക് പിശക്. ഇന്റർനെറ്റ് പരിശോധിക്കുക.',
+    generic: 'വ്യക്തമായി കേട്ടില്ല. മൈക്ക് അമർത്തി വീണ്ടും ശ്രമിക്കുക.',
+  },
   'ta-IN': {
     browserUnsupported: 'குரல் உள்ளீடு Chrome அல்லது Edge உலாவியில் சிறப்பாக செயல்படும். கீழே தட்டச்சும் செய்யலாம்.',
     expoGoUnsupported: 'குரல் அங்கீகாரத்திற்கு Android/iOS ஆப் பில்ட் தேவை. கீழே தட்டச்சு செய்யலாம்.',
@@ -280,7 +307,7 @@ export function speakText(
 
   try {
     Speech.speak(clean, {
-      language: lang,
+      language: toSpeechLocale(lang),
       rate,
       onDone: finishOnce,
       onStopped: finishOnce,
@@ -322,7 +349,7 @@ export async function startVoiceListening(
 
     try {
       const rec = new SpeechRec();
-      rec.lang = lang;
+      rec.lang = toSpeechLocale(lang);
       rec.interimResults = true;
       rec.continuous = false;
       rec.maxAlternatives = 1;
@@ -441,7 +468,7 @@ export async function startVoiceListening(
 
   try {
     nativeModule.start({
-      lang,
+      lang: toSpeechLocale(lang),
       interimResults: true,
       continuous: false,
       maxAlternatives: 1,

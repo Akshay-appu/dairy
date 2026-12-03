@@ -1,9 +1,15 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import * as Location from 'expo-location';
-import { VaaniLang } from './types';
+import {
+  geocodePlaceName,
+  getUserLocation,
+} from './locationService';
+import { VaaniLang, VaaniLocation } from './types';
 
 export interface WeatherSummary {
   locationLabel: string;
+  placeName: string;
+  district: string;
+  state: string;
   tempC: number;
   humidity: number;
   windKmh: number;
@@ -14,15 +20,9 @@ export interface WeatherSummary {
   cachedAtIso?: string;
 }
 
-const WEATHER_CACHE_KEY = '@bs_vaani_weather_cache_v1';
+const WEATHER_CACHE_KEY = '@bs_vaani_weather_cache_v2';
 
 let inMemoryWeatherCache: WeatherSummary | null = null;
-
-const DEFAULT_COORDS = {
-  latitude: 12.9906,
-  longitude: 78.1779,
-  label: 'Bangarapet / Kolar',
-};
 
 async function saveWeatherCache(summary: WeatherSummary): Promise<void> {
   const payload: WeatherSummary = {
@@ -56,28 +56,21 @@ async function loadWeatherCache(): Promise<WeatherSummary | null> {
   return null;
 }
 
-async function getCoordinates(): Promise<{ latitude: number; longitude: number; label: string }> {
+export async function fetchLiveWeather(options?: {
+  placeQuery?: string | null;
+  userLocation?: VaaniLocation | null;
+}): Promise<WeatherSummary> {
   try {
-    const { status } = await Location.requestForegroundPermissionsAsync();
-    if (status !== 'granted') return DEFAULT_COORDS;
-    const pos = await Location.getCurrentPositionAsync({
-      accuracy: Location.Accuracy.Balanced,
-    });
-    return {
-      latitude: pos.coords.latitude,
-      longitude: pos.coords.longitude,
-      label: 'Your Farm Location',
-    };
-  } catch {
-    return DEFAULT_COORDS;
-  }
-}
+    let targetLoc: VaaniLocation | null = null;
+    if (options?.placeQuery) {
+      targetLoc = await geocodePlaceName(options.placeQuery);
+    }
+    if (!targetLoc) {
+      targetLoc = options?.userLocation ?? (await getUserLocation());
+    }
 
-export async function fetchLiveWeather(): Promise<WeatherSummary> {
-  try {
-    const { latitude, longitude, label } = await getCoordinates();
     const url =
-      `https://api.open-meteo.com/v1/forecast?latitude=${latitude}&longitude=${longitude}` +
+      `https://api.open-meteo.com/v1/forecast?latitude=${targetLoc.latitude}&longitude=${targetLoc.longitude}` +
       `&current=temperature_2m,relative_humidity_2m,wind_speed_10m` +
       `&hourly=precipitation_probability&forecast_days=1&timezone=auto`;
 
@@ -94,7 +87,10 @@ export async function fetchLiveWeather(): Promise<WeatherSummary> {
     const perishableRisk = tempC >= 32 || humidity >= 80;
 
     const summary: WeatherSummary = {
-      locationLabel: label,
+      locationLabel: targetLoc.displayLabel,
+      placeName: targetLoc.placeName,
+      district: targetLoc.district,
+      state: targetLoc.state,
       tempC,
       humidity,
       windKmh,
@@ -104,7 +100,10 @@ export async function fetchLiveWeather(): Promise<WeatherSummary> {
       isOfflineCache: false,
       cachedAtIso: new Date().toISOString(),
     };
-    await saveWeatherCache(summary);
+
+    if (!options?.placeQuery) {
+      await saveWeatherCache(summary);
+    }
     return summary;
   } catch (err) {
     const cached = await loadWeatherCache();
@@ -133,16 +132,22 @@ function formatSpoilageAdvisory(w: WeatherSummary, lang: VaaniLang): string {
   if (!w.perishableRisk && w.tempC < 32 && w.humidity < 80) {
     return '';
   }
-  if (lang === 'kn-IN') {
-    return ' ಹಣ್ಣು/ತರಕಾರಿ ಎಚ್ಚರಿಕೆ: ಹೆಚ್ಚಿನ ಬಿಸಿಲು ಅಥವಾ ತೇವಾಂಶದಿಂದ ಟೊಮೆಟೊ ಮತ್ತು ಸೊಪ್ಪು ಬೇಗ ಹಾಳಾಗಬಹುದು — ನೆರಳಿನಲ್ಲಿ, ಗಾಳಿಯಾಡುವ ಕ್ರೇಟ್‌ಗಳಲ್ಲಿ ಸಂಗ್ರಹಿಸಿ ಬೆಳಿಗ್ಗೆ ಬೇಗ ಮಂಡಿಗೆ ಕಳುಹಿಸಿ.';
+  switch (lang) {
+    case 'kn-IN':
+      return ' ಹಣ್ಣು/ತರಕಾರಿ ಎಚ್ಚರಿಕೆ: ಹೆಚ್ಚಿನ ಬಿಸಿಲು ಅಥವಾ ತೇವಾಂಶದಿಂದ ಟೊಮೆಟೊ ಮತ್ತು ಸೊಪ್ಪು ಬೇಗ ಹಾಳಾಗಬಹುದು — ನೆರಳಿನಲ್ಲಿ, ಗಾಳಿಯಾಡುವ ಕ್ರೇಟ್‌ಗಳಲ್ಲಿ ಸಂಗ್ರಹಿಸಿ ಬೆಳಿಗ್ಗೆ ಬೇಗ ಮಂಡಿಗೆ ಕಳುಹಿಸಿ.';
+    case 'kn-en':
+      return ' Perishable alert: Bisilu athava humidity jasti ide — tomato mattu soppu bega haalagabahudu. Neralinalli ventilated crate nalli ittu beligge bega mandige kaluhisi.';
+    case 'te-IN':
+      return ' కూరగాయలు/పండ్ల జాగ్రత్త: అధిక వేడి లేదా తేమ వల్ల టమాటా, ఆకుకూరలు త్వరగా పాడవుతాయి — నీడలో గాలి తగిలే క్రేట్లలో ఉంచి ఉదయాన్నే మార్కెట్‌కు పంపండి.';
+    case 'ta-IN':
+      return ' காய்கறி சேமிப்பு எச்சரிக்கை: அதிக வெப்பம் அல்லது ஈரப்பதத்தால் தக்காளி மற்றும் கீரைகள் விரைவில் கெடலாம் — நிழலில் காற்றோட்டமான கிரேட்டுகளில் வைத்து காலையில் சந்தைக்கு அனுப்பவும்.';
+    case 'ml-IN':
+      return ' പച്ചക്കറി സംഭരണ മുന്നറിയിപ്പ്: ഉയർന്ന ചൂടും ഈർപ്പവും കാരണം തക്കാളിയും ഇലക്കറികളും വേഗം കേടാകാം — തണലിൽ വായുസഞ്ചാരമുള്ള ക്രേറ്റുകളിൽ സൂക്ഷിച്ച് അതിരാവിലെ മാർക്കറ്റിലേക്ക് അയയ്ക്കുക.';
+    case 'hi-IN':
+      return ' फसल भंडारण सलाह: अधिक गर्मी या नमी से टमाटर व हरी सब्जियां जल्दी खराब हो सकती हैं — छाया में हवादार क्रेट में रखें और सुबह जल्दी मंडी भेजें।';
+    default:
+      return ' Perishable Heat/Spoilage Advisory: High heat or humidity increases spoilage risk for tomatoes, fruits, and greens — keep in shade using ventilated crates and dispatch early morning.';
   }
-  if (lang === 'hi-IN') {
-    return ' फसल भंडारण सलाह: अधिक गर्मी या नमी से टमाटर व हरी सब्जियां जल्दी खराब हो सकती हैं — छाया में हवादार क्रेट में रखें और सुबह जल्दी मंडी भेजें।';
-  }
-  if (lang === 'ta-IN') {
-    return ' காய்கறி சேமிப்பு எச்சரிக்கை: அதிக வெப்பம் அல்லது ஈரப்பதத்தால் தக்காளி மற்றும் கீரைகள் விரைவில் கெடலாம் — நிழலில் காற்றோட்டமான கிரேட்டுகளில் வைத்து காலையில் சந்தைக்கு அனுப்பவும்.';
-  }
-  return ' Perishable Heat/Spoilage Advisory: High heat or humidity increases spoilage risk for tomatoes and greens — store in shade using ventilated crates and dispatch early morning.';
 }
 
 export function formatWeatherReply(w: WeatherSummary, lang: VaaniLang): string {
@@ -152,26 +157,48 @@ export function formatWeatherReply(w: WeatherSummary, lang: VaaniLang): string {
     : '';
   const spoilageNote = formatSpoilageAdvisory(w, lang);
 
-  if (lang === 'kn-IN') {
-    const sprayAdvice = w.safeToSpray
-      ? 'ಔಷಧಿ ಸಿಂಪಡಣೆಗೆ ಈಗ ಅನುಕೂಲಕರವಾಗಿದೆ.'
-      : 'ಮಳೆ ಅಥವಾ ಗಾಳಿ ಸಾಧ್ಯತೆ ಇರುವುದರಿಂದ ಸಿಂಪಡಣೆಯನ್ನು ಮುಂದೂಡಿ.';
-    return `${offlinePrefix}${w.locationLabel} ಹವಾಮಾನ: ತಾಪಮಾನ ${w.tempC}°C, ತೇವಾಂಶ ${w.humidity}%, ಗಾಳಿ ${w.windKmh} ಕಿ.ಮೀ/ಗಂ, ಮುಂದಿನ 6 ಗಂಟೆ ಮಳೆ ಸಾಧ್ಯತೆ ${w.rainProbNext6h}%. ${sprayAdvice}${spoilageNote}`;
+  switch (lang) {
+    case 'kn-IN': {
+      const sprayAdvice = w.safeToSpray
+        ? 'ಔಷಧಿ ಸಿಂಪಡಣೆಗೆ ಈಗ ಅನುಕೂಲಕರವಾಗಿದೆ.'
+        : 'ಮಳೆ ಅಥವಾ ಗಾಳಿ ಸಾಧ್ಯತೆ ಇರುವುದರಿಂದ ಸಿಂಪಡಣೆಯನ್ನು ಮುಂದೂಡಿ.';
+      return `${offlinePrefix}${w.locationLabel} ಹವಾಮಾನ: ತಾಪಮಾನ ${w.tempC}°C, ತೇವಾಂಶ ${w.humidity}%, ಗಾಳಿ ${w.windKmh} ಕಿ.ಮೀ/ಗಂ, ಮುಂದಿನ 6 ಗಂಟೆ ಮಳೆ ಸಾಧ್ಯತೆ ${w.rainProbNext6h}%. ${sprayAdvice}${spoilageNote}`;
+    }
+    case 'kn-en': {
+      const sprayAdvice = w.safeToSpray
+        ? 'Eega aushadhi spray maadakke safe time ide.'
+        : 'Male athava gaali jaasti iruvudarinda spray swalpa mundoodi.';
+      return `${offlinePrefix}${w.locationLabel} havamana: Temp ${w.tempC}°C, humidity ${w.humidity}%, gaali ${w.windKmh} km/h, mundina 6 gante male chance ${w.rainProbNext6h}%. ${sprayAdvice}${spoilageNote}`;
+    }
+    case 'te-IN': {
+      const sprayAdvice = w.safeToSpray
+        ? 'ఇప్పుడు మందు పిచికారీ చేయడానికి వాతావరణం అనుకూలంగా ఉంది.'
+        : 'వర్షం లేదా బలమైన గాలి అవకాశం ఉన్నందున పిచికారీని వాయిదా వేయండి.';
+      return `${offlinePrefix}${w.locationLabel} వాతావరణం: ఉష్ణోగ్రత ${w.tempC}°C, తేమ ${w.humidity}%, గాలి ${w.windKmh} కి.మీ/గం, రాబోయే 6 గంటల్లో వర్షం అవకాశం ${w.rainProbNext6h}%. ${sprayAdvice}${spoilageNote}`;
+    }
+    case 'ta-IN': {
+      const sprayAdvice = w.safeToSpray
+        ? 'இப்போது மருந்து தெளிக்க ஏற்ற வானிலை உள்ளது.'
+        : 'மழை அல்லது காற்று வாய்ப்பு உள்ளதால் தெளிப்பை ஒத்திவைக்கவும்.';
+      return `${offlinePrefix}${w.locationLabel} வானிலை: வெப்பநிலை ${w.tempC}°C, ஈரப்பதம் ${w.humidity}%, காற்று ${w.windKmh} கி.மீ/மணி, அடுத்த 6 மணி மழை வாய்ப்பு ${w.rainProbNext6h}%. ${sprayAdvice}${spoilageNote}`;
+    }
+    case 'ml-IN': {
+      const sprayAdvice = w.safeToSpray
+        ? 'ഇപ്പോൾ മരുന്ന് തളിക്കാൻ അനുയോജ്യമായ കാലാവസ്ഥയാണ്.'
+        : 'മഴയോ ശക്തമായ കാറ്റോ ഉണ്ടാകാൻ സാധ്യതയുള്ളതിനാൽ സ്പ്രേ ചെയ്യുന്നത് മാറ്റിവയ്ക്കുക.';
+      return `${offlinePrefix}${w.locationLabel} കാലാവസ്ഥ: താപനില ${w.tempC}°C, ഈർപ്പം ${w.humidity}%, കാറ്റ് ${w.windKmh} കി.മീ/മണിക്കൂർ, അടുത്ത 6 മണിക്കൂറിൽ മഴ സാധ്യത ${w.rainProbNext6h}%. ${sprayAdvice}${spoilageNote}`;
+    }
+    case 'hi-IN': {
+      const sprayAdvice = w.safeToSpray
+        ? 'अभी छिड़काव के लिए मौसम सुरक्षित है।'
+        : 'बारिश या तेज हवा की संभावना है, इसलिए छिड़काव अभी टालें।';
+      return `${offlinePrefix}${w.locationLabel} मौसम: तापमान ${w.tempC}°C, नमी ${w.humidity}%, हवा ${w.windKmh} किमी/घंटा, अगले 6 घंटे बारिश की संभावना ${w.rainProbNext6h}%। ${sprayAdvice}${spoilageNote}`;
+    }
+    default: {
+      const sprayAdvice = w.safeToSpray
+        ? 'Conditions are good for spraying right now.'
+        : 'Hold off on spraying due to expected rain or higher wind.';
+      return `${offlinePrefix}${w.locationLabel} live weather: ${w.tempC}°C, humidity ${w.humidity}%, wind ${w.windKmh} km/h, and ${w.rainProbNext6h}% rain chance over the next 6 hours. ${sprayAdvice}${spoilageNote}`;
+    }
   }
-  if (lang === 'hi-IN') {
-    const sprayAdvice = w.safeToSpray
-      ? 'अभी छिड़काव के लिए मौसम सुरक्षित है।'
-      : 'बारिश या तेज हवा की संभावना है, इसलिए छिड़काव अभी टालें।';
-    return `${offlinePrefix}${w.locationLabel} मौसम: तापमान ${w.tempC}°C, नमी ${w.humidity}%, हवा ${w.windKmh} किमी/घंटा, अगले 6 घंटे बारिश की संभावना ${w.rainProbNext6h}%। ${sprayAdvice}${spoilageNote}`;
-  }
-  if (lang === 'ta-IN') {
-    const sprayAdvice = w.safeToSpray
-      ? 'இப்போது மருந்து தெளிக்க ஏற்ற வானிலை உள்ளது.'
-      : 'மழை அல்லது காற்று வாய்ப்பு உள்ளதால் தெளிப்பை ஒத்திவைக்கவும்.';
-    return `${offlinePrefix}${w.locationLabel} வானிலை: வெப்பநிலை ${w.tempC}°C, ஈரப்பதம் ${w.humidity}%, காற்று ${w.windKmh} கி.மீ/மணி, அடுத்த 6 மணி மழை வாய்ப்பு ${w.rainProbNext6h}%. ${sprayAdvice}${spoilageNote}`;
-  }
-  const sprayAdvice = w.safeToSpray
-    ? 'Conditions are good for spraying right now.'
-    : 'Hold off on spraying due to expected rain or higher wind.';
-  return `${offlinePrefix}${w.locationLabel} live weather: ${w.tempC}°C, humidity ${w.humidity}%, wind ${w.windKmh} km/h, and ${w.rainProbNext6h}% rain chance over the next 6 hours. ${sprayAdvice}${spoilageNote}`;
 }

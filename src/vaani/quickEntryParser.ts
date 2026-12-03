@@ -95,18 +95,34 @@ export function formatQuickEntryDraftReply(
   const amt = formatINR(draft.amount);
   const isExpense = draft.type === 'expense';
 
-  if (lang === 'kn-IN') {
-    const kind = isExpense ? 'ಖರ್ಚು' : 'ಆದಾಯ / ಮಾರಾಟ';
-    return `${kind} ಕರಡು ಸಿದ್ಧವಾಗಿದೆ: ${amt} (${draft.category}, ದಿನಾಂಕ: ${draft.date}). ನಿಮ್ಮ ಹಣಕಾಸು ದಾಖಲೆಗೆ ಉಳಿಸಲು ಕೆಳಗಿನ "Confirm & Save" ಬಟನ್ ಒತ್ತಿ.`;
+  switch (lang) {
+    case 'kn-IN': {
+      const kind = isExpense ? 'ಖರ್ಚು' : 'ಆದಾಯ / ಮಾರಾಟ';
+      return `${kind} ಕರಡು ಸಿದ್ಧವಾಗಿದೆ: ${amt} (${draft.category}, ದಿನಾಂಕ: ${draft.date}). ನಿಮ್ಮ ಹಣಕಾಸು ದಾಖಲೆಗೆ ಉಳಿಸಲು ಕೆಳಗಿನ "Confirm & Save" ಬಟನ್ ಒತ್ತಿ.`;
+    }
+    case 'kn-en': {
+      const kind = isExpense ? 'Kharchu' : 'Maarata / Income';
+      return `${kind} draft ready ide: ${amt} (${draft.category}, date: ${draft.date}). Finance ledger ge save maadakke kelagina "Confirm & Save" button otti.`;
+    }
+    case 'te-IN': {
+      const kind = isExpense ? 'ఖర్చు' : 'అమ్మకం / ఆదాయం';
+      return `${kind} డ్రాఫ్ట్ సిద్ధంగా ఉంది: ${amt} (${draft.category}, తేదీ: ${draft.date}). ఫైనాన్స్ ఖాతాలో సేవ్ చేయడానికి కింద "Confirm & Save" నొక్కండి.`;
+    }
+    case 'ta-IN': {
+      const kind = isExpense ? 'செலவு' : 'விற்பனை / வருமானம்';
+      return `${kind} வரைவு தயார்: ${amt} (${draft.category}, தேதி: ${draft.date}). உங்கள் நிதிப் பதிவில் சேமிக்க கீழே உள்ள "Confirm & Save" பொத்தானை அழுத்தவும்.`;
+    }
+    case 'ml-IN': {
+      const kind = isExpense ? 'ചെലവ്' : 'വിൽപ്പന / വരുമാനം';
+      return `${kind} ഡ്രാഫ്റ്റ് തയ്യാറാണ്: ${amt} (${draft.category}, തീയതി: ${draft.date}). ഫിനാൻസ് ലെഡ്ജറിൽ സേവ് ചെയ്യാൻ താഴെയുള്ള "Confirm & Save" അമർത്തുക.`;
+    }
+    case 'hi-IN': {
+      const kind = isExpense ? 'खर्च' : 'बिक्री / आय';
+      return `${kind} का ड्राफ्ट तैयार है: ${amt} (${draft.category}, दिनांक: ${draft.date})। अपने फाइनेंस खाते में सेव करने के लिए नीचे "Confirm & Save" दबाएं।`;
+    }
+    default: {
+      const kind = isExpense ? 'Expense' : 'Sale / Income';
+      return `Drafted a ${kind} entry for ${amt} under ${draft.category} (${draft.date}). Tap "Confirm & Save to Finance" below to save it to your ledger.`;
+    }
   }
-  if (lang === 'hi-IN') {
-    const kind = isExpense ? 'खर्च' : 'बिक्री / आय';
-    return `${kind} का ड्राफ्ट तैयार है: ${amt} (${draft.category}, दिनांक: ${draft.date})। अपने फाइनेंस खाते में सेव करने के लिए नीचे "Confirm & Save" दबाएं।`;
-  }
-  if (lang === 'ta-IN') {
-    const kind = isExpense ? 'செலவு' : 'விற்பனை / வருமானம்';
-    return `${kind} வரைவு தயார்: ${amt} (${draft.category}, தேதி: ${draft.date}). உங்கள் நிதிப் பதிவில் சேமிக்க கீழே உள்ள "Confirm & Save" பொத்தானை அழுத்தவும்.`;
-  }
-  const kind = isExpense ? 'Expense' : 'Sale / Income';
-  return `Drafted a ${kind} entry for ${amt} under ${draft.category} (${draft.date}). Tap "Confirm & Save to Finance" below to save it to your ledger.`;
 }

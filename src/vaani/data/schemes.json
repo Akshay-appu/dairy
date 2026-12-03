@@ -3,12 +3,15 @@
     "id": "pm-kisan",
     "category": "scheme",
     "title": "PM-KISAN Samman Nidhi",
-    "keywords": ["pm kisan", "pmkisan", "kisan", "6000", "installment", "instalment", "samman", "nidhi", "yojana", "scheme", "ಪಿಎಂ ಕಿಸಾನ್", "ಕಿಸಾನ್", "योजना", "पीएम किसान", "பிஎம் கிசான்", "திட்டம்"],
+    "keywords": ["pm kisan", "pm-kisan", "pmkisan", "kisan", "6000", "installment", "instalment", "samman", "nidhi", "yojana", "scheme", "ಪಿಎಂ ಕಿಸಾನ್", "ಕಿಸಾನ್", "పిఎం కిసాన్", "పథకం", "பிஎம் கிசான்", "திட்டம்", "പിഎം കിസാൻ", "പദ്ധതി", "पीएम किसान", "योजना"],
     "answers": {
       "en-IN": "Under PM-KISAN, eligible landholding farmer families receive ₹6,000 per year directly into their Aadhaar-linked bank account in three equal instalments of ₹2,000 every four months. Complete e-KYC on pmkisan.gov.in or at your nearest CSC centre.",
       "kn-IN": "ಪಿಎಂ-ಕಿಸಾನ್ ಯೋಜನೆಯಡಿ ಅರ್ಹ ರೈತ ಕುಟುಂಬಗಳಿಗೆ ವರ್ಷಕ್ಕೆ ₹6,000 ಹಣವನ್ನು ₹2,000 ರಂತೆ ಮೂರು ಕಂತುಗಳಲ್ಲಿ ನೇರವಾಗಿ ಆಧಾರ್ ಲಿಂಕ್ ಆಗಿರುವ ಬ್ಯಾಂಕ್ ಖಾತೆಗೆ ಜಮಾ ಮಾಡಲಾಗುತ್ತದೆ. ಹತ್ತಿರದ CSC ಕೇಂದ್ರ ಅಥವಾ pmkisan.gov.in ನಲ್ಲಿ e-KYC ಪೂರ್ಣಗೊಳಿಸಿ.",
-      "hi-IN": "पीएम-किसान योजना के तहत पात्र किसान परिवारों को हर साल ₹6,000 की सहायता ₹2,000 की तीन किस्तों में सीधे आधार से जुड़े बैंक खाते में मिलती है। pmkisan.gov.in या नजदीकी CSC केंद्र पर e-KYC पूरा करें।",
-      "ta-IN": "பிஎம்-கிசான் திட்டத்தின் கீழ் தகுதியான விவசாயக் குடும்பங்களுக்கு ஆண்டுக்கு ₹6,000, தலா ₹2,000 வீதம் மூன்று தவணைகளாக நேரடியாக வங்கிக் கணக்கில் செலுத்தப்படும். pmkisan.gov.in அல்லது CSC மையத்தில் e-KYC முடிக்கவும்."
+      "kn-en": "PM-KISAN yojaneyalli arha raita kutumbagalige varshakke ₹6,000 (₹2,000 rante mooru kanthu) neravagi Aadhaar-linked bank khatege barutte. pmkisan.gov.in athava hattirada CSC center nalli e-KYC maadisi.",
+      "te-IN": "పిఎం-కిసాన్ పథకం కింద అర్హులైన రైతు కుటుంబాలకు ఏడాదికి ₹6,000 చొప్పున ₹2,000 వంతున మూడు విడతలుగా ఆధార్ లింక్ అయిన బ్యాంకు ఖాతాలో జమ చేస్తారు. pmkisan.gov.in లేదా సమీప CSC కేంద్రంలో e-KYC పూర్తి చేయండి.",
+      "ta-IN": "பிஎம்-கிசான் திட்டத்தின் கீழ் தகுதியான விவசாயக் குடும்பங்களுக்கு ஆண்டுக்கு ₹6,000, தலா ₹2,000 வீதம் மூன்று தவணைகளாக நேரடியாக வங்கிக் கணக்கில் செலுத்தப்படும். pmkisan.gov.in அல்லது CSC மையத்தில் e-KYC முடிக்கவும்.",
+      "ml-IN": "പിഎം-കിസാൻ പദ്ധതിയിലൂടെ അർഹരായ കർഷക കുടുംബങ്ങൾക്ക് വർഷം ₹6,000 (₹2,000 വീതം മൂന്ന് ഗഡുക്കളായി) ആധാർ ബന്ധിപ്പിച്ച ബാങ്ക് അക്കൗണ്ടിലേക്ക് നേരിട്ട് ലഭിക്കും. pmkisan.gov.in അല്ലെങ്കിൽ അടുത്തുള്ള CSC കേന്ദ്രത്തിൽ e-KYC പൂർത്തിയാക്കുക.",
+      "hi-IN": "पीएम-किसान योजना के तहत पात्र किसान परिवारों को हर साल ₹6,000 की सहायता ₹2,000 की तीन किस्तों में सीधे आधार से जुड़े बैंक खाते में मिलती है। pmkisan.gov.in या नजदीकी CSC केंद्र पर e-KYC पूरा करें।"
     },
     "sourceName": "PM-KISAN Official Portal",
     "sourceUrl": "https://pmkisan.gov.in"
@@ -17,12 +20,15 @@
     "id": "pmfby",
     "category": "scheme",
     "title": "Pradhan Mantri Fasal Bima Yojana (PMFBY)",
-    "keywords": ["pmfby", "fasal bima", "crop insurance", "insurance", "bima", "ಬೆಳೆ ವಿಮೆ", "ವಿಮೆ", "फसल बीमा", "बीमा", "பயிர் காப்பீடு", "காப்பீடு"],
+    "keywords": ["pmfby", "fasal bima", "crop insurance", "insurance", "bima", "ಬೆಳೆ ವಿಮೆ", "ವಿಮೆ", "పంట బీమా", "బీమా", "பயிர் காப்பீடு", "காப்பீடு", "വിള ഇൻഷുറൻസ്", "ഇൻഷുറൻസ്", "फसल बीमा", "बीमा"],
     "answers": {
       "en-IN": "PMFBY provides crop insurance against drought, flood, hailstorm, and pest loss. Farmers pay a maximum premium of 2% for Kharif crops, 1.5% for Rabi crops, and 5% for commercial or horticulture crops; the rest is subsidised by the government.",
       "kn-IN": "ಪ್ರಧಾನ ಮಂತ್ರಿ ಫಸಲ್ ಬಿಮಾ ಯೋಜನೆ (PMFBY) ಬರ, ಪ್ರವಾಹ ಮತ್ತು ಕೀಟ ಬಾಧೆಯಿಂದ ಉಂಟಾಗುವ ಬೆಳೆ ನಷ್ಟಕ್ಕೆ ವಿಮೆ ನೀಡುತ್ತದೆ. ರೈತರು ಮುಂಗಾರು ಬೆಳೆಗಳಿಗೆ ಗರಿಷ್ಠ 2%, ಹಿಂಗಾರು ಬೆಳೆಗಳಿಗೆ 1.5% ಮತ್ತು ತೋಟಗಾರಿಕಾ ಬೆಳೆಗಳಿಗೆ 5% ಪ್ರೀಮಿಯಂ ಮಾತ್ರ ಪಾವತಿಸಬೇಕು.",
-      "hi-IN": "प्रधानमंत्री फसल बीमा योजना (PMFBY) सूखा, बाढ़ और कीट नुकसान से फसल की सुरक्षा करती है। किसानों को खरीफ के लिए अधिकतम 2%, रबी के लिए 1.5% और बागवानी फसलों के लिए 5% प्रीमियम देना होता है।",
-      "ta-IN": "பிரதம மந்திரி பயிர் காப்பீட்டுத் திட்டம் (PMFBY) வறட்சி, வெள்ளம் மற்றும் பூச்சித் தாக்குதல் இழப்புகளுக்கு காப்பீடு வழங்குகிறது. விவசாயிகள் காரீப் பயிர்களுக்கு 2%, ரபி பயிர்களுக்கு 1.5%, தோட்டக்கலைக்கு 5% பிரீமியம் செலுத்தினால் போதும்."
+      "kn-en": "PMFBY bele vime yojane bara, pravaha mattu keeta nashtakke rakshane kodutte. Raitaru Kharif ge 2%, Rabi ge 1.5% mattu horticulture belegalige 5% premium matra kattabeku; baaki sarakara bharisutte.",
+      "te-IN": "ప్రధాన మంత్రి ఫసల్ బీమా యోజన (PMFBY) కరువు, వరదలు మరియు చీడపీడల నష్టం నుండి పంటకు రక్షణ కల్పిస్తుంది. ఖరీఫ్ పంటలకు 2%, రబీ పంటలకు 1.5%, ఉద్యానవన పంటలకు 5% ప్రీమియం మాత్రమే రైతులు చెల్లించాలి.",
+      "ta-IN": "பிரதம மந்திரி பயிர் காப்பீட்டுத் திட்டம் (PMFBY) வறட்சி, வெள்ளம் மற்றும் பூச்சித் தாக்குதல் இழப்புகளுக்கு காப்பீடு வழங்குகிறது. விவசாயிகள் காரீப் பயிர்களுக்கு 2%, ரபி பயிர்களுக்கு 1.5%, தோட்டக்கலைக்கு 5% பிரீமியம் செலுத்தினால் போதும்.",
+      "ml-IN": "പ്രധാനമന്ത്രി ഫസൽ ബീമാ യോജന (PMFBY) വരൾച്ച, വെള്ളപ്പൊക്കം, കീടനാശം എന്നിവയ്ക്കുള്ള വിള ഇൻഷുറൻസ് നൽകുന്നു. ഖാരിഫ് വിളകൾക്ക് 2%, റാബി വിളകൾക്ക് 1.5%, തോട്ടവിളകൾക്ക് 5% പ്രീമിയം മാത്രം കർഷകർ നൽകിയാൽ മതി.",
+      "hi-IN": "प्रधानमंत्री फसल बीमा योजना (PMFBY) सूखा, बाढ़ और कीट नुकसान से फसल की सुरक्षा करती है। किसानों को खरीफ के लिए अधिकतम 2%, रबी के लिए 1.5% और बागवानी फसलों के लिए 5% प्रीमियम देना होता है।"
     },
     "sourceName": "PMFBY Government Portal",
     "sourceUrl": "https://pmfby.gov.in"
@@ -31,12 +37,15 @@
     "id": "kcc",
     "category": "scheme",
     "title": "Kisan Credit Card (KCC)",
-    "keywords": ["kcc", "credit card", "loan", "crop loan", "interest", "ಸಾಲ", "ಬೆಳೆ ಸಾಲ", "किसान क्रेडिट कार्ड", "लोन", "कर्ज", "விவசாய கடன்", "கடன்"],
+    "keywords": ["kcc", "credit card", "loan", "crop loan", "interest", "ಸಾಲ", "ಬೆಳೆ ಸಾಲ", "పంట రుణం", "రుణం", "விவசாய கடன்", "கடன்", "കാർഷിക വായ്പ", "വായ്പ", "किसान क्रेडिट कार्ड", "लोन", "कर्ज"],
     "answers": {
       "en-IN": "Kisan Credit Card (KCC) gives farmers timely short-term crop loans for seeds, fertilisers, and farm inputs at subsidised interest rates (effectively 4% per annum on prompt repayment up to ₹3 lakh). Apply through any nationalised or cooperative bank with land records and Aadhaar.",
       "kn-IN": "ಕಿಸಾನ್ ಕ್ರೆಡಿಟ್ ಕಾರ್ಡ್ (KCC) ಮೂಲಕ ಬೀಜ, ಗೊಬ್ಬರ ಮತ್ತು ಕೃಷಿ ಖರ್ಚುಗಳಿಗೆ ₹3 ಲಕ್ಷದವರೆಗೆ ಕಡಿಮೆ ಬಡ್ಡಿದರದಲ್ಲಿ (ಸಕಾಲಿಕ ಮರುಪಾವತಿಗೆ ವಾರ್ಷಿಕ 4%) ಬೆಳೆ ಸಾಲ ಪಡೆಯಬಹುದು. ಆಧಾರ್ ಮತ್ತು ಪಹಣಿಯೊಂದಿಗೆ ಬ್ಯಾಂಕ್‌ನಲ್ಲಿ ಅರ್ಜಿ ಸಲ್ಲಿಸಿ.",
-      "hi-IN": "किसान क्रेडिट कार्ड (KCC) से बीज, खाद और खेती के खर्च के लिए ₹3 लाख तक का फसल ऋण मिलता है। समय पर भुगतान करने पर प्रभावी ब्याज दर केवल 4% सालाना होती है।",
-      "ta-IN": "கிசான் கிரெடிட் கார்டு (KCC) மூலம் விதை, உரம் மற்றும் விவசாய செலவுகளுக்கு ₹3 லட்சம் வரை குறைந்த வட்டியில் (நேரத்தில் திருப்பிச் செலுத்தினால் 4%) பயிர்க் கடன் பெறலாம்."
+      "kn-en": "Kisan Credit Card (KCC) mulaka beeja, gobbara mattu krishi kharchugalige ₹3 lakshada varege kadime baddi daradalli (sakalakke kattidre varshakke 4%) bele saala sigutte. Aadhaar mattu RTC jothe bank nalli apply maadi.",
+      "te-IN": "కిసాన్ క్రెడిట్ కార్డ్ (KCC) ద్వారా విత్తనాలు, ఎరువులు మరియు వ్యవసాయ ఖర్చులకు ₹3 లక్షల వరకు తక్కువ వడ్డీకి (సకాలంలో చెల్లిస్తే ఏడాదికి 4%) పంట రుణం లభిస్తుంది. ఆధార్ మరియు భూమి పత్రాలతో బ్యాంకులో దరఖాస్తు చేయండి.",
+      "ta-IN": "கிசான் கிரெடிட் கார்டு (KCC) மூலம் விதை, உரம் மற்றும் விவசாய செலவுகளுக்கு ₹3 லட்சம் வரை குறைந்த வட்டியில் (நேரத்தில் திருப்பிச் செலுத்தினால் 4%) பயிர்க் கடன் பெறலாம்.",
+      "ml-IN": "കിസാൻ ക്രെഡിറ്റ് കാർഡ് (KCC) വഴി വിത്ത്, വളം, കൃഷിച്ചെലവുകൾക്കായി ₹3 ലക്ഷം വരെ കുറഞ്ഞ പലിശയ്ക്ക് (കൃത്യസമയത്ത് തിരിച്ചടച്ചാൽ വർഷം 4%) കാർഷിക വായ്പ ലഭിക്കും. ആധാറും ഭൂമി രേഖകളുമായി ബാങ്കിൽ അപേക്ഷിക്കുക.",
+      "hi-IN": "किसान क्रेडिट कार्ड (KCC) से बीज, खाद और खेती के खर्च के लिए ₹3 लाख तक का फसल ऋण मिलता है। समय पर भुगतान करने पर प्रभावी ब्याज दर केवल 4% सालाना होती है।"
     },
     "sourceName": "myScheme — Kisan Credit Card",
     "sourceUrl": "https://www.myscheme.gov.in/schemes/kcc"
@@ -45,12 +54,15 @@
     "id": "krishi-bhagya",
     "category": "scheme",
     "title": "Krishi Bhagya Scheme (Karnataka)",
-    "keywords": ["krishi bhagya", "farm pond", "krishi honda", "subsidy", "karnataka", "drip", "ಕೃಷಿ ಭಾಗ್ಯ", "ಕೃಷಿ ಹೊಂಡ", "ಸಬ್ಸಿಡಿ", "कृषि भाग्य", "सब्सिडी"],
+    "keywords": ["krishi bhagya", "farm pond", "krishi honda", "subsidy", "karnataka", "drip", "ಕೃಷಿ ಭಾಗ್ಯ", "ಕೃಷಿ ಹೊಂಡ", "ಸಬ್ಸಿಡಿ", "రాయితీ", "மானியம்", "സബ്സിഡി", "कृषि भाग्य", "सब्सिडी"],
     "answers": {
       "en-IN": "Karnataka's Krishi Bhagya scheme supports rainfed farmers with high-subsidy farm ponds (Krishi Honda), polythene lining, water-lifting pumps, and micro-irrigation units. Contact your local Raitha Samparka Kendra (RSK) with RTC and Aadhaar to apply.",
       "kn-IN": "ಕರ್ನಾಟಕದ ಕೃಷಿ ಭಾಗ್ಯ ಯೋಜನೆಯಡಿ ಮಳೆಯಾಶ್ರಿತ ರೈತರಿಗೆ ಕೃಷಿ ಹೊಂಡ, ಪಾಲಿಥೀನ್ ಹೊದಿಕೆ, ಪಂಪ್‌ಸೆಟ್ ಮತ್ತು ಹನಿ ನೀರಾವರಿ ಘಟಕಗಳಿಗೆ ಹೆಚ್ಚಿನ ಸಹಾಯಧನ ನೀಡಲಾಗುತ್ತದೆ. ಅರ್ಜಿಗಾಗಿ ಹತ್ತಿರದ ರೈತ ಸಂಪರ್ಕ ಕೇಂದ್ರವನ್ನು (RSK) ಸಂಪರ್ಕಿಸಿ.",
-      "hi-IN": "कर्नाटक की कृषि भाग्य योजना वर्षा आधारित किसानों को खेत तालाब (कृषि होंडा), पॉलिथीन लाइनिंग, पंप और सूक्ष्म सिंचाई के लिए सब्सिडी देती है। आवेदन के लिए नजदीकी रायत संपर्क केंद्र (RSK) से संपर्क करें।",
-      "ta-IN": "கர்நாடகாவின் கிருஷி பாக்யா திட்டம் மானாவாரி விவசாயிகளுக்கு பண்ணைக் குட்டை, பம்ப் செட் மற்றும் சொட்டு நீர்ப்பாசனத்திற்கு மானியம் வழங்குகிறது."
+      "kn-en": "Karnatakada Krishi Bhagya yojaneyalli maleyashrita raitarige Krishi Honda, polythene lining, pumpset mattu drip irrigation ge hecchina subsidy sigutte. RTC mattu Aadhaar jothe hattirada RSK (Raitha Samparka Kendra) samparkisi.",
+      "te-IN": "కర్ణాటక కృషి భాగ్య పథకం వర్షాధార రైతులకు ఫామ్ పాండ్ (కృషి హొండ), పాలిథీన్ లైనింగ్, పంప్ సెట్ మరియు బిందు సేద్యానికి అధిక సబ్సిడీ అందిస్తుంది. దరఖాస్తు కోసం సమీప RSK ను సంప్రదించండి.",
+      "ta-IN": "கர்நாடகாவின் கிருஷி பாக்யா திட்டம் மானாவாரி விவசாயிகளுக்கு பண்ணைக் குட்டை, பம்ப் செட் மற்றும் சொட்டு நீர்ப்பாசனத்திற்கு மானியம் வழங்குகிறது.",
+      "ml-IN": "കർണാടകയിലെ കൃഷി ഭാഗ്യ പദ്ധതി മഴയെ ആശ്രയിക്കുന്ന കർഷകർക്ക് ഫാം പോണ്ട്, പമ്പ് സെറ്റ്, തുള്ളിനന സംവിധാനം എന്നിവയ്ക്ക് ഉയർന്ന സബ്സിഡി നൽകുന്നു.",
+      "hi-IN": "कर्नाटक की कृषि भाग्य योजना वर्षा आधारित किसानों को खेत तालाब (कृषि होंडा), पॉलिथीन लाइनिंग, पंप और सूक्ष्म सिंचाई के लिए सब्सिडी देती है। आवेदन के लिए नजदीकी रायत संपर्क केंद्र (RSK) से संपर्क करें।"
     },
     "sourceName": "Raita Mitra — Dept. of Agriculture, Karnataka",
     "sourceUrl": "https://raitamitra.karnataka.gov.in"
