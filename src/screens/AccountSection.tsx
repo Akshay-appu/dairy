@@ -35,7 +35,6 @@ import {
   type BiometricAvailabilityStatus,
   type OwnerLockConfig,
 } from '../services/ownerLock';
-import { formatLongDate } from '../utils/format';
 import { GREEN, LIGHT_GREEN, DANGER, INK, MUTED } from '../theme';
 import { notifyBhoomiEmailService } from '../services/notifications';
 
@@ -115,7 +114,7 @@ export function AccountSection({
   t,
   language,
   auth,
-  sync,
+  sync: _sync,
   onSignIn: _onSignIn,
   onSignOutConfirm,
   onDeleteAccount,
@@ -513,7 +512,6 @@ export function AccountSection({
     (auth.user?.email ? auth.user.email.split('@')[0] : 'Farmer');
 
   const isEmailVerified = auth.emailVerified || Boolean(auth.user?.emailVerified);
-  const locale = language === 'kn' ? 'kn-IN' : language === 'hi' ? 'hi-IN' : 'en-IN';
 
   return (
     <View style={styles.container}>
@@ -650,55 +648,27 @@ export function AccountSection({
               </View>
             )}
 
-            {/* Sync Status Banner */}
+            {/* Private Local + Google Drive Storage Status Banner */}
             <View style={styles.syncStatusBox}>
               <View style={styles.syncStatusHeader}>
                 <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, flex: 1, minWidth: 0, flexShrink: 1 }}>
-                  {sync.status === 'syncing' ? (
-                    <ActivityIndicator size="small" color={GREEN} />
-                  ) : sync.status === 'error' ? (
-                    <Ionicons name="alert-circle" size={18} color={DANGER} />
-                  ) : (
-                    <Ionicons name="checkmark-circle" size={18} color={GREEN} />
-                  )}
+                  <Ionicons name="shield-checkmark" size={18} color={GREEN} />
                   <Text style={styles.syncStatusTitle} numberOfLines={1}>
-                    {sync.status === 'syncing'
-                      ? t.syncingWithCloud
-                      : sync.status === 'error'
-                      ? t.syncError
-                      : t.syncSuccess}
+                    Google Drive Only Storage
                   </Text>
                 </View>
-                <View style={[styles.badgePill, sync.status === 'error' && styles.badgePillError]}>
-                  <Text style={[styles.badgePillText, sync.status === 'error' && styles.badgePillTextError]}>
-                    {sync.status === 'syncing' ? t.syncing : sync.status === 'error' ? t.syncStatusFailed : t.syncStatusActive}
-                  </Text>
+                <View style={styles.badgePill}>
+                  <Text style={styles.badgePillText}>Private</Text>
                 </View>
               </View>
 
               <Text style={styles.syncTimestampText}>
-                {sync.lastSyncedAt
-                  ? `${t.lastSynced}: ${formatLongDate(sync.lastSyncedAt, locale)}`
-                  : t.neverSynced}
+                All farm, diary, khata, billing, finance, and BS Vaani records stay locally on this device and back up strictly to your own Google Drive below.
               </Text>
-              {sync.status === 'error' && sync.errorMessage ? (
-                <Text style={styles.syncErrorMessage}>{sync.errorMessage}</Text>
-              ) : null}
             </View>
 
-            {/* Sync & Sign Out Buttons */}
+            {/* Sign Out Button */}
             <View style={styles.buttonActionRow}>
-              <TouchableOpacity
-                style={[styles.primaryActionBtn, sync.status === 'syncing' && styles.btnDisabled]}
-                onPress={() => sync.syncNow()}
-                disabled={sync.status === 'syncing'}
-              >
-                <Ionicons name="sync-outline" size={18} color="#FFFFFF" style={{ marginRight: 6 }} />
-                <Text style={styles.primaryActionBtnText}>
-                  {sync.status === 'syncing' ? t.syncing : t.syncNow}
-                </Text>
-              </TouchableOpacity>
-
               <TouchableOpacity style={styles.secondaryActionBtn} onPress={onSignOutConfirm}>
                 <Ionicons name="log-out-outline" size={18} color={INK} style={{ marginRight: 6 }} />
                 <Text style={styles.secondaryActionBtnText}>{t.signOut}</Text>

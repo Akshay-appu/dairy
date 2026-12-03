@@ -1,0 +1,86 @@
+[
+  {
+    "id": "tomato-kolar",
+    "crop": "Tomato",
+    "aliases": ["tomato", "tamatar", "thakkali", "ಟೊಮೆಟೊ", "ಟೊಮ್ಯಾಟೊ", "टमाटर", "தக்காளி"],
+    "market": "Kolar APMC",
+    "state": "Karnataka",
+    "minPrice": 1400,
+    "modalPrice": 2100,
+    "maxPrice": 2700,
+    "unit": "quintal",
+    "updatedAt": "Sample APMC Rate (Dec 2026)"
+  },
+  {
+    "id": "onion-bengaluru",
+    "crop": "Onion",
+    "aliases": ["onion", "eerulli", "pyaz", "vengayam", "ಈರುಳ್ಳಿ", "प्याज", "வெங்காயம்"],
+    "market": "Bengaluru Yeshwanthpur APMC",
+    "state": "Karnataka",
+    "minPrice": 1800,
+    "modalPrice": 2600,
+    "maxPrice": 3200,
+    "unit": "quintal",
+    "updatedAt": "Sample APMC Rate (Dec 2026)"
+  },
+  {
+    "id": "potato-kolar",
+    "crop": "Potato",
+    "aliases": ["potato", "alugadde", "aloo", "urulaikizhangu", "ಆಲೂಗಡ್ಡೆ", "आलू", "உருளைக்கிழங்கு"],
+    "market": "Kolar / Chikkaballapur APMC",
+    "state": "Karnataka",
+    "minPrice": 1600,
+    "modalPrice": 2200,
+    "maxPrice": 2650,
+    "unit": "quintal",
+    "updatedAt": "Sample APMC Rate (Dec 2026)"
+  },
+  {
+    "id": "ragi-tumakuru",
+    "crop": "Ragi (Finger Millet)",
+    "aliases": ["ragi", "finger millet", "kelvaragu", "ರಾಗಿ", "रागी", "கேழ்வரகு"],
+    "market": "Bengaluru / Tumakuru APMC",
+    "state": "Karnataka",
+    "minPrice": 3400,
+    "modalPrice": 3950,
+    "maxPrice": 4300,
+    "unit": "quintal",
+    "updatedAt": "Sample APMC Rate (Dec 2026)"
+  },
+  {
+    "id": "paddy-mandya",
+    "crop": "Paddy (Rice)",
+    "aliases": ["paddy", "rice", "bhatta", "dhan", "nel", "ಭತ್ತ", "ಅಕ್ಕಿ", "धान", "चावल", "நெல்", "அரிசி"],
+    "market": "Mandya APMC",
+    "state": "Karnataka",
+    "minPrice": 2200,
+    "modalPrice": 2550,
+    "maxPrice": 2900,
+    "unit": "quintal",
+    "updatedAt": "Sample APMC Rate (Dec 2026)"
+  },
+  {
+    "id": "groundnut-chitradurga",
+    "crop": "Groundnut",
+    "aliases": ["groundnut", "peanut", "kadalekai", "moongfali", "verkadalai", "ಕಡಲೆಕಾಯಿ", "ಶೇಂಗಾ", "मूंगफली", "நிலக்கடலை"],
+    "market": "Chitradurga APMC",
+    "state": "Karnataka",
+    "minPrice": 5400,
+    "modalPrice": 6200,
+    "maxPrice": 6900,
+    "unit": "quintal",
+    "updatedAt": "Sample APMC Rate (Dec 2026)"
+  },
+  {
+    "id": "tur-kalaburagi",
+    "crop": "Tur Dal (Red Gram)",
+    "aliases": ["tur", "toor", "togari", "arhar", "thuvarai", "ತೊಗರಿ", "अरहर", "तूर", "துவரை"],
+    "market": "Kalaburagi APMC",
+    "state": "Karnataka",
+    "minPrice": 7800,
+    "modalPrice": 8600,
+    "maxPrice": 9300,
+    "unit": "quintal",
+    "updatedAt": "Sample APMC Rate (Dec 2026)"
+  }
+]

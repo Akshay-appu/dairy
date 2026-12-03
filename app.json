@@ -1,6 +1,6 @@
 {
   "expo": {
-    "name": "BS Diary",
+    "name": "BS Vaani",
     "slug": "BhoomiShaktiDiary-App",
     "scheme": "bsdiary",
     "version": "1.0.0",
@@ -18,7 +18,9 @@
     "android": {
       "package": "com.bhoomishakti.diary",
       "permissions": [
-        "RECORD_AUDIO"
+        "RECORD_AUDIO",
+        "ACCESS_COARSE_LOCATION",
+        "ACCESS_FINE_LOCATION"
       ],
       "adaptiveIcon": {
         "backgroundColor": "#1B5E20",
@@ -36,8 +38,8 @@
       [
         "expo-speech-recognition",
         {
-          "microphonePermission": "Allow BhoomiShakti Diary to use the microphone for voice typing in Kannada, Hindi, and English.",
-          "speechRecognitionPermission": "Allow BhoomiShakti Diary to recognize your speech for hands-free diary entry.",
+          "microphonePermission": "Allow BS Vaani to use the microphone for voice typing in Kannada, Hindi, Tamil, and English.",
+          "speechRecognitionPermission": "Allow BS Vaani to recognize your speech for hands-free voice assistance and diary entry.",
           "androidSpeechServicePackages": [
             "com.google.android.googlequicksearchbox",
             "com.google.android.tts",
@@ -48,8 +50,8 @@
       [
         "expo-image-picker",
         {
-          "photosPermission": "Allow BhoomiShakti Diary to access your photos for bills and soil reports.",
-          "cameraPermission": "Allow BhoomiShakti Diary to use the camera to capture receipts and soil reports."
+          "photosPermission": "Allow BS Vaani to access your photos for bills and soil reports.",
+          "cameraPermission": "Allow BS Vaani to use the camera to capture receipts and soil reports."
         }
       ],
       [
@@ -66,7 +68,7 @@
       [
         "expo-location",
         {
-          "locationWhenInUsePermission": "Allow BhoomiShakti Diary to access your location for live local farm weather and spray advisories."
+          "locationWhenInUsePermission": "Allow BS Vaani to access your location for live local farm weather and spray advisories."
         }
       ],
       "expo-sharing",
@@ -84,7 +86,7 @@
       [
         "expo-local-authentication",
         {
-          "faceIDPermission": "Allow BhoomiShakti Diary to use Fingerprint or Face ID to unlock owner financial records (Galla, Customer Khata, and Google Drive Backup)."
+          "faceIDPermission": "Allow BS Vaani to use Fingerprint or Face ID to unlock owner financial records (Galla, Customer Khata, and Google Drive Backup)."
         }
       ],
       "./plugins/withMuddyHandsShortcut"

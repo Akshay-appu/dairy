@@ -236,6 +236,70 @@ export async function setMorningWeatherAlertEnabled(
   }
 }
 
+export interface VaaniReminderScheduleResult {
+  scheduled: boolean;
+  isWebFallback?: boolean;
+  permissionDenied?: boolean;
+  scheduledFor?: Date;
+}
+
+/**
+ * Schedules a one-shot local spraying/sowing window reminder from BS Vaani.
+ * Picks today at 4:30 PM when safe & still upcoming, otherwise tomorrow at 6:30 AM.
+ */
+export async function scheduleVaaniSprayReminder(
+  title: string,
+  body: string,
+  preferTodayAfternoon: boolean = false
+): Promise<VaaniReminderScheduleResult> {
+  const now = new Date();
+  const target = new Date(now.getTime());
+  if (preferTodayAfternoon && (now.getHours() < 16 || (now.getHours() === 16 && now.getMinutes() < 25))) {
+    target.setHours(16, 30, 0, 0);
+  } else {
+    target.setDate(target.getDate() + 1);
+    target.setHours(6, 30, 0, 0);
+  }
+
+  if (Platform.OS === 'web') {
+    return { scheduled: false, isWebFallback: true, scheduledFor: target };
+  }
+
+  try {
+    const granted = await requestNotificationPermissions();
+    if (!granted) {
+      return { scheduled: false, permissionDenied: true };
+    }
+
+    await setupNotificationChannels();
+    await Notifications.cancelScheduledNotificationAsync('vaani-spray-sowing-reminder').catch(() => {});
+
+    await Notifications.scheduleNotificationAsync({
+      identifier: 'vaani-spray-sowing-reminder',
+      content: {
+        title,
+        body,
+        sound: FARM_ALARM_SOUND,
+        priority: Notifications.AndroidNotificationPriority.MAX,
+        vibrate: ALARM_VIBRATION_PATTERN,
+        interruptionLevel: 'timeSensitive',
+        color: '#1B5E20',
+        data: { type: 'vaani_spray_sowing_reminder' },
+      },
+      trigger: {
+        type: Notifications.SchedulableTriggerInputTypes.DATE,
+        date: target,
+        channelId: FARM_ALARMS_CHANNEL_ID,
+      },
+    });
+
+    return { scheduled: true, scheduledFor: target };
+  } catch (err) {
+    console.warn('Failed to schedule BS Vaani spraying/sowing reminder:', err);
+    return { scheduled: false };
+  }
+}
+
 export async function isMandiAlarmEnabled(): Promise<boolean> {
   try {
     const value = await AsyncStorage.getItem(MANDI_ALARM_ENABLED_KEY);

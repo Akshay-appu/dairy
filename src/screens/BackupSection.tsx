@@ -245,7 +245,7 @@ export function GoogleDriveBackupCard({
               </Text>
             )}
             <Text style={shared.tipText}>
-              {t.plotsTab}: {drivePreview.counts.plots} · {t.cropsTab}: {drivePreview.counts.crops} · {t.activities}: {drivePreview.counts.diaryEntries} · {t.expenses}/{t.income}: {drivePreview.counts.financeEntries} · {t.harvestsTab}: {drivePreview.counts.harvests} · {t.marketTab}: {drivePreview.counts.marketRecords}
+              {t.plotsTab}: {drivePreview.counts.plots} · {t.cropsTab}: {drivePreview.counts.crops} · {t.activities}: {drivePreview.counts.diaryEntries} · {t.expenses}/{t.income}: {drivePreview.counts.financeEntries} · {t.harvestsTab}: {drivePreview.counts.harvests} · {t.marketTab}: {drivePreview.counts.marketRecords} · Bills/Khata: {drivePreview.counts.customerBills} · Rate Book: {drivePreview.counts.rateBookItems}
             </Text>
             {drivePreview.isLocalNewer && (
               <View style={styles.driveWarnBox}>

@@ -46,6 +46,7 @@ import { seasonLabel } from './src/i18n/vocab';
 import { ActivityFormModal } from './src/screens/ActivityFormModal';
 import { HomeScreen } from './src/screens/HomeScreen';
 import { DiaryScreen } from './src/screens/DiaryScreen';
+import { VaaniAssistantScreen } from './src/screens/VaaniAssistantScreen';
 import { FarmScreen } from './src/screens/FarmScreen';
 import { RecordsScreen, RecordsSection } from './src/screens/RecordsScreen';
 import { MoreScreen } from './src/screens/MoreScreen';
@@ -63,7 +64,7 @@ import {
   setupNotificationHandler,
 } from './src/services/notifications';
 
-type Tab = 'Home' | 'Diary' | 'Farm' | 'Records' | 'More';
+type Tab = 'Home' | 'Diary' | 'Vaani' | 'Farm' | 'Records' | 'More';
 
 // Complete any pending web or native OAuth redirect popup immediately at app startup
 WebBrowser.maybeCompleteAuthSession();
@@ -473,7 +474,7 @@ function MainApp() {
           }
         ]}>
           <View style={[shared.headerInner, { maxWidth: contentMaxWidth, paddingHorizontal: horizontalPadding }]}>
-            <View style={shared.brandMark} accessibilityLabel="BS Diary — BhoomiShakti">
+            <View style={shared.brandMark} accessibilityLabel="BS Vaani — BhoomiShakti">
               <MaterialCommunityIcons
                 name="sprout"
                 size={12}
@@ -488,7 +489,7 @@ function MainApp() {
               />
             </View>
             <View style={{ flex: 1, minWidth: 0, flexShrink: 1, marginRight: 8 }}>
-              <Text style={[shared.brand, lg && shared.brandLg]} numberOfLines={1}>BS DIARY</Text>
+              <Text style={[shared.brand, lg && shared.brandLg]} numberOfLines={1}>BS VAANI</Text>
               <Text style={[shared.brandSub, lg && shared.brandSubLg]} numberOfLines={1} ellipsizeMode="tail">BhoomiShakti · {t.tagline}</Text>
             </View>
             <AppLanguageDropdown
@@ -516,6 +517,19 @@ function MainApp() {
           </View>
         </View>
 
+        {tab === 'Vaani' ? (
+          <VaaniAssistantScreen
+            appLanguage={language}
+            db={db}
+            ownerId={ownerId}
+            workspaceId={activeWsId}
+            lg={lg}
+            horizontalPadding={horizontalPadding}
+            contentMaxWidth={contentMaxWidth}
+            onFinanceSaved={() => void finance.refresh()}
+            onShowAlert={(alertTitle, alertMsg) => showAlert(alertTitle, alertMsg)}
+          />
+        ) : (
         <ScrollView
         contentContainerStyle={[
           shared.content,
@@ -640,12 +654,14 @@ function MainApp() {
           />
         )}
       </ScrollView>
+        )}
 
       <View style={[shared.bottomNav, { paddingBottom: Math.max(8, insets.bottom) }]}>
-        <View style={[shared.bottomNavInner, { maxWidth: isMobile ? '100%' : contentMaxWidth, paddingHorizontal: horizontalPadding }]}>
+        <View style={[shared.bottomNavInner, { maxWidth: isMobile ? '100%' : contentMaxWidth, paddingHorizontal: isMobile ? 4 : horizontalPadding }]}>
           {([
             ['Home', tab === 'Home' ? 'home' : 'home-outline', t.home, 'ionic'],
             ['Diary', tab === 'Diary' ? 'book' : 'book-outline', t.diary, 'ionic'],
+            ['Vaani', tab === 'Vaani' ? 'mic' : 'mic-outline', 'Vaani', 'ionic'],
             ['Farm', tab === 'Farm' ? 'sprout' : 'sprout-outline', t.farm, 'mci'],
             ['Records', tab === 'Records' ? 'bar-chart' : 'bar-chart-outline', t.records, 'ionic'],
             ['More', tab === 'More' ? 'ellipsis-horizontal' : 'ellipsis-horizontal-outline', t.more, 'ionic'],
@@ -655,17 +671,28 @@ function MainApp() {
             return (
               <TouchableOpacity
                 key={key}
-                style={[shared.navItem, lg && shared.navItemLg, isActive && lg && shared.navItemLgActive]}
+                style={[
+                  shared.navItem,
+                  { minWidth: 0, paddingHorizontal: isMobile ? 2 : 6 },
+                  lg && shared.navItemLg,
+                  isActive && lg && shared.navItemLgActive,
+                ]}
                 onPress={() => setTab(key)}
                 accessibilityRole="button"
                 accessibilityLabel={label}
               >
                 {family === 'mci' ? (
-                  <MaterialCommunityIcons name={iconName as any} size={22} color={iconColor} style={{ height: 25 }} />
+                  <MaterialCommunityIcons name={iconName as any} size={isMobile ? 20 : 22} color={iconColor} style={{ height: 24 }} />
                 ) : (
-                  <Ionicons name={iconName as any} size={22} color={iconColor} style={{ height: 25 }} />
+                  <Ionicons name={iconName as any} size={isMobile ? 20 : 22} color={iconColor} style={{ height: 24 }} />
                 )}
-                <Text style={[shared.navLabel, lg && shared.navLabelLg, isActive && shared.navActive]}>
+                <Text
+                  style={[shared.navLabel, lg && shared.navLabelLg, isActive && shared.navActive]}
+                  numberOfLines={1}
+                  ellipsizeMode="tail"
+                  adjustsFontSizeToFit
+                  minimumFontScale={0.8}
+                >
                   {label}
                 </Text>
               </TouchableOpacity>

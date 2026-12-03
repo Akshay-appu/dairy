@@ -404,6 +404,14 @@ async function getLocalLatestUpdatedAt(
       "SELECT MAX(updatedAt) as latest FROM farm_profile WHERE workspaceId = ? AND COALESCE(userId, '') = COALESCE(?, '')",
       workspaceId, ownerId
     ),
+    db.getFirstAsync<{ latest: string | null }>(
+      'SELECT MAX(createdAt) as latest FROM customer_bills WHERE workspaceId = ?',
+      workspaceId
+    ),
+    db.getFirstAsync<{ latest: string | null }>(
+      'SELECT MAX(updatedAt) as latest FROM rate_book_items WHERE workspaceId = ?',
+      workspaceId
+    ),
   ];
 
   const rows = await Promise.all(queries.map(p => p.catch(() => null)));

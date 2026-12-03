@@ -67,6 +67,12 @@ import { getProfile } from './profileRepo';
 import { listRateBookItems, normalizeRateBookUnit, type RateBookItem } from './rateBookRepo';
 import { listVaultDocuments } from './vaultRepo';
 import { uuidv4 } from '../utils/uuid';
+import {
+  loadVaaniPreferences,
+  restoreVaaniPreferences,
+  sanitizeVaaniPreferences,
+  type VaaniPreferences,
+} from '../vaani/vaaniPrefs';
 
 export const BACKUP_FORMAT = 'bhoomishakti-backup';
 export const BACKUP_VERSION = 4;
@@ -98,6 +104,7 @@ export type BackupData = {
   livestockAnimals?: LivestockAnimal[];
   coldStorageLots?: ColdStorageLot[];
   safeHarvestPassports?: SafeHarvestPassport[];
+  vaaniPreferences?: VaaniPreferences | null;
 };
 
 export type BackupCounts = {
@@ -177,6 +184,7 @@ export async function buildBackup(db: SQLite.SQLiteDatabase, ownerId: string | n
     livestockAnimals,
     coldStorageLots,
     safeHarvestPassports,
+    vaaniPreferences,
   ] = await Promise.all([
     getProfile(db, ownerId, workspaceId),
     db.getAllAsync<Plot>('SELECT * FROM plots WHERE deletedAt IS NULL AND (userId IS ?) AND workspaceId = ?', ownerId, workspaceId),
@@ -201,6 +209,7 @@ export async function buildBackup(db: SQLite.SQLiteDatabase, ownerId: string | n
     listLivestockAnimals(db, workspaceId),
     listColdStorageLots(db, workspaceId),
     listSafeHarvestPassports(db, workspaceId),
+    loadVaaniPreferences(),
   ]);
   return {
     format: BACKUP_FORMAT,
@@ -229,6 +238,7 @@ export async function buildBackup(db: SQLite.SQLiteDatabase, ownerId: string | n
     livestockAnimals,
     coldStorageLots,
     safeHarvestPassports,
+    vaaniPreferences,
   };
 }
 
@@ -291,6 +301,10 @@ export function parseBackup(text: string): BackupData {
     safeHarvestPassports: Array.isArray(obj.safeHarvestPassports)
       ? (obj.safeHarvestPassports as SafeHarvestPassport[])
       : [],
+    vaaniPreferences:
+      obj.vaaniPreferences && typeof obj.vaaniPreferences === 'object'
+        ? sanitizeVaaniPreferences(obj.vaaniPreferences)
+        : null,
   };
 }
 
@@ -958,4 +972,8 @@ export async function restoreBackup(db: SQLite.SQLiteDatabase, data: BackupData,
       );
     }
   });
+
+  if (data.vaaniPreferences) {
+    await restoreVaaniPreferences(data.vaaniPreferences);
+  }
 }

@@ -1,0 +1,44 @@
+[
+  {
+    "id": "spraying-guide",
+    "category": "guide",
+    "title": "Safe Pesticide & Foliar Spraying Window",
+    "keywords": ["spray", "spraying", "pesticide", "fungicide", "simpadane", "ಸಿಂಪಡಣೆ", "ಔಷಧಿ", "छिड़काव", "स्प्रे", "தெளிப்பு", "மருந்து"],
+    "answers": {
+      "en-IN": "Spray early morning (6 AM–9 AM) or late afternoon (4 PM–6 PM) when wind speed is below 15 km/h and no rain is forecast for at least 6 hours. Always wear gloves and a mask, and check live wind and rain in BS Vaani before mixing.",
+      "kn-IN": "ಗಾಳಿಯ ವೇಗ ಗಂಟೆಗೆ 15 ಕಿ.ಮೀ ಗಿಂತ ಕಡಿಮೆ ಇದ್ದಾಗ ಮತ್ತು ಮುಂದಿನ 6 ಗಂಟೆ ಮಳೆ ಇಲ್ಲದಿದ್ದಾಗ ಮಾತ್ರ ಬೆಳಿಗ್ಗೆ 6 ರಿಂದ 9 ಅಥವಾ ಸಂಜೆ 4 ರಿಂದ 6 ಗಂಟೆಯೊಳಗೆ ಔಷಧಿ ಸಿಂಪಡಿಸಿ. ಸಿಂಪಡಣೆ ವೇಳೆ ಮಾಸ್ಕ್ ಮತ್ತು ಕೈಗವಸು ಧರಿಸಿ.",
+      "hi-IN": "छिड़काव सुबह 6 से 9 बजे या शाम 4 से 6 बजे करें, जब हवा की गति 15 किमी/घंटा से कम हो और अगले 6 घंटे बारिश की संभावना न हो। हमेशा मास्क और दस्ताने पहनें।",
+      "ta-IN": "காற்றின் வேகம் மணிக்கு 15 கி.மீ-க்கு குறைவாகவும், அடுத்த 6 மணி நேரம் மழை இல்லாமலும் இருக்கும் போது காலை 6–9 மணி அல்லது மாலை 4–6 மணிக்குள் மருந்து தெளிக்கவும்."
+    },
+    "sourceName": "ICAR — Good Agricultural Practices",
+    "sourceUrl": "https://icar.org.in"
+  },
+  {
+    "id": "tomato-blight",
+    "category": "guide",
+    "title": "Tomato Blight & Leaf Curl Care",
+    "keywords": ["tomato", "blight", "leaf curl", "pest", "disease", "ಟೊಮೆಟೊ", "ರೋಗ", "ಎಲೆ ಮುರುಟು", "टमाटर", "झुलसा", "रोग", "தக்காளி", "நோய்"],
+    "answers": {
+      "en-IN": "For tomato early blight or leaf curl, remove heavily infected lower leaves, avoid overhead watering in the evening, use yellow sticky traps for whiteflies, and consult your nearest KVK or Raitha Samparka Kendra before applying recommended fungicides.",
+      "kn-IN": "ಟೊಮೆಟೊ ಬೆಳೆಯಲ್ಲಿ ಎಲೆ ಚುಕ್ಕೆ ಅಥವಾ ಮುರುಟು ರೋಗ ಕಂಡುಬಂದರೆ ರೋಗಪೀಡಿತ ಕೆಳ ಎಲೆಗಳನ್ನು ತೆಗೆದುಹಾಕಿ, ಸಂಜೆ ಮೇಲ್ಭಾಗದಿಂದ ನೀರು ಹಾಯಿಸಬೇಡಿ, ಬಿಳಿನೊಣ ನಿಯಂತ್ರಣಕ್ಕೆ ಹಳದಿ ಅಂಟು ಬಲೆ ಬಳಸಿ ಮತ್ತು ಹತ್ತಿರದ KVK ಅಥವಾ RSK ಸಲಹೆ ಪಡೆಯಿರಿ.",
+      "hi-IN": "टमाटर में झुलसा या पत्ता मरोड़ रोग के लिए संक्रमित निचली पत्तियां हटा दें, शाम को ऊपर से सिंचाई न करें, सफेद मक्खी के लिए पीले चिपचिपे ट्रैप लगाएं और नजदीकी KVK से सलाह लें।",
+      "ta-IN": "தக்காளியில் கருகல் அல்லது இலை சுருட்டல் நோய் இருந்தால் பாதிக்கப்பட்ட கீழ் இலைகளை அகற்றி, வெள்ளை ஈக்கு மஞ்சள் ஒட்டும் பொறி பயன்படுத்தி, அருகிலுள்ள KVK ஆலோசனையைப் பெறவும்."
+    },
+    "sourceName": "ICAR-IIHR Bengaluru Advisory",
+    "sourceUrl": "https://www.iihr.res.in"
+  },
+  {
+    "id": "sowing-window",
+    "category": "guide",
+    "title": "Sowing Window & Soil Moisture Preparation",
+    "keywords": ["sowing", "seed", "planting", "ragi", "paddy", "bithane", "ಬಿತ್ತನೆ", "ಬೀಜ", "बुवाई", "बीज", "விதைப்பு", "விதை"],
+    "answers": {
+      "en-IN": "Sow seeds only after receiving good pre-sowing moisture so germination stays uniform. Treat certified seeds before sowing, maintain proper row spacing, and avoid sowing right before heavy rain forecasts to prevent seed washout.",
+      "kn-IN": "ಮಣ್ಣಿನಲ್ಲಿ ಸರಿಯಾದ ತೇವಾಂಶ ಇದ್ದಾಗ ಮಾತ್ರ ಬಿತ್ತನೆ ಮಾಡಿ. ಬಿತ್ತನೆಗೆ ಮುನ್ನ ಪ್ರಮಾಣೀಕೃತ ಬೀಜೋಪಚಾರ ಮಾಡಿ ಮತ್ತು ಭಾರೀ ಮಳೆ ಮುನ್ಸೂಚನೆ ಇರುವ ದಿನಗಳಲ್ಲಿ ಬಿತ್ತನೆ ತಪ್ಪಿಸಿ.",
+      "hi-IN": "मिट्टी में पर्याप्त नमी होने पर ही बुवाई करें। बुवाई से पहले प्रमाणित बीज का उपचार करें और भारी बारिश के पूर्वानुमान से ठीक पहले बुवाई करने से बचें।",
+      "ta-IN": "மண்ணில் போதுமான ஈரப்பதம் உள்ளபோது மட்டும் விதைப்பு செய்யவும். விதைக்கும் முன் விதை நேர்த்தி செய்து, கனமழை எச்சரிக்கை உள்ள நாட்களில் விதைப்பதைத் தவிர்க்கவும்."
+    },
+    "sourceName": "UAS Bengaluru — Package of Practices",
+    "sourceUrl": "https://uasbangalore.edu.in"
+  }
+]
