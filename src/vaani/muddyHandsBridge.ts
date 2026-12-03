@@ -5,6 +5,7 @@ import { addFinanceEntry } from '../db/financeRepo';
 import { formatINR } from '../utils/format';
 import { parseMuddyHandsSentence, SplitDraftAction } from '../utils/voiceSplitter';
 import { SuggestedFarmLogBundle, VaaniLang, VaaniReply } from './types';
+import { lookupChemicalPhi, recordSprayPhiWatch } from './safeHarvestGuard';
 import { localizeCropByNameOrId } from './vaaniI18n';
 
 const FARM_WORK_PAST_ACTION_RE =
@@ -196,17 +197,33 @@ export async function saveConfirmedMuddyHandsBundle(
 
   for (const action of bundle.actions) {
     if (action.kind === 'spray') {
+      const phiLookup = lookupChemicalPhi(action.chemicalName);
+      const parsedPhi = Number(action.phiDays);
+      const effectivePhi = Number.isFinite(parsedPhi) && parsedPhi > 0 ? Math.round(parsedPhi) : phiLookup.phiDays;
+      const plotMatch = /\b(plot\s*\d+|block\s*\d+|field\s*\d+)\b/i.exec(bundle.rawTranscript);
+      const plotName = plotMatch ? plotMatch[1].replace(/\s+/g, ' ').replace(/^./, (c) => c.toUpperCase()) : null;
       const title = `Sprayed ${action.chemicalName}${action.cropName ? ` on ${action.cropName}` : ''}`;
       await addEntry(
         db,
         {
           title,
           category: 'Spraying',
-          note: `${action.note} (PHI: ${action.phiDays} days)`,
+          note: `${action.note} (PHI: ${effectivePhi} days)`,
           plotId: null,
           cropId: null,
         },
         ownerId,
+        workspaceId
+      );
+      await recordSprayPhiWatch(
+        db,
+        {
+          cropName: action.cropName || 'Tomato',
+          plotName,
+          chemicalName: action.chemicalName || phiLookup.canonicalName,
+          phiDays: effectivePhi,
+          note: bundle.rawTranscript,
+        },
         workspaceId
       );
       savedDiaryCount += 1;

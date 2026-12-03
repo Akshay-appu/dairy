@@ -1,5 +1,6 @@
 import * as SQLite from 'expo-sqlite';
 import { listEntries } from '../db/activitiesRepo';
+import { getCrateSummary } from '../db/crateCustodyRepo';
 import {
   getDailyGallaSummary,
   listCustomerKhataSummaries,
@@ -27,6 +28,8 @@ export interface VaaniSavedSnapshot {
   latestDiaryTitle: string | null;
   rateBookCount: number;
   weekExpensesTotal: number;
+  pendingCratesCount: number;
+  pendingCratesValue: number;
 }
 
 export type LedgerQueryType = 'galla' | 'khata' | 'rate_book' | 'diary_logs' | 'weekly_expenses';
@@ -43,17 +46,25 @@ export async function getVaaniSavedSnapshot(
     latestDiaryTitle: null,
     rateBookCount: 0,
     weekExpensesTotal: 0,
+    pendingCratesCount: 0,
+    pendingCratesValue: 0,
   };
   if (!ctx?.db) return empty;
   try {
     const today = todayDateString();
     const weekStart = shiftDateYmd(today, -6);
-    const [galla, khataList, entries, rateItems, finance] = await Promise.all([
+    const [galla, khataList, entries, rateItems, finance, crateSummary] = await Promise.all([
       getDailyGallaSummary(ctx.db, ctx.workspaceId, today),
       listCustomerKhataSummaries(ctx.db, ctx.workspaceId),
       listEntries(ctx.db, ctx.ownerId, ctx.workspaceId),
       listRateBookItems(ctx.db, ctx.workspaceId),
       listFinanceEntries(ctx.db, ctx.ownerId, ctx.workspaceId),
+      getCrateSummary(ctx.db, ctx.ownerId, ctx.workspaceId).catch(() => ({
+        totalPendingCount: 0,
+        totalDepositAtRisk: 0,
+        pendingPartiesCount: 0,
+        parties: [],
+      })),
     ]);
     const pending = khataList.filter((k) => k.totalBalanceDue > 0);
     const khataPendingTotal = pending.reduce((sum, k) => sum + k.totalBalanceDue, 0);
@@ -70,6 +81,8 @@ export async function getVaaniSavedSnapshot(
       latestDiaryTitle: entries[0]?.title ?? null,
       rateBookCount: rateItems.length,
       weekExpensesTotal,
+      pendingCratesCount: crateSummary.totalPendingCount,
+      pendingCratesValue: crateSummary.totalDepositAtRisk,
     };
   } catch {
     return empty;

@@ -12,6 +12,13 @@ import {
   Plot,
   VaultDocument,
 } from './schema';
+import {
+  defaultDepositForContainer,
+  ensureCrateCustodyTable,
+  listCrateCustody,
+  normalizeCrateContainerType,
+  type CrateCustodyRecord,
+} from './crateCustodyRepo';
 import { listCropSchedules } from './cropSchedulesRepo';
 import {
   listCustomerBills,
@@ -105,6 +112,7 @@ export type BackupData = {
   livestockAnimals?: LivestockAnimal[];
   coldStorageLots?: ColdStorageLot[];
   safeHarvestPassports?: SafeHarvestPassport[];
+  crateCustody?: CrateCustodyRecord[];
   vaaniPreferences?: VaaniPreferences | null;
 };
 
@@ -130,6 +138,7 @@ export type BackupCounts = {
   livestockAnimals: number;
   coldStorageLots: number;
   safeHarvestPassports: number;
+  crateCustody: number;
 };
 
 export function countBackup(data: BackupData): BackupCounts {
@@ -155,6 +164,7 @@ export function countBackup(data: BackupData): BackupCounts {
     livestockAnimals: (data.livestockAnimals ?? []).length,
     coldStorageLots: (data.coldStorageLots ?? []).length,
     safeHarvestPassports: (data.safeHarvestPassports ?? []).length,
+    crateCustody: (data.crateCustody ?? []).length,
   };
 }
 
@@ -185,6 +195,7 @@ export async function buildBackup(db: SQLite.SQLiteDatabase, ownerId: string | n
     livestockAnimals,
     coldStorageLots,
     safeHarvestPassports,
+    crateCustody,
     vaaniPreferences,
   ] = await Promise.all([
     getProfile(db, ownerId, workspaceId),
@@ -210,6 +221,7 @@ export async function buildBackup(db: SQLite.SQLiteDatabase, ownerId: string | n
     listLivestockAnimals(db, workspaceId),
     listColdStorageLots(db, workspaceId),
     listSafeHarvestPassports(db, workspaceId),
+    listCrateCustody(db, ownerId, workspaceId),
     loadVaaniPreferences(),
   ]);
   return {
@@ -239,6 +251,7 @@ export async function buildBackup(db: SQLite.SQLiteDatabase, ownerId: string | n
     livestockAnimals,
     coldStorageLots,
     safeHarvestPassports,
+    crateCustody,
     vaaniPreferences,
   };
 }
@@ -277,7 +290,8 @@ export function parseBackup(text: string): BackupData {
     (obj.harvestPrebooks !== undefined && !Array.isArray(obj.harvestPrebooks)) ||
     (obj.livestockAnimals !== undefined && !Array.isArray(obj.livestockAnimals)) ||
     (obj.coldStorageLots !== undefined && !Array.isArray(obj.coldStorageLots)) ||
-    (obj.safeHarvestPassports !== undefined && !Array.isArray(obj.safeHarvestPassports))
+    (obj.safeHarvestPassports !== undefined && !Array.isArray(obj.safeHarvestPassports)) ||
+    (obj.crateCustody !== undefined && !Array.isArray(obj.crateCustody))
   ) {
     throw new Error('invalid-shape');
   }
@@ -302,6 +316,9 @@ export function parseBackup(text: string): BackupData {
     safeHarvestPassports: Array.isArray(obj.safeHarvestPassports)
       ? (obj.safeHarvestPassports as SafeHarvestPassport[])
       : [],
+    crateCustody: Array.isArray(obj.crateCustody)
+      ? (obj.crateCustody as CrateCustodyRecord[])
+      : [],
     vaaniPreferences:
       obj.vaaniPreferences && typeof obj.vaaniPreferences === 'object'
         ? sanitizeVaaniPreferences(obj.vaaniPreferences)
@@ -312,6 +329,7 @@ export function parseBackup(text: string): BackupData {
 // Replaces only the *active owner's and workspace's* rows with the backup's contents, inside
 // one transaction (all-or-nothing).
 export async function restoreBackup(db: SQLite.SQLiteDatabase, data: BackupData, ownerId: string | null, workspaceId: string = 'default'): Promise<void> {
+  await ensureCrateCustodyTable(db);
   await db.withTransactionAsync(async () => {
     await db.runAsync(
       'DELETE FROM market_vegetable_items WHERE recordId IN (SELECT id FROM market_records WHERE (userId IS ?) AND workspaceId = ?)',
@@ -342,6 +360,11 @@ export async function restoreBackup(db: SQLite.SQLiteDatabase, data: BackupData,
     await db.runAsync('DELETE FROM livestock_animals WHERE workspaceId = ?', workspaceId);
     await db.runAsync('DELETE FROM cold_storage_lots WHERE workspaceId = ?', workspaceId);
     await db.runAsync('DELETE FROM safe_harvest_passports WHERE workspaceId = ?', workspaceId);
+    await db.runAsync(
+      'DELETE FROM crate_custody WHERE workspace_id = ? AND (owner_id IS ? OR owner_id IS NULL)',
+      workspaceId,
+      ownerId
+    );
     await db.runAsync('DELETE FROM crop_schedules WHERE workspaceId = ?', workspaceId);
     await db.runAsync('DELETE FROM vault_documents WHERE workspaceId = ?', workspaceId);
     await db.runAsync('DELETE FROM harvests WHERE (userId IS ?) AND workspaceId = ?', ownerId, workspaceId);
@@ -970,6 +993,34 @@ export async function restoreBackup(db: SQLite.SQLiteDatabase, data: BackupData,
         normalizePassportPhiStatus(passport.phiStatus),
         passport.note?.trim() || null,
         passport.createdAt || now
+      );
+    }
+
+    for (const crate of data.crateCustody ?? []) {
+      const partyName = String(crate?.partyName ?? '').trim();
+      if (!partyName) continue;
+      const containerType = normalizeCrateContainerType(crate.containerType);
+      const dep = Number(crate.depositPerUnit);
+      const depositPerUnit =
+        Number.isFinite(dep) && dep > 0
+          ? Math.round(dep * 100) / 100
+          : defaultDepositForContainer(containerType);
+      await db.runAsync(
+        `INSERT OR REPLACE INTO crate_custody (
+           id, owner_id, workspace_id, party_name, container_type, crop_note,
+           qty_out, qty_returned, deposit_per_unit, updated_at, created_at
+         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        crate.id || uuidv4(),
+        ownerId,
+        workspaceId,
+        partyName,
+        containerType,
+        String(crate.cropNote ?? '').trim(),
+        Math.max(0, Math.round(Number(crate.qtyOut) || 0)),
+        Math.max(0, Math.round(Number(crate.qtyReturned) || 0)),
+        depositPerUnit,
+        crate.updatedAt || now,
+        crate.createdAt || now
       );
     }
   });

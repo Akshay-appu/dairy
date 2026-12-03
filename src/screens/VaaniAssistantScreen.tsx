@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
+  AppState,
   KeyboardAvoidingView,
   Linking,
   Platform,
@@ -15,9 +16,12 @@ import {
 import { Ionicons } from '@expo/vector-icons';
 import * as SQLite from 'expo-sqlite';
 import { BsVaaniLogo } from '../components/BsVaaniLogo';
+import { NegotiationBridgeModal } from '../components/NegotiationBridgeModal';
+import { SafeHarvestPassportModal } from '../components/SafeHarvestPassportModal';
 import { subscribeDataChanged } from '../db/dataChangeBus';
 import { addFinanceEntry } from '../db/financeRepo';
-import { Language } from '../i18n/copy';
+import type { Crop, FarmProfile } from '../db/schema';
+import { copy, Language } from '../i18n/copy';
 import { useActiveLanguage } from '../i18n/LanguageContext';
 import { scheduleVaaniSprayReminder } from '../services/notifications';
 import { DANGER, GREEN, INK, LIGHT_GREEN, MUTED } from '../theme';
@@ -28,6 +32,10 @@ import {
   clearPendingSlot,
   detectVoiceActionCommand,
 } from '../vaani/conversationEngine';
+import {
+  localizeContainerWord,
+  saveConfirmedCrateEntry,
+} from '../vaani/crateCustodyEngine';
 import { saveConfirmedKhataEntry } from '../vaani/khataWitness';
 import {
   detectExplicitLanguageSwitch,
@@ -50,6 +58,7 @@ import { saveConfirmedMuddyHandsBundle } from '../vaani/muddyHandsBridge';
 import {
   ChatMessage,
   PattiAuditStatus,
+  SuggestedCrateEntry,
   SuggestedFarmLogBundle,
   SuggestedFinanceEntry,
   SuggestedKhataEntry,
@@ -64,6 +73,7 @@ import {
   processVaaniQueryInExactLanguage,
 } from '../vaani/vaaniController';
 import {
+  DEFAULT_AUTO_LISTEN_ON_OPEN,
   loadVaaniPreferences,
   recordVaaniReminder,
   saveVaaniPreferences,
@@ -79,6 +89,26 @@ import {
 const PRIMARY_GREEN = '#1B5E20';
 const SOFT_USER_BUBBLE = '#DCF5DF';
 const CHAT_CANVAS_BG = '#EEF5EE';
+
+// Session-scoped guard so switching tabs inside the app NEVER repeats the launch voice greeting
+const hasGreetedThisSessionRef = { current: false };
+
+const LAUNCH_GREETING_BY_LANG: Record<VaaniLang, string> = {
+  'en-IN':
+    'Namaste! I am BS Vaani. What do you need? Ask me anything about agriculture, market prices, or tell me what to save.',
+  'kn-IN':
+    'ನಮಸ್ಕಾರ! ನಾನು ಬಿಎಸ್ ವಾಣಿ. ನಿಮಗೆ ಏನು ಬೇಕು? ಕೃಷಿ, ಮಾರುಕಟ್ಟೆ ದರಗಳ ಬಗ್ಗೆ ಕೇಳಿ ಅಥವಾ ಏನಾದರೂ ದಾಖಲಿಸಲು ಹೇಳಿ.',
+  'kn-en':
+    'Namaskara! Naanu BS Vaani. Nimge enu beku? Krishi, mandi rates bagge keli athava enadaru save maadakke heli.',
+  'te-IN':
+    'నమస్కారం! నేను బిఎస్ వాణి. మీకు ఏమి కావాలి? వ్యవసాయం, మార్కెట్ ధరల గురించి అడగండి లేదా ఏదైనా సేవ్ చేయమని చెప్పండి.',
+  'ta-IN':
+    'வணக்கம்! நான் பிஎஸ் வாணி. உங்களுக்கு என்ன வேண்டும்? விவசாயம், சந்தை விலைகள் பற்றி கேளுங்கள் அல்லது பதிவு செய்யச் சொல்லுங்கள்.',
+  'ml-IN':
+    'നമസ്കാരം! ഞാൻ ബിഎസ് വാணி. നിങ്ങൾക്ക് എന്താണ് വേണ്ടത്? കൃഷി, മാർക്കറ്റ് വിലകൾ ചോദിക്കുക അല്ലെങ്കിൽ എന്തെങ്കിലും സേവ് ചെയ്യാൻ പറയൂ.',
+  'hi-IN':
+    'नमस्ते! मैं बीएस वाणी हूँ। आपको क्या चाहिए? खेती, मंडी भाव के बारे में कुछ भी पूछें या कुछ सेव करने के लिए कहें।',
+};
 
 interface VaaniQuickChip {
   id: string;
@@ -135,6 +165,17 @@ interface VaaniUiStrings {
   khataSavedBtn: string;
   khataSavedToast: string;
   khataSlipBtn: string;
+  tradeBridgeBtn: string;
+  crateCardTitle: string;
+  crateConfirmBtn: string;
+  crateSavedBtn: string;
+  crateSavedToast: string;
+  crateReminderBtn: string;
+  crateSentLabel: string;
+  crateReturnedLabel: string;
+  cratePendingLabel: string;
+  safeHarvestOpenQrBtn: string;
+  speakBuyerPassportLabel: string;
   disambigLabel: string;
   fallbackTryLabel: string;
   recoveryWeatherLabel: string;
@@ -162,6 +203,8 @@ interface VaaniUiStrings {
     logsLabel: string;
     itemsLabel: string;
     exp7dPrefix: string;
+    crates: string;
+    crateRiskPrefix: string;
   };
   roleLabels: Record<VaaniRole, string>;
   trustLabels: Record<TrustBadge, string>;
@@ -196,6 +239,7 @@ const TRUST_BADGE_STYLES: Record<
   calculator: { bg: '#FFF3E0', border: '#FFCC80', fg: '#E65100', icon: 'calculator-outline' },
   sample_rate: { bg: '#FFF8E1', border: '#FFE082', fg: '#8D6E00', icon: 'pricetag-outline' },
   offline_cache: { bg: '#ECEFF1', border: '#B0BEC5', fg: '#37474F', icon: 'cloud-offline-outline' },
+  gemini_ai: { bg: '#E8F0FE', border: '#90CAF9', fg: '#1565C0', icon: 'sparkles' },
   guardrail: { bg: '#F3F6F4', border: '#CFDCD2', fg: '#455A4B', icon: 'information-circle-outline' },
 };
 
@@ -257,6 +301,17 @@ const BASE_EN_UI: VaaniUiStrings = {
   khataSavedBtn: 'Saved to Customer Khata',
   khataSavedToast: 'Saved counter credit to Customer Khata.',
   khataSlipBtn: 'WhatsApp Credit Slip',
+  tradeBridgeBtn: 'Trade Bridge',
+  crateCardTitle: 'Ghost Crate & Bardana Custody',
+  crateConfirmBtn: 'Confirm & Save Crate Entry',
+  crateSavedBtn: 'Saved to Crate Ledger',
+  crateSavedToast: 'Saved crate custody entry.',
+  crateReminderBtn: 'WhatsApp Crate Reminder',
+  crateSentLabel: 'Sent',
+  crateReturnedLabel: 'Returned',
+  cratePendingLabel: 'Pending',
+  safeHarvestOpenQrBtn: 'Open QR Passport',
+  speakBuyerPassportLabel: 'Speak Buyer Passport:',
   disambigLabel: 'Pick what you need:',
   fallbackTryLabel: 'Try asking one of these:',
   recoveryWeatherLabel: 'Live Weather',
@@ -285,6 +340,8 @@ const BASE_EN_UI: VaaniUiStrings = {
     logsLabel: 'logs',
     itemsLabel: 'items',
     exp7dPrefix: '7d exp:',
+    crates: 'Pending Crates',
+    crateRiskPrefix: 'at risk:',
   },
   roleLabels: {
     farmer: 'Farmer',
@@ -300,32 +357,37 @@ const BASE_EN_UI: VaaniUiStrings = {
     calculator: 'Exact Calculator',
     sample_rate: 'Nearby APMC Rates',
     offline_cache: 'Offline Cached',
+    gemini_ai: 'BS Vaani AI',
     guardrail: 'Scope Guardrail',
   },
   roleChips: {
     farmer: [
       { id: 'f-weather', label: 'Live Weather & Spray', query: 'What is today’s live weather and spray window?', icon: 'partly-sunny-outline' },
+      { id: 'f-safe', label: 'Safe Harvest Check', query: 'Can I harvest Plot 2? Safe harvest status', icon: 'shield-checkmark-outline' },
       { id: 'f-auction', label: 'Auction Break-Even', query: 'auction 440 per crate 40 crates tomato', icon: 'hammer-outline' },
-      { id: 'f-scheme', label: 'PM-KISAN', query: 'Tell me about PM-KISAN scheme', icon: 'document-text-outline' },
       { id: 'f-tempo', label: 'Split-Load Tempo', query: 'Akshay 12 crates, Ravi 18 crates, tempo 1500', icon: 'car-outline' },
+      { id: 'f-scheme', label: 'PM-KISAN', query: 'Tell me about PM-KISAN scheme', icon: 'document-text-outline' },
     ],
     retail: [
       { id: 'r-galla', label: 'Today’s Galla', query: 'What is today’s Galla sales total?', icon: 'cash-outline' },
       { id: 'r-witness', label: 'Voice Khata Witness', query: 'Ramesh 2 crates onion 900 credit', icon: 'shield-checkmark-outline' },
+      { id: 'r-crates', label: 'Ghost Crates', query: 'Pending crates list', icon: 'cube-outline' },
       { id: 'r-shield', label: '3-Window Spoilage Shield', query: 'bought 40 kg tomato at 22, 30 kg banana at 38', icon: 'sunny-outline' },
       { id: 'r-khata', label: 'Pending Khata', query: 'Check pending customer Khata balances', icon: 'people-outline' },
     ],
     wholesaler: [
+      { id: 'w-bridge', label: 'Border Trade Bridge', query: 'Open trade bridge', icon: 'swap-horizontal-outline' },
+      { id: 'w-crates', label: 'Ghost Crates', query: 'Sent 20 crates tomato to Ravi, he returned 12 empty', icon: 'cube-outline' },
       { id: 'w-patti', label: 'Talking Patti Audit', query: '20 crates @ 450, 8% comm, 300 transport', icon: 'calculator-outline' },
       { id: 'w-rates', label: 'Onion & Tomato APMC', query: 'Onion and tomato APMC mandi rates', icon: 'pricetag-outline' },
-      { id: 'w-spoilage', label: 'Heat / Spoilage Alert', query: 'Check weather heat and perishable spoilage risk', icon: 'thermometer-outline' },
       { id: 'w-witness', label: 'Voice Khata Witness', query: 'Suresh 3 crates tomato 1200 credit', icon: 'shield-checkmark-outline' },
     ],
     market: [
+      { id: 'm-bridge', label: 'Border Trade Bridge', query: 'Open trade bridge', icon: 'swap-horizontal-outline' },
       { id: 'm-nearby', label: 'Nearby APMC Veg & Fruit', query: 'Nearby APMC veg and fruit rates today', icon: 'location-outline' },
+      { id: 'm-crates', label: 'Ghost Crates', query: 'Pending crates list', icon: 'cube-outline' },
       { id: 'm-compare', label: 'Compare 3 Markets', query: 'Compare 3 nearby markets for tomato price', icon: 'git-compare-outline' },
       { id: 'm-board', label: '3-Window Rate Board', query: 'bought 40 kg tomato at 22, 30 kg banana at 38', icon: 'clipboard-outline' },
-      { id: 'm-tempo', label: 'Split-Load Tempo', query: 'Akshay 12 crates, Ravi 18 crates, tempo 1500', icon: 'car-outline' },
     ],
   },
 };
@@ -365,6 +427,17 @@ const UI_STRINGS: Record<VaaniLang, VaaniUiStrings> = {
     khataSavedBtn: 'ಗ್ರಾಹಕರ ಖಾತಾದಲ್ಲಿ ಉಳಿಸಲಾಗಿದೆ',
     khataSavedToast: 'ಗ್ರಾಹಕರ ಖಾತಾ ದಾಖಲೆಯಲ್ಲಿ ಉಳಿಸಲಾಗಿದೆ.',
     khataSlipBtn: 'ವಾಟ್ಸಾಪ್ ಕ್ರೆಡಿಟ್ ಸ್ಲಿಪ್',
+    tradeBridgeBtn: 'ವ್ಯಾಪಾರ ಸೇತುವೆ',
+    crateCardTitle: 'ಖಾಲಿ ಕ್ರೇಟ್ ಮತ್ತು ಬಾರ್ಡಾನ ಲೆಕ್ಕ',
+    crateConfirmBtn: 'ದೃಢೀಕರಿಸಿ ಕ್ರೇಟ್ ಲೆಕ್ಕ ಉಳಿಸಿ',
+    crateSavedBtn: 'ಕ್ರೇಟ್ ಲೆಕ್ಕದಲ್ಲಿ ಉಳಿಸಲಾಗಿದೆ',
+    crateSavedToast: 'ಕ್ರೇಟ್ ದಾಖಲೆ ಉಳಿಸಲಾಗಿದೆ.',
+    crateReminderBtn: 'ವಾಟ್ಸಾಪ್ ಕ್ರೇಟ್ ಜ್ಞಾಪನೆ',
+    crateSentLabel: 'ಕಳುಹಿಸಿದ್ದು',
+    crateReturnedLabel: 'ವಾಪಸ್',
+    cratePendingLabel: 'ಬಾಕಿ',
+    safeHarvestOpenQrBtn: 'ಕ್ಯೂಆರ್ ಪಾಸ್‌ಪೋರ್ಟ್ ತೆರೆಯಿರಿ',
+    speakBuyerPassportLabel: 'ಖರೀದಿದಾರರ ಭಾಷೆಯಲ್ಲಿ ಕೇಳಿ:',
     sharedToast: 'ವಾಟ್ಸಾಪ್ / ಶೇರ್ ಮೂಲಕ ಹಂಚಲಾಗಿದೆ.',
     copiedToast: 'ಹಂಚಿಕೊಳ್ಳಲು ಪಠ್ಯ ನಕಲಿಸಲಾಗಿದೆ.',
     sourcesLabel: 'ಮೂಲಗಳು',
@@ -405,6 +478,8 @@ const UI_STRINGS: Record<VaaniLang, VaaniUiStrings> = {
       logsLabel: 'ದಾಖಲೆಗಳು',
       itemsLabel: 'ವಸ್ತುಗಳು',
       exp7dPrefix: '7 ದಿನದ ಖರ್ಚು:',
+      crates: 'ಬಾಕಿ ಕ್ರೇಟ್‌ಗಳು',
+      crateRiskPrefix: 'ಠೇವಣಿ:',
     },
     roleLabels: {
       farmer: 'ರೈತ',
@@ -420,32 +495,37 @@ const UI_STRINGS: Record<VaaniLang, VaaniUiStrings> = {
       calculator: 'ನಿಖರ ಕ್ಯಾಲ್ಕುಲೇಟರ್',
       sample_rate: 'ಹತ್ತಿರದ ಎಪಿಎಂಸಿ ದರ',
       offline_cache: 'ಆಫ್‌ಲೈನ್ ಸಂಗ್ರಹ',
+      gemini_ai: 'ಬಿಎಸ್ ವಾಣಿ ಎಐ',
       guardrail: 'ವ್ಯಾಪ್ತಿ ಮಾರ್ಗದರ್ಶಿ',
     },
     roleChips: {
       farmer: [
         { id: 'f-weather', label: 'ಹವಾಮಾನ & ಸಿಂಪಡಣೆ', query: 'ಇಂದಿನ ಹವಾಮಾನ ಮತ್ತು ಔಷಧಿ ಸಿಂಪಡಣೆ ಸಮಯ ಹೇಗಿದೆ?', icon: 'partly-sunny-outline' },
+        { id: 'f-safe', label: 'ಸುರಕ್ಷಿತ ಕೊಯ್ಲು ತಪಾಸಣೆ', query: 'Can I harvest Plot 2? Safe harvest status', icon: 'shield-checkmark-outline' },
         { id: 'f-auction', label: 'ಹರಾಜು ಬ್ರೇಕ್-ಈವನ್', query: 'auction 440 per crate 40 crates tomato', icon: 'hammer-outline' },
-        { id: 'f-scheme', label: 'ಪಿಎಂ-ಕಿಸಾನ್', query: 'ಪಿಎಂ-ಕಿಸಾನ್ ಯೋಜನೆ ಬಗ್ಗೆ ಮಾಹಿತಿ ನೀಡಿ', icon: 'document-text-outline' },
         { id: 'f-tempo', label: 'ಟೆಂಪೋ ಹಂಚಿಕೆ', query: 'Akshay 12 crates, Ravi 18 crates, tempo 1500', icon: 'car-outline' },
+        { id: 'f-scheme', label: 'ಪಿಎಂ-ಕಿಸಾನ್', query: 'ಪಿಎಂ-ಕಿಸಾನ್ ಯೋಜನೆ ಬಗ್ಗೆ ಮಾಹಿತಿ ನೀಡಿ', icon: 'document-text-outline' },
       ],
       retail: [
         { id: 'r-galla', label: 'ಇಂದಿನ ಗಲ್ಲಾ', query: 'ಇಂದಿನ ಗಲ್ಲಾ ಮಾರಾಟ ಎಷ್ಟು?', icon: 'cash-outline' },
         { id: 'r-witness', label: 'ವಾಯ್ಸ್ ಖಾತಾ ಸಾಕ್ಷಿ', query: 'Ramesh 2 crates onion 900 credit', icon: 'shield-checkmark-outline' },
+        { id: 'r-crates', label: 'ಖಾಲಿ ಕ್ರೇಟ್ ಬಾಕಿ', query: 'Pending crates list', icon: 'cube-outline' },
         { id: 'r-shield', label: '3-ವಿಂಡೋ ದರ ಶೀಲ್ಡ್', query: 'bought 40 kg tomato at 22, 30 kg banana at 38', icon: 'sunny-outline' },
         { id: 'r-khata', label: 'ಬಾಕಿ ಖಾತಾ', query: 'ಬಾಕಿ ಇರುವ ಗ್ರಾಹಕರ ಖಾತಾ ತೋರಿಸಿ', icon: 'people-outline' },
       ],
       wholesaler: [
+        { id: 'w-bridge', label: 'ಗಡಿ ವ್ಯಾಪಾರ ಸೇತುವೆ', query: 'Open trade bridge', icon: 'swap-horizontal-outline' },
+        { id: 'w-crates', label: 'ಖಾಲಿ ಕ್ರೇಟ್ ಲೆಕ್ಕ', query: 'Sent 20 crates tomato to Ravi, he returned 12 empty', icon: 'cube-outline' },
         { id: 'w-patti', label: 'ಟಾಕಿಂಗ್ ಪಟ್ಟಿ ಆಡಿಟ್', query: '20 crates @ 450, 8% comm, 300 transport', icon: 'calculator-outline' },
         { id: 'w-rates', label: 'ಈರುಳ್ಳಿ & ಟೊಮೆಟೊ ಮಂಡಿ', query: 'ಈರುಳ್ಳಿ ಮತ್ತು ಟೊಮೆಟೊ ಮಾರುಕಟ್ಟೆ ದರ ಎಷ್ಟು?', icon: 'pricetag-outline' },
-        { id: 'w-spoilage', label: 'ಬಿಸಿಲು / ಹಾಳಾಗುವ ಎಚ್ಚರಿಕೆ', query: 'ಇಂದಿನ ಬಿಸಿಲು ಮತ್ತು ಹವಾಮಾನ ತಪಾಸಣೆ', icon: 'thermometer-outline' },
         { id: 'w-witness', label: 'ವಾಯ್ಸ್ ಖಾತಾ ಸಾಕ್ಷಿ', query: 'Suresh 3 crates tomato 1200 credit', icon: 'shield-checkmark-outline' },
       ],
       market: [
+        { id: 'm-bridge', label: 'ಗಡಿ ವ್ಯಾಪಾರ ಸೇತುವೆ', query: 'Open trade bridge', icon: 'swap-horizontal-outline' },
         { id: 'm-nearby', label: 'ಹತ್ತಿರದ ಎಪಿಎಂಸಿ ತರಕಾರಿ & ಹಣ್ಣು', query: 'ಹತ್ತಿರದ ಮಾರುಕಟ್ಟೆ ದರಗಳು', icon: 'location-outline' },
+        { id: 'm-crates', label: 'ಖಾಲಿ ಕ್ರೇಟ್ ಬಾಕಿ', query: 'Pending crates list', icon: 'cube-outline' },
         { id: 'm-compare', label: '3 ಹತ್ತಿರದ ಮಂಡಿ ಹೋಲಿಕೆ', query: 'Compare 3 nearby markets for tomato price', icon: 'git-compare-outline' },
         { id: 'm-board', label: '3-ವಿಂಡೋ ದರ ಪಟ್ಟಿ', query: 'bought 40 kg tomato at 22, 30 kg banana at 38', icon: 'clipboard-outline' },
-        { id: 'm-tempo', label: 'ಟೆಂಪೋ ಹಂಚಿಕೆ', query: 'Akshay 12 crates, Ravi 18 crates, tempo 1500', icon: 'car-outline' },
       ],
     },
   },
@@ -462,17 +542,19 @@ const UI_STRINGS: Record<VaaniLang, VaaniUiStrings> = {
     roleChips: {
       farmer: [
         { id: 'f-weather', label: 'Live Havamana & Spray', query: 'Indina havamana mattu spray window hege ide?', icon: 'partly-sunny-outline' },
+        { id: 'f-safe', label: 'Safe Harvest Check', query: 'Can I harvest Plot 2? Safe harvest status', icon: 'shield-checkmark-outline' },
         { id: 'f-auction', label: 'Auction Break-Even', query: 'auction 440 per crate 40 crates tomato', icon: 'hammer-outline' },
-        { id: 'f-scheme', label: 'PM-KISAN Yojana', query: 'PM-KISAN scheme bagge heli', icon: 'document-text-outline' },
         { id: 'f-tempo', label: 'Split-Load Tempo', query: 'Akshay 12 crates, Ravi 18 crates, tempo 1500', icon: 'car-outline' },
+        { id: 'f-scheme', label: 'PM-KISAN Yojana', query: 'PM-KISAN scheme bagge heli', icon: 'document-text-outline' },
       ],
       retail: BASE_EN_UI.roleChips.retail,
       wholesaler: BASE_EN_UI.roleChips.wholesaler,
       market: [
+        { id: 'm-bridge', label: 'Border Trade Bridge', query: 'Open trade bridge', icon: 'swap-horizontal-outline' },
         { id: 'm-nearby', label: 'Hattirada APMC Veg & Fruit', query: 'Nearby APMC veg and fruit rates today', icon: 'location-outline' },
+        { id: 'm-crates', label: 'Ghost Crates', query: 'Pending crates list', icon: 'cube-outline' },
         { id: 'm-compare', label: 'Compare 3 Nearby Markets', query: 'Compare 3 nearby markets for tomato price', icon: 'git-compare-outline' },
         { id: 'm-board', label: '3-Window Rate Board', query: 'bought 40 kg tomato at 22, 30 kg banana at 38', icon: 'clipboard-outline' },
-        { id: 'm-tempo', label: 'Split-Load Tempo', query: 'Akshay 12 crates, Ravi 18 crates, tempo 1500', icon: 'car-outline' },
       ],
     },
   },
@@ -509,6 +591,17 @@ const UI_STRINGS: Record<VaaniLang, VaaniUiStrings> = {
     khataSavedBtn: 'కస్టమర్ ఖాతాలో సేవ్ అయింది',
     khataSavedToast: 'కస్టమర్ ఖాతాలో సేవ్ చేయబడింది.',
     khataSlipBtn: 'వాట్సాప్ క్రెడిట్ స్లిప్',
+    tradeBridgeBtn: 'ట్రేడ్ బ్రిడ్జ్',
+    crateCardTitle: 'ఖాళీ క్రేట్ & బార్దానా లెక్క',
+    crateConfirmBtn: 'నిర్ధారించి క్రేట్ లెక్క సేవ్ చేయండి',
+    crateSavedBtn: 'క్రేట్ లెక్కలో సేవ్ అయింది',
+    crateSavedToast: 'క్రేట్ వివరాలు సేవ్ చేయబడ్డాయి.',
+    crateReminderBtn: 'వాట్సాప్ క్రేట్ రిమైండర్',
+    crateSentLabel: 'పంపినవి',
+    crateReturnedLabel: 'తిరిగి వచ్చినవి',
+    cratePendingLabel: 'బాకీ',
+    safeHarvestOpenQrBtn: 'క్యూఆర్ పాస్‌పోర్ట్ తెరవండి',
+    speakBuyerPassportLabel: 'కొనుగోలుదారు భాషలో వినండి:',
     sharedToast: 'వాట్సాప్ / షేర్ ద్వారా పంపబడింది.',
     copiedToast: 'షేర్ చేయడానికి కాపీ చేయబడింది.',
     sourcesLabel: 'ఆధారాలు',
@@ -549,6 +642,8 @@ const UI_STRINGS: Record<VaaniLang, VaaniUiStrings> = {
       logsLabel: 'నమోదులు',
       itemsLabel: 'వస్తువులు',
       exp7dPrefix: '7 రోజుల ఖర్చు:',
+      crates: 'బాకీ క్రేట్లు',
+      crateRiskPrefix: 'డిపాజిట్:',
     },
     roleLabels: {
       farmer: 'రైతు',
@@ -564,32 +659,37 @@ const UI_STRINGS: Record<VaaniLang, VaaniUiStrings> = {
       calculator: 'ఖచ్చితమైన క్యాలిక్యులేటర్',
       sample_rate: 'సమీప ఏపీఎంసీ ధరలు',
       offline_cache: 'ఆఫ్‌లైన్ క్యాష్',
+      gemini_ai: 'బిఎస్ వాణి ఏఐ',
       guardrail: 'పరిధి మార్గదర్శి',
     },
     roleChips: {
       farmer: [
         { id: 'f-weather', label: 'లైవ్ వాతావరణం & స్ప్రే', query: 'ఈరోజు వాతావరణం మరియు పిచికారీ సమయం ఎలా ఉంది?', icon: 'partly-sunny-outline' },
+        { id: 'f-safe', label: 'సురక్షిత కోత తనిఖీ', query: 'Can I harvest Plot 2? Safe harvest status', icon: 'shield-checkmark-outline' },
         { id: 'f-auction', label: 'వేలం బ్రేక్-ఈవెన్', query: 'auction 440 per crate 40 crates tomato', icon: 'hammer-outline' },
-        { id: 'f-scheme', label: 'పిఎం-కిసాన్', query: 'పిఎం-కిసాన్ పథకం గురించి చెప్పండి', icon: 'document-text-outline' },
         { id: 'f-tempo', label: 'టెంపో షేర్ లెక్క', query: 'Akshay 12 crates, Ravi 18 crates, tempo 1500', icon: 'car-outline' },
+        { id: 'f-scheme', label: 'పిఎం-కిసాన్', query: 'పిఎం-కిసాన్ పథకం గురించి చెప్పండి', icon: 'document-text-outline' },
       ],
       retail: [
         { id: 'r-galla', label: 'నేటి గల్లా', query: 'నేటి గల్లా మొత్తం ఎంత?', icon: 'cash-outline' },
         { id: 'r-witness', label: 'వాయిస్ ఖాతా సాక్షి', query: 'Ramesh 2 crates onion 900 credit', icon: 'shield-checkmark-outline' },
+        { id: 'r-crates', label: 'ఖాళీ క్రేట్ బాకీ', query: 'Pending crates list', icon: 'cube-outline' },
         { id: 'r-shield', label: '3-విండో రేట్ షీల్డ్', query: 'bought 40 kg tomato at 22, 30 kg banana at 38', icon: 'sunny-outline' },
         { id: 'r-khata', label: 'బాకీ ఖాతా', query: 'కస్టమర్ బాకీ ఖాతా చూపించు', icon: 'people-outline' },
       ],
       wholesaler: [
+        { id: 'w-bridge', label: 'సరిహద్దు ట్రేడ్ బ్రిడ్జ్', query: 'Open trade bridge', icon: 'swap-horizontal-outline' },
+        { id: 'w-crates', label: 'ఖాళీ క్రేట్ లెక్క', query: 'Sent 20 crates tomato to Ravi, he returned 12 empty', icon: 'cube-outline' },
         { id: 'w-patti', label: 'టాకింగ్ పట్టీ ఆడిట్', query: '20 crates @ 450, 8% comm, 300 transport', icon: 'calculator-outline' },
         { id: 'w-rates', label: 'ఉల్లి & టమాటా మండీ', query: 'ఉల్లిపాయ మరియు టమాటా మార్కెట్ ధర ఎంత?', icon: 'pricetag-outline' },
-        { id: 'w-spoilage', label: 'వేడి / నిల్వ అలర్ట్', query: 'ఈరోజు ఎండ మరియు వాతావరణం తనిఖీ చేయి', icon: 'thermometer-outline' },
         { id: 'w-witness', label: 'వాయిస్ ఖాతా సాక్షి', query: 'Suresh 3 crates tomato 1200 credit', icon: 'shield-checkmark-outline' },
       ],
       market: [
+        { id: 'm-bridge', label: 'సరిహద్దు ట్రేడ్ బ్రిడ్జ్', query: 'Open trade bridge', icon: 'swap-horizontal-outline' },
         { id: 'm-nearby', label: 'సమీప ఏపీఎంసీ కూరగాయలు & పండ్లు', query: 'సమీప మార్కెట్ ధరలు', icon: 'location-outline' },
+        { id: 'm-crates', label: 'ఖాళీ క్రేట్ బాకీ', query: 'Pending crates list', icon: 'cube-outline' },
         { id: 'm-compare', label: '3 సమీప మార్కెట్ల పోలిక', query: 'Compare 3 nearby markets for tomato price', icon: 'git-compare-outline' },
         { id: 'm-board', label: '3-విండో రేట్ బోర్డ్', query: 'bought 40 kg tomato at 22, 30 kg banana at 38', icon: 'clipboard-outline' },
-        { id: 'm-tempo', label: 'టెంపో షేర్ లెక్క', query: 'Akshay 12 crates, Ravi 18 crates, tempo 1500', icon: 'car-outline' },
       ],
     },
   },
@@ -626,6 +726,17 @@ const UI_STRINGS: Record<VaaniLang, VaaniUiStrings> = {
     khataSavedBtn: 'கணக்கில் சேமிக்கப்பட்டது',
     khataSavedToast: 'வாடிக்கையாளர் கணக்கில் சேமிக்கப்பட்டது.',
     khataSlipBtn: 'வாட்ஸ்அப் கடன் சீட்டு',
+    tradeBridgeBtn: 'வர்த்தக பாலம்',
+    crateCardTitle: 'காலி கிரேட் & சாக்கு கணக்கு',
+    crateConfirmBtn: 'உறுதிசெய்து கிரேட் கணக்கில் சேமி',
+    crateSavedBtn: 'கிரேட் கணக்கில் சேமிக்கப்பட்டது',
+    crateSavedToast: 'கிரேட் பதிவு சேமிக்கப்பட்டது.',
+    crateReminderBtn: 'வாட்ஸ்அப் கிரேட் நினைவூட்டல்',
+    crateSentLabel: 'அனுப்பியது',
+    crateReturnedLabel: 'திரும்பியது',
+    cratePendingLabel: 'பாக்கி',
+    safeHarvestOpenQrBtn: 'க்யூஆர் பாஸ்போர்ட் திற',
+    speakBuyerPassportLabel: 'வாங்குபவர் மொழியில் கேள்:',
     sharedToast: 'வாட்ஸ்அப் / பகிர்வு மூலம் பகிரப்பட்டது.',
     copiedToast: 'பகிர்வதற்காக நகலெடுக்கப்பட்டது.',
     sourcesLabel: 'ஆதாரங்கள்',
@@ -666,6 +777,8 @@ const UI_STRINGS: Record<VaaniLang, VaaniUiStrings> = {
       logsLabel: 'பதிவுகள்',
       itemsLabel: 'பொருட்கள்',
       exp7dPrefix: '7 நாள் செலவு:',
+      crates: 'பாக்கி கிரேட்கள்',
+      crateRiskPrefix: 'வைப்பு:',
     },
     roleLabels: {
       farmer: 'விவசாயி',
@@ -681,32 +794,37 @@ const UI_STRINGS: Record<VaaniLang, VaaniUiStrings> = {
       calculator: 'துல்லிய கணிப்பான்',
       sample_rate: 'அருகிலுள்ள சந்தை விலை',
       offline_cache: 'ஆஃப்லைன் தரவு',
+      gemini_ai: 'பிஎஸ் வாணி ஏஐ',
       guardrail: 'எல்லை வழிகாட்டி',
     },
     roleChips: {
       farmer: [
         { id: 'f-weather', label: 'வானிலை & தெளிப்பு', query: 'இன்றைய வானிலை மற்றும் மருந்து தெளிப்பு நேரம் எப்படி உள்ளது?', icon: 'partly-sunny-outline' },
+        { id: 'f-safe', label: 'பாதுகாப்பான அறுவடை சோதனை', query: 'Can I harvest Plot 2? Safe harvest status', icon: 'shield-checkmark-outline' },
         { id: 'f-auction', label: 'ஏல பிரேக்-ஈவன்', query: 'auction 440 per crate 40 crates tomato', icon: 'hammer-outline' },
-        { id: 'f-scheme', label: 'பிஎம்-கிசான்', query: 'பிஎம்-கிசான் திட்டம் பற்றி கூறுங்கள்', icon: 'document-text-outline' },
         { id: 'f-tempo', label: 'டெம்போ பகிர்வு', query: 'Akshay 12 crates, Ravi 18 crates, tempo 1500', icon: 'car-outline' },
+        { id: 'f-scheme', label: 'பிஎம்-கிசான்', query: 'பிஎம்-கிசான் திட்டம் பற்றி கூறுங்கள்', icon: 'document-text-outline' },
       ],
       retail: [
         { id: 'r-galla', label: 'இன்றைய கல்லா', query: 'இன்றைய கல்லா மொத்த விற்பனை எவ்வளவு?', icon: 'cash-outline' },
         { id: 'r-witness', label: 'குரல் கணக்கு சாட்சி', query: 'Ramesh 2 crates onion 900 credit', icon: 'shield-checkmark-outline' },
+        { id: 'r-crates', label: 'காலி கிரேட் பாக்கி', query: 'Pending crates list', icon: 'cube-outline' },
         { id: 'r-shield', label: '3-விண்டோ விலை பாதுகாப்பு', query: 'bought 40 kg tomato at 22, 30 kg banana at 38', icon: 'sunny-outline' },
         { id: 'r-khata', label: 'நிலுவை பாக்கி', query: 'வாடிக்கையாளர் நிலுவை கணக்கு பாக்கி காட்டு', icon: 'people-outline' },
       ],
       wholesaler: [
+        { id: 'w-bridge', label: 'எல்லை வர்த்தக பாலம்', query: 'Open trade bridge', icon: 'swap-horizontal-outline' },
+        { id: 'w-crates', label: 'காலி கிரேட் கணக்கு', query: 'Sent 20 crates tomato to Ravi, he returned 12 empty', icon: 'cube-outline' },
         { id: 'w-patti', label: 'மண்டி பட்டி தணிக்கை', query: '20 crates @ 450, 8% comm, 300 transport', icon: 'calculator-outline' },
         { id: 'w-rates', label: 'வெங்காயம் & தக்காளி சந்தை', query: 'வெங்காயம் மற்றும் தக்காளி சந்தை விலை என்ன?', icon: 'pricetag-outline' },
-        { id: 'w-spoilage', label: 'வெப்பம் / சேமிப்பு எச்சரிக்கை', query: 'இன்றைய வெப்பம் மற்றும் வானிலை தகவல்', icon: 'thermometer-outline' },
         { id: 'w-witness', label: 'குரல் கணக்கு சாட்சி', query: 'Suresh 3 crates tomato 1200 credit', icon: 'shield-checkmark-outline' },
       ],
       market: [
+        { id: 'm-bridge', label: 'எல்லை வர்த்தக பாலம்', query: 'Open trade bridge', icon: 'swap-horizontal-outline' },
         { id: 'm-nearby', label: 'அருகிலுள்ள சந்தை விலைகள்', query: 'அருகிலுள்ள சந்தை விலைகள்', icon: 'location-outline' },
+        { id: 'm-crates', label: 'காலி கிரேட் பாக்கி', query: 'Pending crates list', icon: 'cube-outline' },
         { id: 'm-compare', label: '3 அருகிலுள்ள சந்தை ஒப்பீடு', query: 'Compare 3 nearby markets for tomato price', icon: 'git-compare-outline' },
         { id: 'm-board', label: '3-விண்டோ விலை பலகை', query: 'bought 40 kg tomato at 22, 30 kg banana at 38', icon: 'clipboard-outline' },
-        { id: 'm-tempo', label: 'டெம்போ பகிர்வு', query: 'Akshay 12 crates, Ravi 18 crates, tempo 1500', icon: 'car-outline' },
       ],
     },
   },
@@ -743,6 +861,17 @@ const UI_STRINGS: Record<VaaniLang, VaaniUiStrings> = {
     khataSavedBtn: 'ഖാതയിൽ സേവ് ചെയ്തു',
     khataSavedToast: 'ഉപഭോക്തൃ ഖാതയിൽ സേവ് ചെയ്തു.',
     khataSlipBtn: 'വാട്ട്‌സ്ആപ്പ് ക്രെഡിറ്റ് സ്ലിപ്പ്',
+    tradeBridgeBtn: 'ട്രേഡ് ബ്രിഡ്ജ്',
+    crateCardTitle: 'ഒഴിഞ്ഞ ക്രേറ്റ് & ചാക്ക് കണക്ക്',
+    crateConfirmBtn: 'ഉറപ്പാക്കി ക്രേറ്റ് ലെഡ്ജറിൽ സേവ്',
+    crateSavedBtn: 'ക്രേറ്റ് ലെഡ്ജറിൽ സേവ് ചെയ്തു',
+    crateSavedToast: 'ക്രേറ്റ് വിവരം സേവ് ചെയ്തു.',
+    crateReminderBtn: 'വാട്ട്‌സ്ആപ്പ് ക്രേറ്റ് ഓർമ്മപ്പെടുത്തൽ',
+    crateSentLabel: 'അയച്ചത്',
+    crateReturnedLabel: 'തിരിച്ചു കിട്ടിയത്',
+    cratePendingLabel: 'ബാക്കി',
+    safeHarvestOpenQrBtn: 'ക്യുആർ പാസ്‌പോർട്ട് തുറക്കുക',
+    speakBuyerPassportLabel: 'വാങ്ങുന്നയാളുടെ ഭാഷയിൽ കേൾക്കുക:',
     sharedToast: 'വാട്ട്‌സ്ആപ്പ് / ഷെയർ വഴി പങ്കിട്ടു.',
     copiedToast: 'പങ്കിടുന്നതിനായി പകർത്തി.',
     sourcesLabel: 'ഉറവിടങ്ങൾ',
@@ -783,6 +912,8 @@ const UI_STRINGS: Record<VaaniLang, VaaniUiStrings> = {
       logsLabel: 'രേഖകൾ',
       itemsLabel: 'ഇനങ്ങൾ',
       exp7dPrefix: '7 ദിവസ ചെലവ്:',
+      crates: 'ബാക്കി ക്രേറ്റുകൾ',
+      crateRiskPrefix: 'നിക്ഷേപം:',
     },
     roleLabels: {
       farmer: 'കർഷകൻ',
@@ -798,32 +929,37 @@ const UI_STRINGS: Record<VaaniLang, VaaniUiStrings> = {
       calculator: 'കൃത്യമായ കാൽക്കുലേറ്റർ',
       sample_rate: 'സമീപ എപിഎംസി നിരക്കുകൾ',
       offline_cache: 'ഓഫ്‌ലൈൻ കാഷ്',
+      gemini_ai: 'ബിഎസ് വാണി എഐ',
       guardrail: 'പരിധി മാർഗ്ഗനിർദ്ദേശം',
     },
     roleChips: {
       farmer: [
         { id: 'f-weather', label: 'കാലാവസ്ഥ & സ്പ്രേ', query: 'ഇന്നത്തെ കാലാവസ്ഥയും സ്പ്രേ സമയവും എങ്ങനെയാണ്?', icon: 'partly-sunny-outline' },
+        { id: 'f-safe', label: 'സുരക്ഷിത വിളവെടുപ്പ് പരിശോധന', query: 'Can I harvest Plot 2? Safe harvest status', icon: 'shield-checkmark-outline' },
         { id: 'f-auction', label: 'ലേല ബ്രേക്ക്-ഈവൻ', query: 'auction 440 per crate 40 crates tomato', icon: 'hammer-outline' },
-        { id: 'f-scheme', label: 'പിഎം-കിസാൻ', query: 'പിഎം-കിസാൻ പദ്ധതിയെക്കുറിച്ച് പറയൂ', icon: 'document-text-outline' },
         { id: 'f-tempo', label: 'ടെമ്പോ ഷെയർ കണക്ക്', query: 'Akshay 12 crates, Ravi 18 crates, tempo 1500', icon: 'car-outline' },
+        { id: 'f-scheme', label: 'പിഎം-കിസാൻ', query: 'പിഎം-കിസാൻ പദ്ധതിയെക്കുറിച്ച് പറയൂ', icon: 'document-text-outline' },
       ],
       retail: [
         { id: 'r-galla', label: 'ഇന്നത്തെ ഗല്ല', query: 'ഇന്നത്തെ ഗല്ല ആകെ വിൽപ്പന എത്ര?', icon: 'cash-outline' },
         { id: 'r-witness', label: 'വോയ്സ് ഖാത സാക്ഷ്യം', query: 'Ramesh 2 crates onion 900 credit', icon: 'shield-checkmark-outline' },
+        { id: 'r-crates', label: 'ഒഴിഞ്ഞ ക്രേറ്റ് ബാക്കി', query: 'Pending crates list', icon: 'cube-outline' },
         { id: 'r-shield', label: '3-വിൻഡോ വില ഷീൽഡ്', query: 'bought 40 kg tomato at 22, 30 kg banana at 38', icon: 'sunny-outline' },
         { id: 'r-khata', label: 'ബാക്കി ഖാത', query: 'ബാക്കി ഖാത കാണിക്കൂ', icon: 'people-outline' },
       ],
       wholesaler: [
+        { id: 'w-bridge', label: 'അതിർത്തി ട്രേഡ് ബ്രിഡ്ജ്', query: 'Open trade bridge', icon: 'swap-horizontal-outline' },
+        { id: 'w-crates', label: 'ഒഴിഞ്ഞ ക്രേറ്റ് കണക്ക്', query: 'Sent 20 crates tomato to Ravi, he returned 12 empty', icon: 'cube-outline' },
         { id: 'w-patti', label: 'ടോക്കിംഗ് പട്ടി ഓഡിറ്റ്', query: '20 crates @ 450, 8% comm, 300 transport', icon: 'calculator-outline' },
         { id: 'w-rates', label: 'സവാള & തക്കാളി മാർക്കറ്റ്', query: 'സവാള തക്കാളി മാർക്കറ്റ് നിരക്ക് എത്ര?', icon: 'pricetag-outline' },
-        { id: 'w-spoilage', label: 'ചൂട് / സംഭരണ ജാഗ്രത', query: 'ഇന്നത്തെ ചൂടും കാലാവസ്ഥയും പരിശോധിക്കൂ', icon: 'thermometer-outline' },
         { id: 'w-witness', label: 'വോയ്സ് ഖാത സാക്ഷ്യം', query: 'Suresh 3 crates tomato 1200 credit', icon: 'shield-checkmark-outline' },
       ],
       market: [
+        { id: 'm-bridge', label: 'അതിർത്തി ട്രേഡ് ബ്രിഡ്ജ്', query: 'Open trade bridge', icon: 'swap-horizontal-outline' },
         { id: 'm-nearby', label: 'സമീപ എപിഎംസി നിരക്കുകൾ', query: 'സമീപ മാർക്കറ്റ് നിരക്കുകൾ', icon: 'location-outline' },
+        { id: 'm-crates', label: 'ഒഴിഞ്ഞ ക്രേറ്റ് ബാക്കി', query: 'Pending crates list', icon: 'cube-outline' },
         { id: 'm-compare', label: '3 സമീപ മാർക്കറ്റ് താരതമ്യം', query: 'Compare 3 nearby markets for tomato price', icon: 'git-compare-outline' },
         { id: 'm-board', label: '3-വിൻഡോ റേറ്റ് ബോർഡ്', query: 'bought 40 kg tomato at 22, 30 kg banana at 38', icon: 'clipboard-outline' },
-        { id: 'm-tempo', label: 'ടെമ്പോ ഷെയർ കണക്ക്', query: 'Akshay 12 crates, Ravi 18 crates, tempo 1500', icon: 'car-outline' },
       ],
     },
   },
@@ -860,6 +996,17 @@ const UI_STRINGS: Record<VaaniLang, VaaniUiStrings> = {
     khataSavedBtn: 'खाता में सेव हो गया',
     khataSavedToast: 'ग्राहक खाता में उधार सेव हो गया।',
     khataSlipBtn: 'व्हाट्सएप उधार पर्ची',
+    tradeBridgeBtn: 'ट्रेड ब्रिज',
+    crateCardTitle: 'खाली क्रेट व बारदाना हिसाब',
+    crateConfirmBtn: 'पुष्टि करें और क्रेट लेजर में सेव करें',
+    crateSavedBtn: 'क्रेट लेजर में सेव हो गया',
+    crateSavedToast: 'क्रेट हिसाब सेव हो गया।',
+    crateReminderBtn: 'व्हाट्सएप क्रेट रिमाइंडर',
+    crateSentLabel: 'भेजे गए',
+    crateReturnedLabel: 'वापस',
+    cratePendingLabel: 'बकाया',
+    safeHarvestOpenQrBtn: 'क्यूआर पासपोर्ट खोलें',
+    speakBuyerPassportLabel: 'खरीदार की भाषा में सुनें:',
     sharedToast: 'व्हाट्सएप / शेयर से भेजा गया।',
     copiedToast: 'शेयर करने के लिए कॉपी किया गया।',
     sourcesLabel: 'स्रोत',
@@ -900,6 +1047,8 @@ const UI_STRINGS: Record<VaaniLang, VaaniUiStrings> = {
       logsLabel: 'एंट्री',
       itemsLabel: 'आइटम',
       exp7dPrefix: '7 दिन का खर्च:',
+      crates: 'बकाया क्रेट',
+      crateRiskPrefix: 'जमानत:',
     },
     roleLabels: {
       farmer: 'किसान',
@@ -915,32 +1064,37 @@ const UI_STRINGS: Record<VaaniLang, VaaniUiStrings> = {
       calculator: 'सटीक कैलकुलेटर',
       sample_rate: 'नजदीकी एपीएमसी भाव',
       offline_cache: 'ऑफ़लाइन कैश',
+      gemini_ai: 'बीएस वाणी एआई',
       guardrail: 'सीमा गाइड',
     },
     roleChips: {
       farmer: [
         { id: 'f-weather', label: 'लाइव मौसम व छिड़काव', query: 'आज का मौसम और छिड़काव का समय कैसा है?', icon: 'partly-sunny-outline' },
+        { id: 'f-safe', label: 'सुरक्षित कटाई जांच', query: 'Can I harvest Plot 2? Safe harvest status', icon: 'shield-checkmark-outline' },
         { id: 'f-auction', label: 'नीलामी ब्रेक-ईवन', query: 'auction 440 per crate 40 crates tomato', icon: 'hammer-outline' },
-        { id: 'f-scheme', label: 'पीएम-किसान', query: 'पीएम-किसान योजना के बारे में बताएं', icon: 'document-text-outline' },
         { id: 'f-tempo', label: 'टेम्पो शेयर हिसाब', query: 'Akshay 12 crates, Ravi 18 crates, tempo 1500', icon: 'car-outline' },
+        { id: 'f-scheme', label: 'पीएम-किसान', query: 'पीएम-किसान योजना के बारे में बताएं', icon: 'document-text-outline' },
       ],
       retail: [
         { id: 'r-galla', label: 'आज का गल्ला', query: 'आज का गल्ला कुल बिक्री कितनी है?', icon: 'cash-outline' },
         { id: 'r-witness', label: 'वॉइस खाता साक्षी', query: 'Ramesh 2 crates onion 900 credit', icon: 'shield-checkmark-outline' },
+        { id: 'r-crates', label: 'खाली क्रेट बकाया', query: 'Pending crates list', icon: 'cube-outline' },
         { id: 'r-shield', label: '3-विंडो रेट शील्ड', query: 'bought 40 kg tomato at 22, 30 kg banana at 38', icon: 'sunny-outline' },
         { id: 'r-khata', label: 'बकाया खाता', query: 'ग्राहकों का बकाया खाता दिखाएं', icon: 'people-outline' },
       ],
       wholesaler: [
+        { id: 'w-bridge', label: 'बॉर्डर ट्रेड ब्रिज', query: 'Open trade bridge', icon: 'swap-horizontal-outline' },
+        { id: 'w-crates', label: 'खाली क्रेट हिसाब', query: 'Sent 20 crates tomato to Ravi, he returned 12 empty', icon: 'cube-outline' },
         { id: 'w-patti', label: 'टॉकिंग पट्टी ऑडिट', query: '20 crates @ 450, 8% comm, 300 transport', icon: 'calculator-outline' },
         { id: 'w-rates', label: 'प्याज व टमाटर मंडी', query: 'प्याज और टमाटर का मंडी भाव बताएं', icon: 'pricetag-outline' },
-        { id: 'w-spoilage', label: 'गर्मी / खराब होने का अलर्ट', query: 'आज की गर्मी और मौसम जांचें', icon: 'thermometer-outline' },
         { id: 'w-witness', label: 'वॉइस खाता साक्षी', query: 'Suresh 3 crates tomato 1200 credit', icon: 'shield-checkmark-outline' },
       ],
       market: [
+        { id: 'm-bridge', label: 'बॉर्डर ट्रेड ब्रिज', query: 'Open trade bridge', icon: 'swap-horizontal-outline' },
         { id: 'm-nearby', label: 'नजदीकी एपीएमसी सब्जी व फल', query: 'नजदीकी मंडी भाव दिखाएं', icon: 'location-outline' },
+        { id: 'm-crates', label: 'खाली क्रेट बकाया', query: 'Pending crates list', icon: 'cube-outline' },
         { id: 'm-compare', label: '3 नजदीकी मंडी तुलना', query: 'Compare 3 nearby markets for tomato price', icon: 'git-compare-outline' },
         { id: 'm-board', label: '3-विंडो रेट बोर्ड', query: 'bought 40 kg tomato at 22, 30 kg banana at 38', icon: 'clipboard-outline' },
-        { id: 'm-tempo', label: 'टेम्पो शेयर हिसाब', query: 'Akshay 12 crates, Ravi 18 crates, tempo 1500', icon: 'car-outline' },
       ],
     },
   },
@@ -971,6 +1125,10 @@ export interface VaaniAssistantScreenProps {
   db?: SQLite.SQLiteDatabase | null;
   ownerId?: string | null;
   workspaceId?: string;
+  workspaceName?: string;
+  farmProfile?: FarmProfile | null;
+  crops?: Crop[];
+  isMobile?: boolean;
   lg?: boolean;
   horizontalPadding?: number;
   contentMaxWidth?: number;
@@ -981,9 +1139,14 @@ export interface VaaniAssistantScreenProps {
 }
 
 export function VaaniAssistantScreen({
+  appLanguage = 'en',
   db = null,
   ownerId = null,
   workspaceId = 'default',
+  workspaceName = '',
+  farmProfile = null,
+  crops = [],
+  isMobile = true,
   lg = false,
   horizontalPadding = 14,
   contentMaxWidth = 1120,
@@ -998,7 +1161,7 @@ export function VaaniAssistantScreen({
   const selectedLang = langCtx.vaaniLang;
   const [selectedRole, setSelectedRole] = useState<VaaniRole>('farmer');
   const [autoSpeak, setAutoSpeak] = useState(true);
-  const [autoListenOnOpen, setAutoListenOnOpen] = useState(false);
+  const [autoListenOnOpen, setAutoListenOnOpen] = useState(DEFAULT_AUTO_LISTEN_ON_OPEN);
   const [liveTalk, setLiveTalk] = useState(false);
   const [awaitingConfirmation, setAwaitingConfirmation] = useState(false);
   const [slowSpeech, setSlowSpeech] = useState(false);
@@ -1015,6 +1178,8 @@ export function VaaniAssistantScreen({
     latestDiaryTitle: null,
     rateBookCount: 0,
     weekExpensesTotal: 0,
+    pendingCratesCount: 0,
+    pendingCratesValue: 0,
   });
   const [inputText, setInputText] = useState('');
   const [isThinking, setIsThinking] = useState(false);
@@ -1026,6 +1191,12 @@ export function VaaniAssistantScreen({
   const [savingKhataId, setSavingKhataId] = useState<string | null>(null);
   const [savedFarmLogIds, setSavedFarmLogIds] = useState<Record<string, boolean>>({});
   const [savingFarmLogId, setSavingFarmLogId] = useState<string | null>(null);
+  const [savedCrateIds, setSavedCrateIds] = useState<Record<string, boolean>>({});
+  const [savingCrateId, setSavingCrateId] = useState<string | null>(null);
+  const [showTradeBridge, setShowTradeBridge] = useState(false);
+  const [bridgeInitialBuyerLang, setBridgeInitialBuyerLang] = useState<VaaniLang | null>(null);
+  const [showPassportModal, setShowPassportModal] = useState(false);
+  const [passportInitialCrop, setPassportInitialCrop] = useState<string | undefined>(undefined);
   const [statusBanner, setStatusBanner] = useState<{ kind: 'success' | 'info' | 'error'; text: string } | null>(null);
 
   const scrollRef = useRef<ScrollView | null>(null);
@@ -1043,10 +1214,13 @@ export function VaaniAssistantScreen({
   const savedKhataIdsRef = useRef(savedKhataIds);
   const savedFinanceIdsRef = useRef(savedFinanceIds);
   const savedFarmLogIdsRef = useRef(savedFarmLogIds);
+  const savedCrateIdsRef = useRef(savedCrateIds);
   const scheduledReminderIdsRef = useRef(scheduledReminderIds);
   const hasManualLangRef = useRef(langCtx.manualLanguageOverride);
   const applyAutoLangRef = useRef(langCtx.applyAutoDetectedLanguage);
   const setVaaniLangRef = useRef(langCtx.setVaaniLang);
+  const locationReadyRef = useRef(false);
+  const onLocationReadyRef = useRef<(() => void) | null>(null);
 
   const speechRate = slowSpeech ? VAANI_RATE_SLOW : VAANI_RATE_NORMAL;
 
@@ -1108,8 +1282,13 @@ export function VaaniAssistantScreen({
       setUserLocation(liveLoc);
       // Auto-switch BOTH app-wide and Vaani language when real GPS resolves and user hasn't manually overridden
       if (!hasManualLangRef.current && liveLoc.source === 'gps') {
+        selectedLangRef.current = liveLoc.autoLang;
         applyAutoLangRef.current(mapVaaniLangToAppLang(liveLoc.autoLang), liveLoc.state);
       }
+      locationReadyRef.current = true;
+      const pendingCb = onLocationReadyRef.current;
+      onLocationReadyRef.current = null;
+      pendingCb?.();
     })();
     return () => {
       alive = false;
@@ -1163,6 +1342,10 @@ export function VaaniAssistantScreen({
   useEffect(() => {
     savedFarmLogIdsRef.current = savedFarmLogIds;
   }, [savedFarmLogIds]);
+
+  useEffect(() => {
+    savedCrateIdsRef.current = savedCrateIds;
+  }, [savedCrateIds]);
 
   useEffect(() => {
     scheduledReminderIdsRef.current = scheduledReminderIds;
@@ -1275,31 +1458,91 @@ export function VaaniAssistantScreen({
   const handleConfirmFarmLogRef = useRef<
     (messageId: string, bundle: SuggestedFarmLogBundle) => Promise<void>
   >(async () => {});
+  const handleConfirmCrateRef = useRef<
+    (messageId: string, entry: SuggestedCrateEntry) => Promise<void>
+  >(async () => {});
   const handleScheduleReminderRef = useRef<
     (messageId: string, reminder: SuggestedReminder) => Promise<void>
   >(async () => {});
   const handleShareTextRef = useRef<(title: string, text: string) => Promise<void>>(async () => {});
 
-  // Hands-Free Smart Ear Launch (deep link bsdiary://vaani or bsdiary://muddy-hands or native Auto-Listen)
+  // Hands-Free "Hey Google, open BS Vaani" Launch Greeting & Auto-Listening
+  // Waits up to 1200ms max for GPS/language resolution, guards with session ref & AppState,
+  // speaks warm localized greeting, then opens mic 350ms after greeting finishes.
   useEffect(() => {
     if (!autoStartSmartEar) return;
-    const timer = setTimeout(() => {
+    if (hasGreetedThisSessionRef.current) {
+      onConsumeAutoStart?.();
+      return;
+    }
+
+    let cancelled = false;
+    let deadlineTimer: ReturnType<typeof setTimeout> | null = null;
+    let micResumeTimer: ReturnType<typeof setTimeout> | null = null;
+
+    const triggerGreeting = () => {
+      if (cancelled || hasGreetedThisSessionRef.current) return;
+      if (AppState.currentState !== 'active') return;
+      hasGreetedThisSessionRef.current = true;
+      onLocationReadyRef.current = null;
+      if (deadlineTimer) {
+        clearTimeout(deadlineTimer);
+        deadlineTimer = null;
+      }
+
       liveTalkRef.current = true;
       setLiveTalk(true);
       setAutoSpeak(true);
+
       const lang = selectedLangRef.current;
-      const greet = getTestAudioPhrase(lang);
+      const greeting = LAUNCH_GREETING_BY_LANG[lang] || LAUNCH_GREETING_BY_LANG['en-IN'];
       voice.speakMessage(
         `vaani-launch-${Date.now()}`,
-        greet,
+        greeting,
         lang,
         speechRateRef.current,
-        undefined,
-        true
+        () => {
+          if (cancelled || !liveTalkRef.current || AppState.currentState !== 'active') return;
+          micResumeTimer = setTimeout(() => {
+            micResumeTimer = null;
+            if (!cancelled && liveTalkRef.current && AppState.currentState === 'active') {
+              void voice.startListening(selectedLangRef.current);
+            }
+          }, 350);
+        },
+        false
       );
       onConsumeAutoStart?.();
-    }, 350);
-    return () => clearTimeout(timer);
+    };
+
+    const appStateSub = AppState.addEventListener('change', (nextState) => {
+      if (nextState !== 'active') {
+        if (deadlineTimer) {
+          clearTimeout(deadlineTimer);
+          deadlineTimer = null;
+        }
+        if (micResumeTimer) {
+          clearTimeout(micResumeTimer);
+          micResumeTimer = null;
+        }
+        onLocationReadyRef.current = null;
+      }
+    });
+
+    if (locationReadyRef.current) {
+      deadlineTimer = setTimeout(triggerGreeting, 120);
+    } else {
+      onLocationReadyRef.current = triggerGreeting;
+      deadlineTimer = setTimeout(triggerGreeting, 1200);
+    }
+
+    return () => {
+      cancelled = true;
+      onLocationReadyRef.current = null;
+      if (deadlineTimer) clearTimeout(deadlineTimer);
+      if (micResumeTimer) clearTimeout(micResumeTimer);
+      appStateSub.remove();
+    };
   }, [autoStartSmartEar, onConsumeAutoStart, voice]);
 
   const handleSubmitQuery = useCallback(
@@ -1346,6 +1589,9 @@ export function VaaniAssistantScreen({
           const hasPendingFarmLog =
             Boolean(latestAssistant.suggestedFarmLog) &&
             !savedFarmLogIdsRef.current[latestAssistant.id];
+          const hasPendingCrate =
+            Boolean(latestAssistant.suggestedCrateEntry) &&
+            !savedCrateIdsRef.current[latestAssistant.id];
           const hasPendingReminder =
             Boolean(latestAssistant.suggestedReminder) &&
             !scheduledReminderIdsRef.current[latestAssistant.id];
@@ -1361,7 +1607,7 @@ export function VaaniAssistantScreen({
 
           if (
             voiceCmd === 'confirm' &&
-            (hasPendingKhata || hasPendingFinance || hasPendingFarmLog || hasPendingReminder)
+            (hasPendingKhata || hasPendingFinance || hasPendingFarmLog || hasPendingCrate || hasPendingReminder)
           ) {
             awaitingConfirmationRef.current = false;
             setAwaitingConfirmation(false);
@@ -1374,6 +1620,14 @@ export function VaaniAssistantScreen({
             setMessages((prev) => [...prev, userMsg]);
             scrollToBottom();
 
+            if (hasPendingCrate && latestAssistant.suggestedCrateEntry) {
+              clearPendingSlot();
+              await handleConfirmCrateRef.current(
+                latestAssistant.id,
+                latestAssistant.suggestedCrateEntry
+              );
+              return;
+            }
             if (hasPendingFarmLog && latestAssistant.suggestedFarmLog) {
               clearPendingSlot();
               await handleConfirmFarmLogRef.current(
@@ -1408,7 +1662,7 @@ export function VaaniAssistantScreen({
             }
           }
 
-          if (voiceCmd === 'cancel' && (hasPendingKhata || hasPendingFinance || hasPendingFarmLog)) {
+          if (voiceCmd === 'cancel' && (hasPendingKhata || hasPendingFinance || hasPendingFarmLog || hasPendingCrate)) {
             awaitingConfirmationRef.current = false;
             setAwaitingConfirmation(false);
             clearPendingSlot();
@@ -1500,6 +1754,8 @@ export function VaaniAssistantScreen({
           suggestedFinanceEntry: reply.suggestedFinanceEntry,
           suggestedKhataEntry: reply.suggestedKhataEntry,
           suggestedFarmLog: reply.suggestedFarmLog,
+          suggestedCrateEntry: reply.suggestedCrateEntry,
+          suggestedSafeHarvest: reply.suggestedSafeHarvest,
           auditStatus: reply.auditStatus,
           pattiAudit: reply.pattiAudit,
           shareText: reply.shareText,
@@ -1511,6 +1767,11 @@ export function VaaniAssistantScreen({
 
         setMessages((prev) => [...prev, assistantMsg]);
         scrollToBottom();
+
+        if (reply.openNegotiationBridge) {
+          setBridgeInitialBuyerLang(reply.openNegotiationBridge.buyerLang ?? null);
+          setShowTradeBridge(true);
+        }
 
         const shouldAutoResumeListening = liveTalkRef.current || needsFollowUp;
         if (autoSpeakRef.current) {
@@ -1610,6 +1871,8 @@ export function VaaniAssistantScreen({
             suggestedFinanceEntry: updated.suggestedFinanceEntry ?? m.suggestedFinanceEntry,
             suggestedKhataEntry: updated.suggestedKhataEntry ?? m.suggestedKhataEntry,
             suggestedFarmLog: updated.suggestedFarmLog ?? m.suggestedFarmLog,
+            suggestedCrateEntry: updated.suggestedCrateEntry ?? m.suggestedCrateEntry,
+            suggestedSafeHarvest: updated.suggestedSafeHarvest ?? m.suggestedSafeHarvest,
             auditStatus: updated.auditStatus,
             pattiAudit: updated.pattiAudit,
             shareText: updated.shareText,
@@ -1884,6 +2147,57 @@ export function VaaniAssistantScreen({
     [onShowAlert, showBanner]
   );
 
+  const handleConfirmCrateEntry = useCallback(
+    async (messageId: string, entry: SuggestedCrateEntry) => {
+      const lang = selectedLangRef.current;
+      const ui = UI_STRINGS[lang];
+      if (!db) {
+        showBanner('error', ui.financeDbUnavailable);
+        onShowAlert?.(ui.assistantTitle, ui.financeDbUnavailable);
+        return;
+      }
+      if (savedCrateIds[messageId] || savingCrateId === messageId) return;
+
+      setSavingCrateId(messageId);
+      try {
+        await saveConfirmedCrateEntry(db, entry, ownerId, workspaceId);
+        setSavedCrateIds((prev) => ({ ...prev, [messageId]: true }));
+        awaitingConfirmationRef.current = false;
+        setAwaitingConfirmation(false);
+        onFinanceSaved?.();
+        void refreshSavedStrip();
+        const confirmLine = `${ui.crateSavedToast} (${entry.partyName})`;
+        showBanner('success', confirmLine);
+        if (autoSpeakRef.current) {
+          voice.speakMessage(
+            `crate-saved-${messageId}`,
+            confirmLine,
+            lang,
+            speechRateRef.current,
+            undefined,
+            liveTalkRef.current
+          );
+        }
+      } catch {
+        showBanner('error', ui.financeDbUnavailable);
+      } finally {
+        setSavingCrateId(null);
+      }
+    },
+    [
+      db,
+      onFinanceSaved,
+      onShowAlert,
+      ownerId,
+      refreshSavedStrip,
+      savedCrateIds,
+      savingCrateId,
+      showBanner,
+      voice,
+      workspaceId,
+    ]
+  );
+
   useEffect(() => {
     handleConfirmKhataRef.current = handleConfirmKhataEntry;
   }, [handleConfirmKhataEntry]);
@@ -1895,6 +2209,10 @@ export function VaaniAssistantScreen({
   useEffect(() => {
     handleConfirmFarmLogRef.current = handleConfirmFarmLog;
   }, [handleConfirmFarmLog]);
+
+  useEffect(() => {
+    handleConfirmCrateRef.current = handleConfirmCrateEntry;
+  }, [handleConfirmCrateEntry]);
 
   useEffect(() => {
     handleScheduleReminderRef.current = handleScheduleReminder;
@@ -2044,6 +2362,23 @@ export function VaaniAssistantScreen({
               />
               <Text style={[styles.controlPillText, liveTalk ? styles.controlPillTextActive : { color: PRIMARY_GREEN }]}>
                 {liveTalk ? ui.liveTalkOn : ui.liveTalkOff}
+              </Text>
+            </TouchableOpacity>
+
+            <TouchableOpacity
+              style={[styles.controlPill, styles.tradeBridgePill]}
+              onPress={() => {
+                unlockWebAudio();
+                voice.stopAudio();
+                setBridgeInitialBuyerLang(null);
+                setShowTradeBridge(true);
+              }}
+              accessibilityRole="button"
+              accessibilityLabel={ui.tradeBridgeBtn}
+            >
+              <Ionicons name="swap-horizontal" size={14} color="#FFFFFF" />
+              <Text style={[styles.controlPillText, styles.controlPillTextActive]}>
+                {ui.tradeBridgeBtn}
               </Text>
             </TouchableOpacity>
 
@@ -2328,6 +2663,38 @@ export function VaaniAssistantScreen({
                 {ui.savedStripLabels.exp7dPrefix} {formatINR(savedSnapshot.weekExpensesTotal)}
               </Text>
             </TouchableOpacity>
+
+            <TouchableOpacity
+              style={styles.savedBox}
+              onPress={() => {
+                unlockWebAudio();
+                void handleSubmitQuery('Pending crates list', {
+                  preserveSelectedLang: true,
+                });
+              }}
+              accessibilityRole="button"
+              accessibilityLabel={ui.savedStripLabels.crates}
+            >
+              <View style={styles.savedBoxTop}>
+                <Ionicons name="cube-outline" size={13} color="#B45309" />
+                <Text style={styles.savedBoxLabel} numberOfLines={1}>
+                  {ui.savedStripLabels.crates}
+                </Text>
+              </View>
+              <Text
+                style={[
+                  styles.savedBoxValue,
+                  savedSnapshot.pendingCratesCount > 0 && { color: '#B45309' },
+                ]}
+                numberOfLines={1}
+              >
+                {savedSnapshot.pendingCratesCount}{' '}
+                {localizeContainerWord('crate', selectedLang, savedSnapshot.pendingCratesCount)}
+              </Text>
+              <Text style={styles.savedBoxMeta} numberOfLines={1}>
+                {ui.savedStripLabels.crateRiskPrefix} {formatINR(savedSnapshot.pendingCratesValue)}
+              </Text>
+            </TouchableOpacity>
           </ScrollView>
         </View>
 
@@ -2353,6 +2720,8 @@ export function VaaniAssistantScreen({
             const khataSaving = savingKhataId === msg.id;
             const farmLogSaved = Boolean(savedFarmLogIds[msg.id]);
             const farmLogSaving = savingFarmLogId === msg.id;
+            const crateSaved = Boolean(savedCrateIds[msg.id]);
+            const crateSaving = savingCrateId === msg.id;
 
             if (isUser) {
               return (
@@ -2498,6 +2867,167 @@ export function VaaniAssistantScreen({
                           </Text>
                         </View>
                         <Text style={styles.auditBannerDetail}>{msg.pattiAudit.detail}</Text>
+                      </View>
+                    );
+                  })()}
+
+                  {/* Ghost Crate & Bardana Custody Confirm Card */}
+                  {msg.suggestedCrateEntry && (
+                    <View style={styles.khataWitnessCard}>
+                      <View style={styles.reminderHeader}>
+                        <Ionicons name="cube-outline" size={19} color="#B45309" />
+                        <Text style={styles.reminderTitle}>{ui.crateCardTitle}</Text>
+                      </View>
+                      <View style={styles.financeMetaRow}>
+                        <Text style={[styles.financeAmountText, { color: '#B45309' }, largeText && { fontSize: 22 }]}>
+                          {msg.suggestedCrateEntry.netPendingDelta > 0
+                            ? `${msg.suggestedCrateEntry.netPendingDelta} ${localizeContainerWord(msg.suggestedCrateEntry.containerType, selectedLang, msg.suggestedCrateEntry.netPendingDelta)}`
+                            : `${msg.suggestedCrateEntry.qtyReturned} ${localizeContainerWord(msg.suggestedCrateEntry.containerType, selectedLang, msg.suggestedCrateEntry.qtyReturned)}`}
+                        </Text>
+                        <View style={styles.financeCatPill}>
+                          <Text style={styles.financeCatText}>
+                            {msg.suggestedCrateEntry.partyName}
+                          </Text>
+                        </View>
+                      </View>
+                      <Text style={styles.reminderDetail}>
+                        {ui.crateSentLabel}: {msg.suggestedCrateEntry.qtyOut} • {ui.crateReturnedLabel}: {msg.suggestedCrateEntry.qtyReturned}
+                        {msg.suggestedCrateEntry.depositAtRisk > 0
+                          ? ` • ${ui.cratePendingLabel}: ${formatINR(msg.suggestedCrateEntry.depositAtRisk)}`
+                          : ''}
+                      </Text>
+                      <View style={styles.khataActionsRow}>
+                        <TouchableOpacity
+                          style={[
+                            styles.reminderActionBtn,
+                            { flex: 1 },
+                            crateSaved && styles.reminderActionBtnDone,
+                          ]}
+                          onPress={() => {
+                            unlockWebAudio();
+                            void handleConfirmCrateEntry(msg.id, msg.suggestedCrateEntry!);
+                          }}
+                          disabled={crateSaved || crateSaving}
+                          accessibilityRole="button"
+                          accessibilityLabel={ui.crateConfirmBtn}
+                        >
+                          {crateSaving ? (
+                            <ActivityIndicator size="small" color="#FFFFFF" />
+                          ) : (
+                            <Ionicons
+                              name={crateSaved ? 'checkmark-circle' : 'save-outline'}
+                              size={16}
+                              color="#FFFFFF"
+                            />
+                          )}
+                          <Text style={[styles.reminderActionText, largeText && { fontSize: 14 }]}>
+                            {crateSaved ? ui.crateSavedBtn : ui.crateConfirmBtn}
+                          </Text>
+                        </TouchableOpacity>
+
+                        {msg.suggestedCrateEntry.depositAtRisk > 0 && (
+                          <TouchableOpacity
+                            style={styles.khataWhatsappBtn}
+                            onPress={() =>
+                              void handleShareRawText(
+                                ui.crateReminderBtn,
+                                msg.suggestedCrateEntry!.reminderSlipText
+                              )
+                            }
+                            accessibilityRole="button"
+                            accessibilityLabel={ui.crateReminderBtn}
+                          >
+                            <Ionicons name="logo-whatsapp" size={16} color={PRIMARY_GREEN} />
+                            <Text style={styles.khataWhatsappBtnText}>{ui.crateReminderBtn}</Text>
+                          </TouchableOpacity>
+                        )}
+                      </View>
+                    </View>
+                  )}
+
+                  {/* Voice-Locked Safe-Harvest PHI Warning / Verified Talking QR Passport Card */}
+                  {msg.suggestedSafeHarvest && (() => {
+                    const sh = msg.suggestedSafeHarvest;
+                    const isWarn = sh.status === 'warning';
+                    return (
+                      <View
+                        style={[
+                          styles.safeHarvestCard,
+                          isWarn ? styles.safeHarvestCardWarn : styles.safeHarvestCardSafe,
+                        ]}
+                      >
+                        <View style={styles.reminderHeader}>
+                          <Ionicons
+                            name={isWarn ? 'warning' : 'shield-checkmark'}
+                            size={19}
+                            color={isWarn ? '#C62828' : PRIMARY_GREEN}
+                          />
+                          <Text
+                            style={[
+                              styles.reminderTitle,
+                              { color: isWarn ? '#B71C1C' : PRIMARY_GREEN },
+                            ]}
+                          >
+                            {sh.title}
+                          </Text>
+                        </View>
+                        <Text style={styles.reminderDetail}>{sh.detail}</Text>
+
+                        {/* 1-Tap Open QR Safe-Harvest Passport Modal */}
+                        <TouchableOpacity
+                          style={[
+                            styles.reminderActionBtn,
+                            isWarn && { backgroundColor: '#B45309' },
+                          ]}
+                          onPress={() => {
+                            unlockWebAudio();
+                            setPassportInitialCrop(sh.cropName);
+                            setShowPassportModal(true);
+                          }}
+                          accessibilityRole="button"
+                          accessibilityLabel={ui.safeHarvestOpenQrBtn}
+                        >
+                          <Ionicons name="qr-code-outline" size={16} color="#FFFFFF" />
+                          <Text style={styles.reminderActionText}>
+                            {ui.safeHarvestOpenQrBtn}
+                          </Text>
+                        </TouchableOpacity>
+
+                        {/* Speak Buyer Passport in ANY of the 7 Languages */}
+                        <View style={styles.buyerPassportWrap}>
+                          <Text style={styles.buyerPassportLabel}>
+                            {ui.speakBuyerPassportLabel}
+                          </Text>
+                          <ScrollView
+                            horizontal
+                            showsHorizontalScrollIndicator={false}
+                            contentContainerStyle={styles.buyerPassportPills}
+                          >
+                            {LANGUAGE_PILLS.map((pill) => (
+                              <TouchableOpacity
+                                key={`${msg.id}-bp-${pill.lang}`}
+                                style={styles.buyerPassportPill}
+                                onPress={() => {
+                                  unlockWebAudio();
+                                  const spoken =
+                                    sh.buyerPassportTexts[pill.lang] ||
+                                    sh.buyerPassportTexts['en-IN'];
+                                  voice.speakMessage(
+                                    `${msg.id}-bp-${pill.lang}-${Date.now()}`,
+                                    spoken,
+                                    pill.lang,
+                                    speechRate
+                                  );
+                                }}
+                                accessibilityRole="button"
+                                accessibilityLabel={`${ui.speakBuyerPassportLabel} ${pill.label}`}
+                              >
+                                <Ionicons name="volume-high-outline" size={13} color={PRIMARY_GREEN} />
+                                <Text style={styles.buyerPassportPillText}>{pill.label}</Text>
+                              </TouchableOpacity>
+                            ))}
+                          </ScrollView>
+                        </View>
                       </View>
                     );
                   })()}
@@ -3019,6 +3549,36 @@ export function VaaniAssistantScreen({
           </TouchableOpacity>
         </View>
       </View>
+
+      <NegotiationBridgeModal
+        visible={showTradeBridge}
+        uiLang={selectedLang}
+        initialBuyerLang={bridgeInitialBuyerLang}
+        db={db}
+        ownerId={ownerId}
+        workspaceId={workspaceId}
+        userLocation={userLocation}
+        onDealSaved={() => {
+          onFinanceSaved?.();
+          void refreshSavedStrip();
+        }}
+        onClose={() => setShowTradeBridge(false)}
+      />
+
+      <SafeHarvestPassportModal
+        visible={showPassportModal}
+        isMobile={isMobile}
+        db={db}
+        workspaceId={workspaceId}
+        workspaceName={workspaceName}
+        farmProfile={farmProfile}
+        crops={crops}
+        initialCropName={passportInitialCrop}
+        t={copy[appLanguage]}
+        language={appLanguage}
+        onClose={() => setShowPassportModal(false)}
+        onError={(msg) => showBanner('error', msg)}
+      />
     </KeyboardAvoidingView>
   );
 }
@@ -3144,6 +3704,54 @@ const styles = StyleSheet.create({
   controlPillLiveTalkActive: {
     backgroundColor: '#00695C',
     borderColor: '#00695C',
+  },
+  tradeBridgePill: {
+    backgroundColor: '#0D47A1',
+    borderColor: '#0D47A1',
+  },
+  safeHarvestCard: {
+    marginTop: 10,
+    padding: 11,
+    borderRadius: 12,
+    borderWidth: 1.5,
+    gap: 8,
+  },
+  safeHarvestCardWarn: {
+    backgroundColor: '#FFF5F5',
+    borderColor: '#EF9A9A',
+  },
+  safeHarvestCardSafe: {
+    backgroundColor: '#EDF8EE',
+    borderColor: '#81C784',
+  },
+  buyerPassportWrap: {
+    marginTop: 2,
+    gap: 6,
+  },
+  buyerPassportLabel: {
+    fontSize: 11,
+    fontWeight: '800',
+    color: INK,
+  },
+  buyerPassportPills: {
+    flexDirection: 'row',
+    gap: 6,
+  },
+  buyerPassportPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    paddingHorizontal: 9,
+    paddingVertical: 5,
+    borderRadius: 14,
+    backgroundColor: '#FFFFFF',
+    borderWidth: 1,
+    borderColor: '#B9D8BE',
+  },
+  buyerPassportPillText: {
+    fontSize: 11,
+    fontWeight: '700',
+    color: PRIMARY_GREEN,
   },
   controlPillSecondaryActive: {
     backgroundColor: LIGHT_GREEN,

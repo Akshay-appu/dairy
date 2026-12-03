@@ -1,4 +1,5 @@
 import * as SQLite from 'expo-sqlite';
+import { notifyDataChanged } from './dataChangeBus';
 import { todayDateString } from '../utils/format';
 import { uuidv4 } from '../utils/uuid';
 
@@ -709,6 +710,8 @@ export async function createSprayLog(
     createdAt
   );
 
+  notifyDataChanged('phi');
+
   return {
     id,
     workspaceId,
@@ -742,4 +745,5 @@ export async function deleteSprayLog(
   workspaceId: string = 'default'
 ): Promise<void> {
   await db.runAsync('DELETE FROM spray_logs WHERE id = ? AND workspaceId = ?', logId, workspaceId);
+  notifyDataChanged('phi');
 }

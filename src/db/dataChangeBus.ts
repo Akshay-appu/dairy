@@ -8,6 +8,8 @@ export type DataChangeScope =
   | 'crops'
   | 'harvests'
   | 'market'
+  | 'crates'
+  | 'phi'
   | 'profile'
   | 'backup'
   | 'all';

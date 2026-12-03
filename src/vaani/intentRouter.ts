@@ -1,11 +1,14 @@
 import { hasAuctionCopilotSignal } from './auctionCopilot';
+import { hasCrateCustodySignal } from './crateCustodyEngine';
 import { hasKhataWitnessSignal } from './khataWitness';
 import { detectLedgerQueryType } from './localLedgerService';
 import { lookupMandiPrice } from './mandiService';
 import { hasMuddyHandsFarmLogSignal } from './muddyHandsBridge';
+import { hasNegotiationBridgeSignal } from './negotiationBridge';
 import { hasPattiIntentSignal } from './pattiCalculator';
 import { parseQuickFinanceEntry } from './quickEntryParser';
 import { hasRateBoardSignal } from './rateBoardParser';
+import { hasSafeHarvestCheckSignal } from './safeHarvestGuard';
 import { normalizeSpeechQuery } from './speechNormalizer';
 import { hasSpoilageShieldSignal } from './spoilageShield';
 import { hasTempoPoolSignal } from './tempoPoolCalculator';
@@ -75,6 +78,21 @@ export function detectIntent(query: string): VaaniIntent {
   if (!normalized) return 'out_of_scope';
 
   const combined = `${normalized} ${raw.toLowerCase()}`;
+
+  // 0. Live Border-Mandi Negotiation Bridge ("open trade bridge", "negotiate in tamil")
+  if (hasNegotiationBridgeSignal(normalized, raw)) {
+    return 'negotiation_bridge';
+  }
+
+  // 0b. Voice-Locked Safe-Harvest PHI Check ("can I harvest plot 2", "safe harvest status")
+  if (hasSafeHarvestCheckSignal(normalized, raw)) {
+    return 'safe_harvest';
+  }
+
+  // 0c. Ghost Crate & Bardana Custody Tracker ("sent 20 crates to Ravi", "pending crates")
+  if (hasCrateCustodySignal(normalized, raw)) {
+    return 'crate_custody';
+  }
 
   // 1. Voice Khata Witness (counter credit entry with customer + amount)
   if (hasKhataWitnessSignal(normalized, raw)) {

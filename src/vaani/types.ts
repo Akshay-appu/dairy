@@ -19,6 +19,7 @@ export type TrustBadge =
   | 'calculator'
   | 'sample_rate'
   | 'offline_cache'
+  | 'gemini_ai'
   | 'guardrail';
 
 export type VaaniIntent =
@@ -37,6 +38,9 @@ export type VaaniIntent =
   | 'khata_witness'
   | 'tempo_pool'
   | 'farm_log'
+  | 'negotiation_bridge'
+  | 'crate_custody'
+  | 'safe_harvest'
   | 'ambiguous'
   | 'out_of_scope';
 
@@ -132,6 +136,32 @@ export interface SuggestedFarmLogBundle {
   totalFinanceAmount: number;
 }
 
+export interface SuggestedCrateEntry {
+  partyName: string;
+  containerType: 'crate' | 'gunny_bag' | 'tray';
+  cropNote: string;
+  qtyOut: number;
+  qtyReturned: number;
+  netPendingDelta: number;
+  depositPerUnit: number;
+  depositAtRisk: number;
+  reminderSlipText: string;
+}
+
+export interface SuggestedSafeHarvestCard {
+  status: 'warning' | 'safe';
+  cropName: string;
+  plotName: string | null;
+  chemicalName: string | null;
+  sprayDate: string | null;
+  phiDays: number | null;
+  safeHarvestDate: string | null;
+  remainingDays: number;
+  title: string;
+  detail: string;
+  buyerPassportTexts: Record<VaaniLang, string>;
+}
+
 export interface VaaniLocation {
   latitude: number;
   longitude: number;
@@ -155,6 +185,9 @@ export interface VaaniReply {
   suggestedFinanceEntry?: SuggestedFinanceEntry;
   suggestedKhataEntry?: SuggestedKhataEntry;
   suggestedFarmLog?: SuggestedFarmLogBundle;
+  suggestedCrateEntry?: SuggestedCrateEntry;
+  suggestedSafeHarvest?: SuggestedSafeHarvestCard;
+  openNegotiationBridge?: { buyerLang?: VaaniLang | null };
   auditStatus?: PattiAuditStatus;
   pattiAudit?: PattiAuditInfo;
   shareText?: string;
@@ -179,6 +212,8 @@ export interface ChatMessage {
   suggestedFinanceEntry?: SuggestedFinanceEntry;
   suggestedKhataEntry?: SuggestedKhataEntry;
   suggestedFarmLog?: SuggestedFarmLogBundle;
+  suggestedCrateEntry?: SuggestedCrateEntry;
+  suggestedSafeHarvest?: SuggestedSafeHarvestCard;
   auditStatus?: PattiAuditStatus;
   pattiAudit?: PattiAuditInfo;
   shareText?: string;

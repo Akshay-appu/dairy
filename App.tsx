@@ -2,7 +2,7 @@ import React, {
   useCallback, useEffect, useMemo, useRef, useState,
 } from 'react';
 import {
-  Platform, ScrollView, StatusBar, Text, TouchableOpacity, View,
+  AppState, Platform, ScrollView, StatusBar, Text, TouchableOpacity, View,
 } from 'react-native';
 import { SafeAreaProvider, useSafeAreaInsets, SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
@@ -214,12 +214,15 @@ function MainApp() {
     };
   }, [db, dbReady, refreshAllEntities]);
 
-  // Hands-Free "Auto-Listen on App Open" for native Android/iOS (OFF by default on web)
+  // Hands-Free "Hey Google, open BS Vaani" launch on native Android/iOS once SQLite DB initializes
+  const hasHandledLaunchAutoOpenRef = useRef(false);
   useEffect(() => {
-    if (Platform.OS === 'web') return;
+    if (Platform.OS === 'web' || !dbReady || hasHandledLaunchAutoOpenRef.current) return;
+    if (AppState.currentState !== 'active') return;
+    hasHandledLaunchAutoOpenRef.current = true;
     let alive = true;
     void loadVaaniPreferences().then(prefs => {
-      if (alive && prefs.autoListenOnOpen) {
+      if (alive && prefs.autoListenOnOpen && AppState.currentState === 'active') {
         setTab('Vaani');
         setVaaniAutoStart(true);
       }
@@ -227,7 +230,7 @@ function MainApp() {
     return () => {
       alive = false;
     };
-  }, []);
+  }, [dbReady]);
 
   // Shared lock between sync and account deletion: deletion sets this true
   // for its whole duration so neither the periodic sync interval nor a
@@ -567,6 +570,10 @@ function MainApp() {
             db={db}
             ownerId={ownerId}
             workspaceId={activeWsId}
+            workspaceName={workspaceName}
+            farmProfile={profile.profile}
+            crops={crops.items}
+            isMobile={isMobile}
             lg={lg}
             horizontalPadding={horizontalPadding}
             contentMaxWidth={contentMaxWidth}

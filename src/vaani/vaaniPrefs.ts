@@ -1,7 +1,14 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import { Platform } from 'react-native';
 import { VaaniLang, VaaniRole } from './types';
 
 export const VAANI_PREFS_STORAGE_KEY = '@bs_vaani_prefs_v1';
+
+/**
+ * Default Hands-Free Launch to ON on native Android/iOS (so "Hey Google, open BS Vaani"
+ * works immediately out of the box), and OFF on Web (respecting browser autoplay rules).
+ */
+export const DEFAULT_AUTO_LISTEN_ON_OPEN = Platform.OS !== 'web';
 
 export interface VaaniSavedReminder {
   id: string;
@@ -25,7 +32,7 @@ export interface VaaniPreferences {
 const DEFAULT_VAANI_PREFS: VaaniPreferences = {
   selectedRole: 'farmer',
   autoSpeak: true,
-  autoListenOnOpen: false,
+  autoListenOnOpen: DEFAULT_AUTO_LISTEN_ON_OPEN,
   slowSpeech: false,
   largeText: false,
   savedReminders: [],
@@ -66,7 +73,10 @@ export function sanitizeVaaniPreferences(raw: unknown): VaaniPreferences {
     ...(selectedLang ? { selectedLang } : {}),
     selectedRole,
     autoSpeak: typeof obj.autoSpeak === 'boolean' ? obj.autoSpeak : true,
-    autoListenOnOpen: typeof obj.autoListenOnOpen === 'boolean' ? obj.autoListenOnOpen : false,
+    autoListenOnOpen:
+      typeof obj.autoListenOnOpen === 'boolean'
+        ? obj.autoListenOnOpen
+        : DEFAULT_AUTO_LISTEN_ON_OPEN,
     slowSpeech: typeof obj.slowSpeech === 'boolean' ? obj.slowSpeech : false,
     largeText: typeof obj.largeText === 'boolean' ? obj.largeText : false,
     savedReminders,

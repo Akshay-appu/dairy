@@ -1,3 +1,5 @@
+import { defaultDepositForContainer } from '../db/crateCustodyRepo';
+import { todayDateString } from '../utils/format';
 import { parseAuctionQuery, runAuctionCopilot } from './auctionCopilot';
 import {
   buildCancelConfirmation,
@@ -8,6 +10,14 @@ import {
   setPendingSlot,
   tryResolvePendingSlot,
 } from './conversationEngine';
+import {
+  buildCrateCustodyReply,
+  buildCrateReminderSlip,
+} from './crateCustodyEngine';
+import {
+  askScopedGemini,
+  type GeminiBrainResult,
+} from './geminiBrain';
 import { detectIntent } from './intentRouter';
 import { buildKhataWitnessReply, parseKhataWitnessQuery } from './khataWitness';
 import {
@@ -24,6 +34,7 @@ import {
   extractPlaceFromQuery,
   geocodePlaceName,
   getUserLocation,
+  getVaaniLangNativeBadge,
   localizePlaceLabel,
 } from './locationService';
 import {
@@ -35,6 +46,7 @@ import {
   lookupMandiPrice,
   lookupMandiPrices,
 } from './mandiService';
+import { detectRequestedBridgeLanguage } from './negotiationBridge';
 import { getLocalizedUnits } from './vaaniI18n';
 import { buildMuddyHandsDraftReply } from './muddyHandsBridge';
 import {
@@ -56,6 +68,7 @@ import {
   formatRateBoardHint,
   parseRateBoardItems,
 } from './rateBoardParser';
+import { buildSafeHarvestCheckReply } from './safeHarvestGuard';
 import { normalizeSpeechQuery } from './speechNormalizer';
 import { runSpoilageShield } from './spoilageShield';
 import { parseTempoPoolQuery, runTempoPoolCalculator } from './tempoPoolCalculator';
@@ -406,6 +419,163 @@ function buildGuideReminder(docId: string, lang: VaaniLang): SuggestedReminder |
   }
 }
 
+function mapGeminiResultToVaaniReply(
+  result: GeminiBrainResult,
+  lang: VaaniLang,
+  skipSlotMutation: boolean
+): VaaniReply {
+  const today = todayDateString();
+  const base: VaaniReply = {
+    intent: 'guide',
+    text: result.reply,
+    spokenText: result.spokenReply || result.reply,
+    sources: [],
+    trustBadge: 'gemini_ai',
+  };
+
+  const p = result.payload || {};
+
+  if (result.action === 'save_finance' && p.amount && p.amount > 0) {
+    if (!skipSlotMutation) {
+      setPendingSlot('finance_confirm', { amount: p.amount }, 2);
+    }
+    return {
+      ...base,
+      intent: 'quick_entry',
+      suggestedFinanceEntry: {
+        type: p.financeType === 'income' ? 'income' : 'expense',
+        amount: p.amount,
+        category: p.category || (p.financeType === 'income' ? 'Produce Sale' : 'Farm Expense'),
+        date: today,
+        notes: p.note || result.reply.slice(0, 120),
+      },
+      expectsFollowUp: true,
+    };
+  }
+
+  if (result.action === 'save_khata' && p.amount && p.amount > 0 && p.partyName) {
+    const khataReply = buildKhataWitnessReply(
+      {
+        customerName: p.partyName,
+        amount: p.amount,
+        itemNote: p.note || p.category || 'Produce credit',
+        date: today,
+        witnessSlipText: '',
+      },
+      lang
+    );
+    if (!skipSlotMutation) {
+      setPendingSlot('khata_confirm', { amount: p.amount }, 2);
+    }
+    return {
+      ...base,
+      intent: 'khata_witness',
+      suggestedKhataEntry: khataReply.suggestedKhataEntry,
+      shareText: khataReply.shareText,
+      shareLabel: khataReply.shareLabel,
+      expectsFollowUp: true,
+    };
+  }
+
+  if (
+    result.action === 'save_crate' &&
+    p.partyName &&
+    ((p.qtyOut && p.qtyOut > 0) || (p.qtyReturned && p.qtyReturned > 0))
+  ) {
+    const containerType = p.containerType || 'crate';
+    const qtyOut = p.qtyOut ?? 0;
+    const qtyReturned = p.qtyReturned ?? 0;
+    const netPending = Math.max(0, qtyOut - qtyReturned);
+    const depositPerUnit = defaultDepositForContainer(containerType);
+    const depositAtRisk = Math.round(netPending * depositPerUnit * 100) / 100;
+    const reminderSlipText = buildCrateReminderSlip({
+      partyName: p.partyName,
+      containerType,
+      pendingCount: netPending > 0 ? netPending : qtyOut,
+      depositAtRisk: netPending > 0 ? depositAtRisk : Math.round(qtyOut * depositPerUnit),
+      cropNote: p.note || '',
+      lang,
+    });
+    if (!skipSlotMutation) {
+      setPendingSlot('finance_confirm', { amount: depositAtRisk }, 2);
+    }
+    return {
+      ...base,
+      intent: 'crate_custody',
+      suggestedCrateEntry: {
+        partyName: p.partyName,
+        containerType,
+        cropNote: p.note || '',
+        qtyOut,
+        qtyReturned,
+        netPendingDelta: qtyOut - qtyReturned,
+        depositPerUnit,
+        depositAtRisk,
+        reminderSlipText,
+      },
+      shareText: netPending > 0 ? reminderSlipText : undefined,
+      expectsFollowUp: true,
+    };
+  }
+
+  if (result.action === 'save_farm_log' && (p.activityText || p.note)) {
+    const activityText = p.activityText || p.note || '';
+    const parsedDraft = buildMuddyHandsDraftReply(activityText, lang);
+    if (!skipSlotMutation) {
+      setPendingSlot('finance_confirm', {}, 2);
+    }
+    const bundle = parsedDraft?.suggestedFarmLog ?? {
+      rawTranscript: activityText,
+      actions: [
+        {
+          id: `ai-diary-${Date.now()}`,
+          kind: 'diary' as const,
+          rawClause: activityText,
+          title: activityText.slice(0, 64),
+          category: p.category || 'General',
+          note: activityText,
+        },
+      ],
+      summaryLines: [activityText],
+      diaryCount: 1,
+      financeCount: 0,
+      totalFinanceAmount: 0,
+    };
+    return {
+      ...base,
+      intent: 'farm_log',
+      suggestedFarmLog: bundle,
+      expectsFollowUp: true,
+    };
+  }
+
+  if (result.action === 'set_reminder' && p.reminderTitle) {
+    return {
+      ...base,
+      intent: 'reminder',
+      suggestedReminder: {
+        title: p.reminderTitle,
+        detail: p.reminderDetail || p.note || result.reply.slice(0, 120),
+        recommendedTime:
+          lang === 'kn-IN'
+            ? 'ನಾಳೆ ಬೆಳಿಗ್ಗೆ 6:30'
+            : lang === 'te-IN'
+              ? 'రేపు ఉదయం 6:30'
+              : lang === 'ta-IN'
+                ? 'நாளை காலை 6:30'
+                : lang === 'ml-IN'
+                  ? 'നാളെ രാവിലെ 6:30'
+                  : lang === 'hi-IN'
+                    ? 'कल सुबह 6:30'
+                    : 'Tomorrow 6:30 AM',
+      },
+      expectsFollowUp: true,
+    };
+  }
+
+  return base;
+}
+
 export async function processVaaniQuery(
   rawInputQuery: string,
   fallbackLang: VaaniLang,
@@ -518,6 +688,60 @@ async function processVaaniQueryInLanguage(
     (intent === 'guide' || /\b(disease|blight|pest|tips for it|care for it)\b/i.test(lowerRaw)) &&
     /\b(it|this|that|same)\b/i.test(lowerRaw) &&
     sessionMemory.lastCrop !== null;
+
+  // 0. Live Border-Mandi Negotiation Bridge
+  if (intent === 'negotiation_bridge') {
+    const requestedBuyerLang = detectRequestedBridgeLanguage(query);
+    const buyerBadge = requestedBuyerLang ? getVaaniLangNativeBadge(requestedBuyerLang) : null;
+    const bridgeMsg: Record<VaaniLang, string> = {
+      'en-IN': buyerBadge
+        ? `Opening the 2-way Border-Mandi Trade Bridge (${buyerBadge}). Tap Seller Speak or Buyer Speak to negotiate live.`
+        : 'Opening the 2-way Border-Mandi Trade Bridge. Tap Seller Speak or Buyer Speak to negotiate live.',
+      'kn-IN': buyerBadge
+        ? `ಗಡಿ-ಮಂಡಿ ವ್ಯಾಪಾರ ಸೇತುವೆ (${buyerBadge}) ತೆರೆಯಲಾಗುತ್ತಿದೆ. ನೇರ ಮಾತುಕತೆಗೆ ಮಾರಾಟಗಾರ ಅಥವಾ ಖರೀದಿದಾರ ಮೈಕ್ ಒತ್ತಿ.`
+        : 'ಗಡಿ-ಮಂಡಿ ವ್ಯಾಪಾರ ಸೇತುವೆ ತೆರೆಯಲಾಗುತ್ತಿದೆ. ನೇರ ಮಾತುಕತೆಗೆ ಮಾರಾಟಗಾರ ಅಥವಾ ಖರೀದಿದಾರ ಮೈಕ್ ಒತ್ತಿ.',
+      'kn-en': buyerBadge
+        ? `Border-Mandi Trade Bridge (${buyerBadge}) open maadta iddini. Seller athava Buyer mic otti maatanadi.`
+        : 'Border-Mandi Trade Bridge open maadta iddini. Seller athava Buyer mic otti maatanadi.',
+      'te-IN': buyerBadge
+        ? `సరిహద్దు మండీ ట్రేడ్ బ్రిడ్జ్ (${buyerBadge}) తెరుస్తున్నాము. లైవ్ చర్చ కోసం అమ్మకందారు లేదా కొనుగోలుదారు మైక్ నొక్కండి.`
+        : 'సరిహద్దు మండీ ట్రేడ్ బ్రిడ్జ్ తెరుస్తున్నాము. లైవ్ చర్చ కోసం అమ్మకందారు లేదా కొనుగోలుదారు మైక్ నొక్కండి.',
+      'ta-IN': buyerBadge
+        ? `எல்லை-மண்டி வர்த்தக பாலம் (${buyerBadge}) திறக்கப்படுகிறது. நேரடி பேச்சுவார்த்தைக்கு விற்பனையாளர் அல்லது வாங்குபவர் மைக்கை அழுத்தவும்.`
+        : 'எல்லை-மண்டி வர்த்தக பாலம் திறக்கப்படுகிறது. நேரடி பேச்சுவார்த்தைக்கு விற்பனையாளர் அல்லது வாங்குபவர் மைக்கை அழுத்தவும்.',
+      'ml-IN': buyerBadge
+        ? `അതിർത്തി മണ്ടി ട്രേഡ് ബ്രിഡ്ജ് (${buyerBadge}) തുറക്കുന്നു. തത്സമയ ചർച്ചയ്ക്കായി വിൽപ്പനക്കാരൻ അല്ലെങ്കിൽ വാങ്ങുന്നയാൾ മൈക്ക് അമർത്തുക.`
+        : 'അതിർത്തി മണ്ടി ട്രേഡ് ബ്രിഡ്ജ് തുറക്കുന്നു. തത്സമയ ചർച്ചയ്ക്കായി വിൽപ്പനക്കാരൻ അല്ലെങ്കിൽ വാങ്ങുന്നയാൾ മൈക്ക് അമർത്തുക.',
+      'hi-IN': buyerBadge
+        ? `बॉर्डर-मंडी ट्रेड ब्रिज (${buyerBadge}) खोल रही हूँ। लाइव बातचीत के लिए विक्रेता या खरीदार का माइक दबाएं।`
+        : 'बॉर्डर-मंडी ट्रेड ब्रिज खोल रही हूँ। लाइव बातचीत के लिए विक्रेता या खरीदार का माइक दबाएं।',
+    };
+    const text = bridgeMsg[lang] || bridgeMsg['en-IN'];
+    return {
+      intent: 'negotiation_bridge',
+      text,
+      spokenText: text,
+      sources: [],
+      trustBadge: 'ready',
+      openNegotiationBridge: skipSlotMutation ? undefined : { buyerLang: requestedBuyerLang },
+    };
+  }
+
+  // 0b. Voice-Locked Safe-Harvest PHI Check & Talking QR Passport
+  if (intent === 'safe_harvest') {
+    if (!skipSlotMutation) sessionMemory.lastIntent = 'safe_harvest';
+    return buildSafeHarvestCheckReply(query, normalized, lang, ledgerContext);
+  }
+
+  // 0c. Ghost Crate & Bardana Custody Tracker
+  if (intent === 'crate_custody') {
+    if (!skipSlotMutation) sessionMemory.lastIntent = 'crate_custody';
+    const crateReply = await buildCrateCustodyReply(query, normalized, lang, ledgerContext);
+    if (!skipSlotMutation && crateReply.suggestedCrateEntry) {
+      setPendingSlot('finance_confirm', { amount: crateReply.suggestedCrateEntry.depositAtRisk }, 2);
+    }
+    return crateReply;
+  }
 
   // 1. Voice Khata Witness (Zero-Dispute Counter Credit)
   if (intent === 'khata_witness') {
@@ -861,7 +1085,7 @@ async function processVaaniQueryInLanguage(
     }
   }
 
-  // Secondary check across all docs before falling back
+  // Secondary check across all docs before calling scoped Gemini AI
   const anyDoc = searchKnowledgeBase(`${normalized} ${query}`);
   if (anyDoc) {
     sessionMemory.lastIntent = anyDoc.category;
@@ -874,6 +1098,17 @@ async function processVaaniQueryInLanguage(
       trustBadge: 'govt_source',
       suggestedReminder: buildGuideReminder(anyDoc.id, lang),
     };
+  }
+
+  // 14. Scoped Gemini AI Brain for open-ended agriculture/market questions & complex natural-language saves
+  const geminiResult = await askScopedGemini({
+    query,
+    lang,
+    userLocation: resolvedBaseLocation,
+    lastCrop: sessionMemory.lastCrop,
+  });
+  if (geminiResult) {
+    return mapGeminiResultToVaaniReply(geminiResult, lang, skipSlotMutation);
   }
 
   const fallbackText = OUT_OF_SCOPE[lang] || OUT_OF_SCOPE['en-IN'];

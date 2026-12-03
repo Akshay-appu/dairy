@@ -11,6 +11,7 @@ export * from './farmUtilityRepo';
 export * from './mandiPrebookRepo';
 export * from './passportRepo';
 export * from './rateBookRepo';
+export * from './crateCustodyRepo';
 
 // Sync bookkeeping columns shared by every syncable table:
 //   uuid         - stable cross-device identity; also the Firestore doc id
@@ -106,7 +107,7 @@ export type Harvest = {
   updatedAt: string;
 } & SyncColumns;
 
-const SCHEMA_VERSION = 19;
+const SCHEMA_VERSION = 20;
 
 // Every syncable table except farm_profile (singleton, no uuid/tombstone needed).
 const SYNCABLE_TABLES = ['plots', 'crops', 'diary_entries', 'finance_entries', 'harvests'] as const;
@@ -755,6 +756,21 @@ async function createFreshV8Schema(database: SQLite.SQLiteDatabase): Promise<voi
       createdAt TEXT NOT NULL
     );
     CREATE INDEX IF NOT EXISTS idx_safe_harvest_passports_workspace ON safe_harvest_passports(workspaceId, createdAt DESC);
+
+    CREATE TABLE IF NOT EXISTS crate_custody (
+      id TEXT PRIMARY KEY,
+      owner_id TEXT,
+      workspace_id TEXT NOT NULL DEFAULT 'default',
+      party_name TEXT NOT NULL,
+      container_type TEXT NOT NULL DEFAULT 'crate' CHECK (container_type IN ('crate', 'gunny_bag', 'tray')),
+      crop_note TEXT NOT NULL DEFAULT '',
+      qty_out INTEGER NOT NULL DEFAULT 0,
+      qty_returned INTEGER NOT NULL DEFAULT 0,
+      deposit_per_unit REAL NOT NULL DEFAULT 200,
+      updated_at TEXT NOT NULL,
+      created_at TEXT NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS idx_crate_custody_ws_party ON crate_custody(workspace_id, party_name, updated_at DESC);
   `);
 
   const now = new Date().toISOString();
@@ -1260,6 +1276,25 @@ async function migrateToV19(database: SQLite.SQLiteDatabase): Promise<void> {
   `);
 }
 
+async function migrateToV20(database: SQLite.SQLiteDatabase): Promise<void> {
+  await database.execAsync(`
+    CREATE TABLE IF NOT EXISTS crate_custody (
+      id TEXT PRIMARY KEY,
+      owner_id TEXT,
+      workspace_id TEXT NOT NULL DEFAULT 'default',
+      party_name TEXT NOT NULL,
+      container_type TEXT NOT NULL DEFAULT 'crate' CHECK (container_type IN ('crate', 'gunny_bag', 'tray')),
+      crop_note TEXT NOT NULL DEFAULT '',
+      qty_out INTEGER NOT NULL DEFAULT 0,
+      qty_returned INTEGER NOT NULL DEFAULT 0,
+      deposit_per_unit REAL NOT NULL DEFAULT 200,
+      updated_at TEXT NOT NULL,
+      created_at TEXT NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS idx_crate_custody_ws_party ON crate_custody(workspace_id, party_name, updated_at DESC);
+  `);
+}
+
 function sleep(ms: number): Promise<void> {
   return new Promise(resolve => setTimeout(resolve, ms));
 }
@@ -1330,6 +1365,10 @@ async function openAndMigrateDatabase(dbName: string): Promise<SQLite.SQLiteData
       const hasPassports = await tableExists(database, 'safe_harvest_passports');
       if (!hasPassports) {
         await migrateToV19(database);
+      }
+      const hasCrateCustody = await tableExists(database, 'crate_custody');
+      if (!hasCrateCustody) {
+        await migrateToV20(database);
       }
     }
     return database;
@@ -1430,6 +1469,10 @@ async function openAndMigrateDatabase(dbName: string): Promise<SQLite.SQLiteData
   }
   if (version < 19) {
     await migrateToV19(database);
+    version = 19;
+  }
+  if (version < 20) {
+    await migrateToV20(database);
   }
 
   await database.execAsync(`PRAGMA user_version = ${SCHEMA_VERSION}`);
