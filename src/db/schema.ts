@@ -12,6 +12,7 @@ export * from './mandiPrebookRepo';
 export * from './passportRepo';
 export * from './rateBookRepo';
 export * from './crateCustodyRepo';
+export * from './glutRadarRepo';
 
 // Sync bookkeeping columns shared by every syncable table:
 //   uuid         - stable cross-device identity; also the Firestore doc id
@@ -107,7 +108,7 @@ export type Harvest = {
   updatedAt: string;
 } & SyncColumns;
 
-const SCHEMA_VERSION = 20;
+const SCHEMA_VERSION = 21;
 
 // Every syncable table except farm_profile (singleton, no uuid/tombstone needed).
 const SYNCABLE_TABLES = ['plots', 'crops', 'diary_entries', 'finance_entries', 'harvests'] as const;
@@ -771,6 +772,20 @@ async function createFreshV8Schema(database: SQLite.SQLiteDatabase): Promise<voi
       created_at TEXT NOT NULL
     );
     CREATE INDEX IF NOT EXISTS idx_crate_custody_ws_party ON crate_custody(workspace_id, party_name, updated_at DESC);
+
+    CREATE TABLE IF NOT EXISTS harvest_intents (
+      id TEXT PRIMARY KEY,
+      owner_id TEXT,
+      workspace_id TEXT NOT NULL DEFAULT 'default',
+      crop TEXT NOT NULL,
+      crates_qty INTEGER NOT NULL DEFAULT 0,
+      target_date TEXT NOT NULL,
+      target_market TEXT NOT NULL,
+      village_area TEXT NOT NULL DEFAULT '',
+      source TEXT NOT NULL DEFAULT 'self',
+      created_at TEXT NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS idx_harvest_intents_ws_date_crop ON harvest_intents(workspace_id, target_date, crop);
   `);
 
   const now = new Date().toISOString();
@@ -1295,6 +1310,24 @@ async function migrateToV20(database: SQLite.SQLiteDatabase): Promise<void> {
   `);
 }
 
+async function migrateToV21(database: SQLite.SQLiteDatabase): Promise<void> {
+  await database.execAsync(`
+    CREATE TABLE IF NOT EXISTS harvest_intents (
+      id TEXT PRIMARY KEY,
+      owner_id TEXT,
+      workspace_id TEXT NOT NULL DEFAULT 'default',
+      crop TEXT NOT NULL,
+      crates_qty INTEGER NOT NULL DEFAULT 0,
+      target_date TEXT NOT NULL,
+      target_market TEXT NOT NULL,
+      village_area TEXT NOT NULL DEFAULT '',
+      source TEXT NOT NULL DEFAULT 'self',
+      created_at TEXT NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS idx_harvest_intents_ws_date_crop ON harvest_intents(workspace_id, target_date, crop);
+  `);
+}
+
 function sleep(ms: number): Promise<void> {
   return new Promise(resolve => setTimeout(resolve, ms));
 }
@@ -1369,6 +1402,10 @@ async function openAndMigrateDatabase(dbName: string): Promise<SQLite.SQLiteData
       const hasCrateCustody = await tableExists(database, 'crate_custody');
       if (!hasCrateCustody) {
         await migrateToV20(database);
+      }
+      const hasHarvestIntents = await tableExists(database, 'harvest_intents');
+      if (!hasHarvestIntents) {
+        await migrateToV21(database);
       }
     }
     return database;
@@ -1473,6 +1510,10 @@ async function openAndMigrateDatabase(dbName: string): Promise<SQLite.SQLiteData
   }
   if (version < 20) {
     await migrateToV20(database);
+    version = 20;
+  }
+  if (version < 21) {
+    await migrateToV21(database);
   }
 
   await database.execAsync(`PRAGMA user_version = ${SCHEMA_VERSION}`);

@@ -19,6 +19,12 @@ import {
   normalizeCrateContainerType,
   type CrateCustodyRecord,
 } from './crateCustodyRepo';
+import {
+  ensureHarvestIntentsTable,
+  listHarvestIntents,
+  normalizeHarvestIntentSource,
+  type HarvestIntentRecord,
+} from './glutRadarRepo';
 import { listCropSchedules } from './cropSchedulesRepo';
 import {
   listCustomerBills,
@@ -113,6 +119,7 @@ export type BackupData = {
   coldStorageLots?: ColdStorageLot[];
   safeHarvestPassports?: SafeHarvestPassport[];
   crateCustody?: CrateCustodyRecord[];
+  harvestIntents?: HarvestIntentRecord[];
   vaaniPreferences?: VaaniPreferences | null;
 };
 
@@ -139,6 +146,7 @@ export type BackupCounts = {
   coldStorageLots: number;
   safeHarvestPassports: number;
   crateCustody: number;
+  harvestIntents: number;
 };
 
 export function countBackup(data: BackupData): BackupCounts {
@@ -165,6 +173,7 @@ export function countBackup(data: BackupData): BackupCounts {
     coldStorageLots: (data.coldStorageLots ?? []).length,
     safeHarvestPassports: (data.safeHarvestPassports ?? []).length,
     crateCustody: (data.crateCustody ?? []).length,
+    harvestIntents: (data.harvestIntents ?? []).length,
   };
 }
 
@@ -196,6 +205,7 @@ export async function buildBackup(db: SQLite.SQLiteDatabase, ownerId: string | n
     coldStorageLots,
     safeHarvestPassports,
     crateCustody,
+    harvestIntents,
     vaaniPreferences,
   ] = await Promise.all([
     getProfile(db, ownerId, workspaceId),
@@ -222,6 +232,7 @@ export async function buildBackup(db: SQLite.SQLiteDatabase, ownerId: string | n
     listColdStorageLots(db, workspaceId),
     listSafeHarvestPassports(db, workspaceId),
     listCrateCustody(db, ownerId, workspaceId),
+    listHarvestIntents(db, ownerId, workspaceId),
     loadVaaniPreferences(),
   ]);
   return {
@@ -252,6 +263,7 @@ export async function buildBackup(db: SQLite.SQLiteDatabase, ownerId: string | n
     coldStorageLots,
     safeHarvestPassports,
     crateCustody,
+    harvestIntents,
     vaaniPreferences,
   };
 }
@@ -291,7 +303,8 @@ export function parseBackup(text: string): BackupData {
     (obj.livestockAnimals !== undefined && !Array.isArray(obj.livestockAnimals)) ||
     (obj.coldStorageLots !== undefined && !Array.isArray(obj.coldStorageLots)) ||
     (obj.safeHarvestPassports !== undefined && !Array.isArray(obj.safeHarvestPassports)) ||
-    (obj.crateCustody !== undefined && !Array.isArray(obj.crateCustody))
+    (obj.crateCustody !== undefined && !Array.isArray(obj.crateCustody)) ||
+    (obj.harvestIntents !== undefined && !Array.isArray(obj.harvestIntents))
   ) {
     throw new Error('invalid-shape');
   }
@@ -319,6 +332,9 @@ export function parseBackup(text: string): BackupData {
     crateCustody: Array.isArray(obj.crateCustody)
       ? (obj.crateCustody as CrateCustodyRecord[])
       : [],
+    harvestIntents: Array.isArray(obj.harvestIntents)
+      ? (obj.harvestIntents as HarvestIntentRecord[])
+      : [],
     vaaniPreferences:
       obj.vaaniPreferences && typeof obj.vaaniPreferences === 'object'
         ? sanitizeVaaniPreferences(obj.vaaniPreferences)
@@ -330,6 +346,7 @@ export function parseBackup(text: string): BackupData {
 // one transaction (all-or-nothing).
 export async function restoreBackup(db: SQLite.SQLiteDatabase, data: BackupData, ownerId: string | null, workspaceId: string = 'default'): Promise<void> {
   await ensureCrateCustodyTable(db);
+  await ensureHarvestIntentsTable(db);
   await db.withTransactionAsync(async () => {
     await db.runAsync(
       'DELETE FROM market_vegetable_items WHERE recordId IN (SELECT id FROM market_records WHERE (userId IS ?) AND workspaceId = ?)',
@@ -362,6 +379,11 @@ export async function restoreBackup(db: SQLite.SQLiteDatabase, data: BackupData,
     await db.runAsync('DELETE FROM safe_harvest_passports WHERE workspaceId = ?', workspaceId);
     await db.runAsync(
       'DELETE FROM crate_custody WHERE workspace_id = ? AND (owner_id IS ? OR owner_id IS NULL)',
+      workspaceId,
+      ownerId
+    );
+    await db.runAsync(
+      'DELETE FROM harvest_intents WHERE workspace_id = ? AND (owner_id IS ? OR owner_id IS NULL)',
       workspaceId,
       ownerId
     );
@@ -1021,6 +1043,27 @@ export async function restoreBackup(db: SQLite.SQLiteDatabase, data: BackupData,
         depositPerUnit,
         crate.updatedAt || now,
         crate.createdAt || now
+      );
+    }
+
+    for (const hi of data.harvestIntents ?? []) {
+      const crop = String(hi?.crop ?? '').trim();
+      if (!crop) continue;
+      await db.runAsync(
+        `INSERT OR REPLACE INTO harvest_intents (
+           id, owner_id, workspace_id, crop, crates_qty, target_date,
+           target_market, village_area, source, created_at
+         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        hi.id || uuidv4(),
+        ownerId,
+        workspaceId,
+        crop,
+        Math.max(1, Math.round(Number(hi.cratesQty) || 1)),
+        String(hi.targetDate ?? '').trim() || now.slice(0, 10),
+        String(hi.targetMarket ?? '').trim(),
+        String(hi.villageArea ?? '').trim(),
+        normalizeHarvestIntentSource(hi.source),
+        hi.createdAt || now
       );
     }
   });

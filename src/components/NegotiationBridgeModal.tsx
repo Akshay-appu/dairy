@@ -26,7 +26,7 @@ import {
   NegotiationSpeaker,
   NegotiationTurn,
   parseTradeUtterance,
-  translateTradeUtterance,
+  translateTradeUtteranceAsync,
   updateDealState,
 } from '../vaani/negotiationBridge';
 import { VaaniLang, VaaniLocation } from '../vaani/types';
@@ -360,6 +360,7 @@ export function NegotiationBridgeModal({
   const [deal, setDeal] = useState<NegotiationDealState>(INITIAL_DEAL_STATE);
   const [turns, setTurns] = useState<NegotiationTurn[]>([]);
   const [draftText, setDraftText] = useState('');
+  const [isTranslating, setIsTranslating] = useState(false);
   const [savingFinance, setSavingFinance] = useState(false);
   const [dealSavedToFinance, setDealSavedToFinance] = useState(false);
   const [toast, setToast] = useState<string>('');
@@ -369,8 +370,11 @@ export function NegotiationBridgeModal({
   const buyerLangRef = useRef<VaaniLang>(buyerLang);
   const dealRef = useRef<NegotiationDealState>(deal);
   const turnSeqRef = useRef(1);
+  const lastSubmissionRef = useRef<{ key: string; at: number }>({ key: '', at: 0 });
   const scrollRef = useRef<ScrollView | null>(null);
-  const handleUtteranceRef = useRef<(raw: string, spk: NegotiationSpeaker) => void>(() => {});
+  const handleUtteranceRef = useRef<(raw: string, spk: NegotiationSpeaker) => Promise<void>>(
+    async () => {}
+  );
 
   // Sync languages cleanly when modal opens
   const [prevOpenKey, setPrevOpenKey] = useState<string | null>(null);
@@ -407,42 +411,64 @@ export function NegotiationBridgeModal({
     speechRate: VAANI_RATE_NORMAL,
     liveTalkActive: false,
     onFinalTranscript: (transcript) => {
-      handleUtteranceRef.current(transcript, activeSpeakerRef.current);
+      void handleUtteranceRef.current(transcript, activeSpeakerRef.current);
     },
   });
 
   const processUtterance = useCallback(
-    (rawText: string, speaker: NegotiationSpeaker) => {
+    async (rawText: string, speaker: NegotiationSpeaker) => {
       const clean = rawText.trim();
       if (!clean) return;
+
+      // Prevent duplicate rapid STT final submissions of the exact same utterance
+      const dedupeKey = `${speaker}::${clean.toLowerCase()}`;
+      const now = Date.now();
+      if (
+        lastSubmissionRef.current.key === dedupeKey &&
+        now - lastSubmissionRef.current.at < 2500
+      ) {
+        return;
+      }
+      lastSubmissionRef.current = { key: dedupeKey, at: now };
+
       const sourceLang = speaker === 'seller' ? sellerLangRef.current : buyerLangRef.current;
       const targetLang = speaker === 'seller' ? buyerLangRef.current : sellerLangRef.current;
 
       const parsed = parseTradeUtterance(clean, speaker, dealRef.current);
       const nextDeal = updateDealState(dealRef.current, parsed);
-      const { translatedText, spokenTargetText } = translateTradeUtterance(parsed, targetLang);
-
-      const turnId = `bridge-${Date.now()}-${turnSeqRef.current++}`;
-      const ts = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
-      const nextTurn: NegotiationTurn = {
-        id: turnId,
-        speaker,
-        sourceLang,
-        targetLang,
-        originalText: clean,
-        translatedText,
-        spokenTargetText,
-        parsed,
-        timestamp: ts,
-      };
-
       dealRef.current = nextDeal;
       setDeal(nextDeal);
       setDealSavedToFinance(false);
-      setTurns((prev) => [...prev, nextTurn]);
-      requestAnimationFrame(() => scrollRef.current?.scrollToEnd({ animated: true }));
+      setIsTranslating(true);
 
-      voice.speakMessage(turnId, spokenTargetText, targetLang, VAANI_RATE_NORMAL);
+      try {
+        const { translatedText, spokenTargetText } = await translateTradeUtteranceAsync(
+          parsed,
+          sourceLang,
+          targetLang
+        );
+
+        const turnId = `bridge-${Date.now()}-${turnSeqRef.current++}`;
+        const ts = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+        const nextTurn: NegotiationTurn = {
+          id: turnId,
+          speaker,
+          sourceLang,
+          targetLang,
+          originalText: clean,
+          translatedText,
+          spokenTargetText,
+          parsed,
+          timestamp: ts,
+        };
+
+        setTurns((prev) => [...prev, nextTurn]);
+        requestAnimationFrame(() => scrollRef.current?.scrollToEnd({ animated: true }));
+
+        voice.speakMessage(turnId, spokenTargetText, targetLang, VAANI_RATE_NORMAL);
+      } finally {
+        setIsTranslating(false);
+      }
     },
     [voice]
   );
@@ -459,7 +485,10 @@ export function NegotiationBridgeModal({
         voice.stopListening();
         return;
       }
+      // Clear any previous transcript/audio state cleanly before starting fresh mic capture
       voice.stopAudio();
+      voice.clearVoiceError();
+      lastSubmissionRef.current = { key: '', at: 0 };
       activeSpeakerRef.current = speaker;
       setActiveSpeaker(speaker);
       void voice.startListening(targetMicLang);
@@ -753,7 +782,7 @@ export function NegotiationBridgeModal({
                   style={styles.samplePill}
                   onPress={() => {
                     unlockWebAudio();
-                    processUtterance(s.sampleSellerOffer, 'seller');
+                    void processUtterance(s.sampleSellerOffer, 'seller');
                   }}
                 >
                   <Ionicons name="mic-outline" size={13} color={PRIMARY_GREEN} />
@@ -765,7 +794,7 @@ export function NegotiationBridgeModal({
                   style={[styles.samplePill, { borderColor: '#BBDEFB', backgroundColor: '#E3F2FD' }]}
                   onPress={() => {
                     unlockWebAudio();
-                    processUtterance(s.sampleBuyerCounter, 'buyer');
+                    void processUtterance(s.sampleBuyerCounter, 'buyer');
                   }}
                 >
                   <Ionicons name="mic-outline" size={13} color={BUYER_BLUE} />
@@ -845,6 +874,12 @@ export function NegotiationBridgeModal({
               );
             })
           )}
+          {isTranslating && (
+            <View style={styles.toastBar}>
+              <ActivityIndicator size="small" color={PRIMARY_GREEN} />
+              <Text style={styles.toastText}>…</Text>
+            </View>
+          )}
         </ScrollView>
 
         {!!toast && (
@@ -866,7 +901,7 @@ export function NegotiationBridgeModal({
             onSubmitEditing={() => {
               if (!draftText.trim()) return;
               unlockWebAudio();
-              processUtterance(draftText, activeSpeaker);
+              void processUtterance(draftText, activeSpeakerRef.current);
               setDraftText('');
             }}
           />
@@ -875,7 +910,7 @@ export function NegotiationBridgeModal({
             onPress={() => {
               if (!draftText.trim()) return;
               unlockWebAudio();
-              processUtterance(draftText, 'seller');
+              void processUtterance(draftText, 'seller');
               setDraftText('');
             }}
           >
@@ -886,7 +921,7 @@ export function NegotiationBridgeModal({
             onPress={() => {
               if (!draftText.trim()) return;
               unlockWebAudio();
-              processUtterance(draftText, 'buyer');
+              void processUtterance(draftText, 'buyer');
               setDraftText('');
             }}
           >

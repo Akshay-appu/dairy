@@ -1,5 +1,8 @@
 import { hasAuctionCopilotSignal } from './auctionCopilot';
 import { hasCrateCustodySignal } from './crateCustodyEngine';
+import { hasCreditPassportSignal } from './creditPassportEngine';
+import { hasGlutRadarSignal } from './glutRadarEngine';
+import { hasGradeSplitSignal } from './gradeSplitSimulator';
 import { hasKhataWitnessSignal } from './khataWitness';
 import { detectLedgerQueryType } from './localLedgerService';
 import { lookupMandiPrice } from './mandiService';
@@ -92,6 +95,21 @@ export function detectIntent(query: string): VaaniIntent {
   // 0c. Ghost Crate & Bardana Custody Tracker ("sent 20 crates to Ravi", "pending crates")
   if (hasCrateCustodySignal(normalized, raw)) {
     return 'crate_custody';
+  }
+
+  // 0d. Phase 2: Village Glut Radar (Harvest Intent / Village Code / Tomorrow Glut Check)
+  if (hasGlutRadarSignal(normalized, raw)) {
+    return 'glut_radar';
+  }
+
+  // 0e. Phase 2: Sort vs. Mixed Grade-Split & Heat-Shrinkage Profit Simulator
+  if (hasGradeSplitSignal(normalized, raw)) {
+    return 'grade_split';
+  }
+
+  // 0f. Phase 2: Voice-Built Bank & KCC 6-Month Credit Passport
+  if (hasCreditPassportSignal(normalized, raw)) {
+    return 'credit_passport';
   }
 
   // 1. Voice Khata Witness (counter credit entry with customer + amount)

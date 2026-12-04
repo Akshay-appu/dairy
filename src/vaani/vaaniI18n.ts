@@ -380,7 +380,124 @@ export const LOCALIZED_CROPS: Record<string, Record<VaaniLang, string>> = {
     'ml-IN': 'തുവര',
     'hi-IN': 'अरहर (तूर दाल)',
   },
+  brinjal: {
+    'en-IN': 'Brinjal',
+    'kn-IN': 'ಬದನೆಕಾಯಿ',
+    'kn-en': 'Brinjal (ಬದನೆಕಾಯಿ)',
+    'te-IN': 'వంకాయ',
+    'ta-IN': 'கத்திரிக்காய்',
+    'ml-IN': 'വഴുതനങ്ങ',
+    'hi-IN': 'बैंगन',
+  },
+  cauliflower: {
+    'en-IN': 'Cauliflower',
+    'kn-IN': 'ಹೂಕೋಸು',
+    'kn-en': 'Cauliflower (ಹೂಕೋಸು)',
+    'te-IN': 'కాలీఫ్లవర్',
+    'ta-IN': 'காலிஃபிளவர்',
+    'ml-IN': 'കോളിഫ്ലവർ',
+    'hi-IN': 'फूलगोभी',
+  },
+  okra: {
+    'en-IN': 'Okra (Lady Finger)',
+    'kn-IN': 'ಬೆಂಡೆಕಾಯಿ',
+    'kn-en': 'Okra / Bendekayi (ಬೆಂಡೆಕಾಯಿ)',
+    'te-IN': 'బెండకాయ',
+    'ta-IN': 'வெண்டைக்காய்',
+    'ml-IN': 'വെണ്ടയ്ക്ക',
+    'hi-IN': 'भिंडी',
+  },
+  coriander: {
+    'en-IN': 'Coriander',
+    'kn-IN': 'ಕೊತ್ತಂಬರಿ',
+    'kn-en': 'Coriander (ಕೊತ್ತಂಬರಿ)',
+    'te-IN': 'కొత్తిమీర',
+    'ta-IN': 'கொத்தமல்லி',
+    'ml-IN': 'മല്ലിയില',
+    'hi-IN': 'धनिया',
+  },
+  drumstick: {
+    'en-IN': 'Drumstick',
+    'kn-IN': 'ನುಗ್ಗೆಕಾಯಿ',
+    'kn-en': 'Drumstick (ನುಗ್ಗೆಕಾಯಿ)',
+    'te-IN': 'మునగకాయ',
+    'ta-IN': 'முருங்கைக்காய்',
+    'ml-IN': 'മുരിങ്ങക്കായ',
+    'hi-IN': 'सहजन',
+  },
+  beetroot: {
+    'en-IN': 'Beetroot',
+    'kn-IN': 'ಬೀಟ್‌ರೂಟ್',
+    'kn-en': 'Beetroot (ಬೀಟ್‌ರೂಟ್)',
+    'te-IN': 'బీట్‌రూట్',
+    'ta-IN': 'பீட்ரூட்',
+    'ml-IN': 'ബീറ്റ്റൂട്ട്',
+    'hi-IN': 'चुकंदर',
+  },
+  cucumber: {
+    'en-IN': 'Cucumber',
+    'kn-IN': 'ಸೌತೆಕಾಯಿ',
+    'kn-en': 'Cucumber (ಸೌತೆಕಾಯಿ)',
+    'te-IN': 'దోసకాయ',
+    'ta-IN': 'வெள்ளரிக்காய்',
+    'ml-IN': 'വെള്ളരിക്ക',
+    'hi-IN': 'खीरा',
+  },
 };
+
+export const EXTENDED_CROP_ALIASES: Record<string, string[]> = {
+  tomato: ['tomato', 'tomatoes', 'tamatar', 'tamata', 'thakkali', 'takkali', 'ಟೊಮೆಟೊ', 'ಟೊಮೇಟೊ', 'ಟೊಮ್ಯಾಟೊ', 'టమాటా', 'టమోటా', 'தக்காளி', 'തക്കാളി', 'टमाटर'],
+  onion: ['onion', 'onions', 'eerulli', 'irulli', 'ullipaya', 'vengayam', 'savala', 'ulli', 'pyaz', 'pyaaz', 'kanda', 'ಈರುಳ್ಳಿ', 'ಉಳ್ಳಾಗಡ್ಡಿ', 'ఉల్లిపాయ', 'ఉల్లి', 'வெங்காயம்', 'സവാള', 'ഉള്ളി', 'प्याज', 'कांदा'],
+  potato: ['potato', 'potatoes', 'alugadde', 'aalugadde', 'aloo', 'alu', 'urulaikizhangu', 'bangaladumpa', 'ಆಲೂಗಡ್ಡೆ', 'ಆಲೂ', 'బంగాళాదుంప', 'ఆలుగడ్డ', 'உருளைக்கிழங்கு', 'ഉരുളക്കിഴങ്ങ്', 'आलू'],
+  'green-chilli': ['green chilli', 'chilli', 'chillies', 'chili', 'mirchi', 'menasinakayi', 'hasimenasinakayi', 'pachimirchi', 'pachai milagai', 'pachamulaku', 'hari mirch', 'ಹಸಿಮೆಣಸಿನಕಾಯಿ', 'ಮೆಣಸಿನಕಾಯಿ', 'పచ్చిమిర్చి', 'మిర్చి', 'பச்சை மிளகாய்', 'மிளகாய்', 'പച്ചമുളക്', 'हरी मिर्च', 'मिर्च'],
+  beans: ['beans', 'bean', 'french beans', 'huralikayi', 'chikkudukaya', 'avarakkai', 'ಬೀನ್ಸ್', 'ಹುರಳಿಕಾಯಿ', 'బీన్స్', 'பீன்ஸ்', 'ബീൻസ്', 'बीन्स', 'फली'],
+  carrot: ['carrot', 'carrots', 'gajar', 'gajjari', 'ಕ್ಯಾರೆಟ್', 'ಗಜ್ಜರಿ', 'క్యారెట్', 'கேரட்', 'കാരറ്റ്', 'गाजर'],
+  cabbage: ['cabbage', 'elekosu', 'kosu', 'muttaikose', 'pattagobhi', 'bandgobhi', 'ಎಲೆಕೋಸು', 'ಕೋಸು', 'క్యాబేజీ', 'முட்டைக்கோஸ்', 'കാബേജ്', 'पत्तागोभी'],
+  banana: ['banana', 'bananas', 'balehannu', 'bale', 'aratipandu', 'vazhaipazham', 'vazhappazham', 'kela', 'ಬಾಳೆಹಣ್ಣು', 'ಬಾಳೆ', 'అరటిపండు', 'అరటి', 'வாழைப்பழம்', 'വാഴപ്പഴം', 'केला'],
+  mango: ['mango', 'mangoes', 'mavinahannu', 'mavu', 'mamidi', 'mambazham', 'mampazham', 'aam', 'ಮಾವಿನಹಣ್ಣು', 'ಮಾವು', 'మామిడి', 'மாம்பழம்', 'മാമ്പഴം', 'आम'],
+  grapes: ['grapes', 'grape', 'drakshi', 'draksha', 'thiratchai', 'munthiri', 'angoor', 'ದ್ರಾಕ್ಷಿ', 'ద్రాక్ష', 'திராட்சை', 'മുന്തിരി', 'अंगूर'],
+  pomegranate: ['pomegranate', 'dalimbe', 'danimma', 'mathulai', 'mathalam', 'anar', 'anaar', 'ದಾಳಿಂಬೆ', 'దానిమ్మ', 'மாதுளை', 'മാതളം', 'अनार'],
+  papaya: ['papaya', 'pappayi', 'parangi', 'boppai', 'pappali', 'papita', 'ಪಪ್ಪಾಯಿ', 'ಬೊಪ್ಪಾಯಿ', 'బొప్పాయి', 'பப்பாளி', 'പപ്പായ', 'पपीता'],
+  coconut: ['coconut', 'coconuts', 'tengu', 'tenginakayi', 'kobbari', 'thengai', 'thenga', 'nariyal', 'ತೆಂಗಿನಕಾಯಿ', 'ತೆಂಗು', 'కొబ్బరి', 'தேங்காய்', 'തേങ്ങ', 'नारियल'],
+  watermelon: ['watermelon', 'kallangadi', 'puchakaya', 'tharbush', 'tharpoosani', 'thannimathan', 'tarbooz', 'ಕಲ್ಲಂಗಡಿ', 'పుచ్చకాయ', 'தர்பூசணி', 'തണ്ണിമത്തൻ', 'तरबूज'],
+  ragi: ['ragi', 'finger millet', 'kelvaragu', 'nachni', 'ರಾಗಿ', 'రాగులు', 'கேழ்வரகு', 'റാഗി', 'रागी'],
+  paddy: ['paddy', 'rice', 'bhatta', 'vari', 'nel', 'nellu', 'dhan', 'dhaan', 'ಭತ್ತ', 'వరి', 'நெல்', 'നെല്ല്', 'धान'],
+  groundnut: ['groundnut', 'peanut', 'peanuts', 'kadalekai', 'shenga', 'verusenaga', 'nilakadalai', 'nilakkadala', 'moongfali', 'ಕಡಲೆಕಾಯಿ', 'ಶೇಂಗಾ', 'వేరుశెనగ', 'நிலக்கடலை', 'നിലക്കടല', 'मूंगफली'],
+  tur: ['tur', 'toor', 'togari', 'kandulu', 'thuvarai', 'thuvara', 'arhar', 'red gram', 'ತೊಗರಿ', 'కందులు', 'துவரை', 'തുവര', 'अरहर', 'तूर'],
+  brinjal: ['brinjal', 'eggplant', 'aubergine', 'badanekayi', 'badane', 'vankaya', 'kathirikkai', 'kathirikai', 'vazhuthananga', 'baingan', 'baigan', 'ಬದನೆಕಾಯಿ', 'ಬದನೆ', 'వంకాయ', 'கத்திரிக்காய்', 'വഴുതനങ്ങ', 'बैंगन'],
+  cauliflower: ['cauliflower', 'hookosu', 'hukosu', 'gobi', 'gobhi', 'phoolgobhi', 'phulgobhi', 'ಹೂಕೋಸು', 'కాలీఫ్లవర్', 'காலிஃபிளவர்', 'കോളിഫ്ലവർ', 'फूलगोभी'],
+  okra: ['okra', 'lady finger', 'ladyfinger', 'ladies finger', 'bendekayi', 'bende', 'bendakaya', 'vendaikkai', 'vendakkai', 'vendakka', 'bhindi', 'bhendi', 'ಬೆಂಡೆಕಾಯಿ', 'ಬೆಂಡೆ', 'బెండకాయ', 'வெண்டைக்காய்', 'വെണ്ടയ്ക്ക', 'भिंडी'],
+  coriander: ['coriander', 'cilantro', 'kothambari', 'kottambari', 'kothimeera', 'kothamalli', 'malliyila', 'dhaniya', 'dhania', 'ಕೊತ್ತಂಬರಿ', 'కొత్తిమీర', 'கொத்தமல்லி', 'മല്ലിയില', 'धनिया'],
+  drumstick: ['drumstick', 'drumsticks', 'moringa', 'nuggekayi', 'nugge', 'munagakaya', 'murungaikkai', 'murungakkai', 'muringakkaya', 'sahjan', 'shevga', 'ನುಗ್ಗೆಕಾಯಿ', 'ನುಗ್ಗೆ', 'మునగకాయ', 'முருங்கைக்காய்', 'മുരിങ്ങക്കായ', 'सहजन'],
+  beetroot: ['beetroot', 'beet', 'beets', 'chukandar', 'ಬೀಟ್‌ರೂಟ್', 'ಬೀಟ್ರೂಟ್', 'బీట్‌రూట్', 'பீட்ரூட்', 'ബീറ്റ്റൂട്ട്', 'चुकंदर'],
+  cucumber: ['cucumber', 'cucumbers', 'southekayi', 'soutekayi', 'saute', 'dosakaya', 'vellarikkai', 'vellarikka', 'kheera', 'khira', 'kakdi', 'ಸೌತೆಕಾಯಿ', 'ಸೌತೆ', 'దోసకాయ', 'வெள்ளரிக்காய்', 'വെള്ളരിക്ക', 'खीरा'],
+};
+
+/**
+ * Matches ANY of the 25 supported vegetables/fruits/staples in native scripts,
+ * colloquial spellings, or Romanized Indian names across all 7 languages.
+ */
+export function matchAnyCropInText(rawText: string): { cropId: string; canonicalEn: string } | null {
+  const lower = (rawText || '').trim().toLowerCase();
+  if (!lower) return null;
+  // Sort aliases longest-first per crop so multi-word phrases ("green chilli", "lady finger") win cleanly
+  let bestMatch: { cropId: string; aliasLen: number } | null = null;
+  for (const [cropId, aliases] of Object.entries(EXTENDED_CROP_ALIASES)) {
+    for (const alias of aliases) {
+      const a = alias.toLowerCase();
+      const isAscii = /^[a-z0-9\s-]+$/.test(a);
+      const matched = isAscii
+        ? new RegExp(`(?:^|[^a-z0-9])${a.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?:$|[^a-z0-9])`, 'i').test(lower)
+        : lower.includes(a);
+      if (matched && (!bestMatch || a.length > bestMatch.aliasLen)) {
+        bestMatch = { cropId, aliasLen: a.length };
+      }
+    }
+  }
+  if (!bestMatch) return null;
+  const canonicalEn = LOCALIZED_CROPS[bestMatch.cropId]?.['en-IN'] || bestMatch.cropId;
+  return { cropId: bestMatch.cropId, canonicalEn };
+}
 
 export const LOCALIZED_MARKETS: Record<string, Record<VaaniLang, string>> = {
   kolar: {

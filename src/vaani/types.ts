@@ -41,6 +41,9 @@ export type VaaniIntent =
   | 'negotiation_bridge'
   | 'crate_custody'
   | 'safe_harvest'
+  | 'grade_split'
+  | 'credit_passport'
+  | 'glut_radar'
   | 'ambiguous'
   | 'out_of_scope';
 
@@ -162,6 +165,66 @@ export interface SuggestedSafeHarvestCard {
   buyerPassportTexts: Record<VaaniLang, string>;
 }
 
+export interface SuggestedGradeSplitCard {
+  cropId: string;
+  cropName: string;
+  totalCrates: number;
+  gradeACrates: number;
+  gradeBCrates: number;
+  gradeCCrates: number;
+  tripHours: number;
+  tempC: number;
+  humidity: number;
+  shrinkagePct: number;
+  mixedTotal: number;
+  sortedGrossTotal: number;
+  sortingLabourCost: number;
+  sortedNetTotal: number;
+  extraProfit: number;
+  recommendSort: boolean;
+  gradeLotSlipText: string;
+}
+
+export interface SuggestedCreditPassportCard {
+  periodStart: string;
+  periodEnd: string;
+  farmerName: string;
+  locationLabel: string;
+  totalTurnover: number;
+  totalIncome: number;
+  totalExpenses: number;
+  netProfit: number;
+  netMarginPct: number;
+  activeMonths: number;
+  billsCount: number;
+  gallaTurnover: number;
+  repeatBuyersCount: number;
+  diaryActivitiesCount: number;
+  pendingCratesCount: number;
+  pendingCratesValue: number;
+  isSparse: boolean;
+}
+
+export interface SuggestedGlutCard {
+  mode: 'log_intent' | 'check_risk' | 'import_code';
+  cropId: string;
+  cropName: string;
+  targetDate: string;
+  targetMarketId: string;
+  targetMarketName: string;
+  cratesQty: number;
+  villageArea: string;
+  source: 'self' | 'village_code';
+  riskLevel: 'low' | 'moderate' | 'high';
+  totalLoggedCrates: number;
+  selfCrates: number;
+  peerCrates: number;
+  entriesCount: number;
+  shareCode: string;
+  whatsappShareText: string;
+  alternativeMarketHint: string;
+}
+
 export interface VaaniLocation {
   latitude: number;
   longitude: number;
@@ -187,6 +250,9 @@ export interface VaaniReply {
   suggestedFarmLog?: SuggestedFarmLogBundle;
   suggestedCrateEntry?: SuggestedCrateEntry;
   suggestedSafeHarvest?: SuggestedSafeHarvestCard;
+  suggestedGradeSplit?: SuggestedGradeSplitCard;
+  suggestedCreditPassport?: SuggestedCreditPassportCard;
+  suggestedGlutCard?: SuggestedGlutCard;
   openNegotiationBridge?: { buyerLang?: VaaniLang | null };
   auditStatus?: PattiAuditStatus;
   pattiAudit?: PattiAuditInfo;
@@ -214,6 +280,9 @@ export interface ChatMessage {
   suggestedFarmLog?: SuggestedFarmLogBundle;
   suggestedCrateEntry?: SuggestedCrateEntry;
   suggestedSafeHarvest?: SuggestedSafeHarvestCard;
+  suggestedGradeSplit?: SuggestedGradeSplitCard;
+  suggestedCreditPassport?: SuggestedCreditPassportCard;
+  suggestedGlutCard?: SuggestedGlutCard;
   auditStatus?: PattiAuditStatus;
   pattiAudit?: PattiAuditInfo;
   shareText?: string;

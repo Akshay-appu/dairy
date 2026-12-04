@@ -10,6 +10,7 @@ export type DataChangeScope =
   | 'market'
   | 'crates'
   | 'phi'
+  | 'glut'
   | 'profile'
   | 'backup'
   | 'all';

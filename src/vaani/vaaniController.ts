@@ -14,10 +14,13 @@ import {
   buildCrateCustodyReply,
   buildCrateReminderSlip,
 } from './crateCustodyEngine';
+import { buildCreditPassportReply } from './creditPassportEngine';
 import {
   askScopedGemini,
   type GeminiBrainResult,
 } from './geminiBrain';
+import { buildGlutRadarReply } from './glutRadarEngine';
+import { runGradeSplitSimulator } from './gradeSplitSimulator';
 import { detectIntent } from './intentRouter';
 import { buildKhataWitnessReply, parseKhataWitnessQuery } from './khataWitness';
 import {
@@ -741,6 +744,39 @@ async function processVaaniQueryInLanguage(
       setPendingSlot('finance_confirm', { amount: crateReply.suggestedCrateEntry.depositAtRisk }, 2);
     }
     return crateReply;
+  }
+
+  // 0d. Phase 2: Village Glut Radar (Harvest Intent / Village WhatsApp Code / Glut Risk)
+  if (intent === 'glut_radar') {
+    if (!skipSlotMutation) sessionMemory.lastIntent = 'glut_radar';
+    const glutReply = await buildGlutRadarReply(
+      query,
+      normalized,
+      lang,
+      ledgerContext,
+      resolvedBaseLocation
+    );
+    if (
+      !skipSlotMutation &&
+      glutReply.suggestedGlutCard &&
+      (glutReply.suggestedGlutCard.mode === 'log_intent' ||
+        glutReply.suggestedGlutCard.mode === 'import_code')
+    ) {
+      setPendingSlot('finance_confirm', {}, 2);
+    }
+    return glutReply;
+  }
+
+  // 0e. Phase 2: Sort vs. Mixed Grade-Split & Heat-Shrinkage Profit Simulator
+  if (intent === 'grade_split') {
+    if (!skipSlotMutation) sessionMemory.lastIntent = 'grade_split';
+    return runGradeSplitSimulator(query, normalized, lang, resolvedBaseLocation);
+  }
+
+  // 0f. Phase 2: Voice-Built Bank & KCC 6-Month Credit Passport
+  if (intent === 'credit_passport') {
+    if (!skipSlotMutation) sessionMemory.lastIntent = 'credit_passport';
+    return buildCreditPassportReply(lang, ledgerContext, resolvedBaseLocation);
   }
 
   // 1. Voice Khata Witness (Zero-Dispute Counter Credit)

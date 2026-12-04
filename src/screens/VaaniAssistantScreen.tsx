@@ -36,6 +36,8 @@ import {
   localizeContainerWord,
   saveConfirmedCrateEntry,
 } from '../vaani/crateCustodyEngine';
+import { exportBankKccCreditPassportPdf } from '../vaani/creditPassportEngine';
+import { saveConfirmedGlutIntent } from '../vaani/glutRadarEngine';
 import { saveConfirmedKhataEntry } from '../vaani/khataWitness';
 import {
   detectExplicitLanguageSwitch,
@@ -59,8 +61,10 @@ import {
   ChatMessage,
   PattiAuditStatus,
   SuggestedCrateEntry,
+  SuggestedCreditPassportCard,
   SuggestedFarmLogBundle,
   SuggestedFinanceEntry,
+  SuggestedGlutCard,
   SuggestedKhataEntry,
   SuggestedReminder,
   TrustBadge,
@@ -178,6 +182,24 @@ interface VaaniUiStrings {
   cratePendingLabel: string;
   safeHarvestOpenQrBtn: string;
   speakBuyerPassportLabel: string;
+  gradeSplitCardTitle: string;
+  gradeMixedLabel: string;
+  gradeSortedLabel: string;
+  gradeExtraLabel: string;
+  gradeShrinkageLabel: string;
+  gradeShareBtn: string;
+  creditPassportCardTitle: string;
+  creditExportPdfBtn: string;
+  creditExportedToast: string;
+  creditIncomeLabel: string;
+  creditExpenseLabel: string;
+  creditMarginLabel: string;
+  glutCardTitle: string;
+  glutConfirmBtn: string;
+  glutSavedBtn: string;
+  glutSavedToast: string;
+  glutShareCodeBtn: string;
+  glutAltMarketPrefix: string;
   disambigLabel: string;
   fallbackTryLabel: string;
   recoveryWeatherLabel: string;
@@ -314,6 +336,24 @@ const BASE_EN_UI: VaaniUiStrings = {
   cratePendingLabel: 'Pending',
   safeHarvestOpenQrBtn: 'Open QR Passport',
   speakBuyerPassportLabel: 'Speak Buyer Passport:',
+  gradeSplitCardTitle: 'Sort vs. Mixed Profit Simulator',
+  gradeMixedLabel: 'Mixed Sale',
+  gradeSortedLabel: 'Sorted Net',
+  gradeExtraLabel: 'Extra Profit',
+  gradeShrinkageLabel: 'Heat Shrinkage',
+  gradeShareBtn: 'WhatsApp Grade-Lot Card',
+  creditPassportCardTitle: '6-Month Bank & KCC Credit Passport',
+  creditExportPdfBtn: 'Export Bank/KCC PDF Report',
+  creditExportedToast: 'Bank / KCC Credit Passport PDF ready.',
+  creditIncomeLabel: 'Income (180d)',
+  creditExpenseLabel: 'Expenses',
+  creditMarginLabel: 'Net Margin',
+  glutCardTitle: 'Village Glut Radar (12h Warning)',
+  glutConfirmBtn: 'Confirm & Save Harvest Intent',
+  glutSavedBtn: 'Saved to Glut Radar',
+  glutSavedToast: 'Harvest intent saved to Village Glut Radar.',
+  glutShareCodeBtn: 'Share Village WhatsApp Code',
+  glutAltMarketPrefix: 'Alternative APMC:',
   disambigLabel: 'Pick what you need:',
   fallbackTryLabel: 'Try asking one of these:',
   recoveryWeatherLabel: 'Live Weather',
@@ -365,31 +405,32 @@ const BASE_EN_UI: VaaniUiStrings = {
   roleChips: {
     farmer: [
       { id: 'f-weather', label: 'Live Weather & Spray', query: 'What is today’s live weather and spray window?', icon: 'partly-sunny-outline' },
+      { id: 'f-glut', label: 'Village Glut Radar', query: 'Check tomato glut tomorrow', icon: 'pulse-outline' },
+      { id: 'f-grade', label: 'Grade-Split Profit', query: '40 crates tomato: 25 Grade A, 10 Grade B, 5 small, 3-hour trip', icon: 'layers-outline' },
+      { id: 'f-bank', label: 'Bank/KCC Report', query: 'Make my bank income report', icon: 'document-attach-outline' },
       { id: 'f-safe', label: 'Safe Harvest Check', query: 'Can I harvest Plot 2? Safe harvest status', icon: 'shield-checkmark-outline' },
       { id: 'f-auction', label: 'Auction Break-Even', query: 'auction 440 per crate 40 crates tomato', icon: 'hammer-outline' },
-      { id: 'f-tempo', label: 'Split-Load Tempo', query: 'Akshay 12 crates, Ravi 18 crates, tempo 1500', icon: 'car-outline' },
-      { id: 'f-scheme', label: 'PM-KISAN', query: 'Tell me about PM-KISAN scheme', icon: 'document-text-outline' },
     ],
     retail: [
       { id: 'r-galla', label: 'Today’s Galla', query: 'What is today’s Galla sales total?', icon: 'cash-outline' },
+      { id: 'r-bank', label: 'Bank/KCC Report', query: 'KCC credit passport', icon: 'document-attach-outline' },
       { id: 'r-witness', label: 'Voice Khata Witness', query: 'Ramesh 2 crates onion 900 credit', icon: 'shield-checkmark-outline' },
       { id: 'r-crates', label: 'Ghost Crates', query: 'Pending crates list', icon: 'cube-outline' },
       { id: 'r-shield', label: '3-Window Spoilage Shield', query: 'bought 40 kg tomato at 22, 30 kg banana at 38', icon: 'sunny-outline' },
-      { id: 'r-khata', label: 'Pending Khata', query: 'Check pending customer Khata balances', icon: 'people-outline' },
     ],
     wholesaler: [
       { id: 'w-bridge', label: 'Border Trade Bridge', query: 'Open trade bridge', icon: 'swap-horizontal-outline' },
+      { id: 'w-grade', label: 'Grade-Split Profit', query: 'sort vs mixed 30 crates onion', icon: 'layers-outline' },
       { id: 'w-crates', label: 'Ghost Crates', query: 'Sent 20 crates tomato to Ravi, he returned 12 empty', icon: 'cube-outline' },
       { id: 'w-patti', label: 'Talking Patti Audit', query: '20 crates @ 450, 8% comm, 300 transport', icon: 'calculator-outline' },
-      { id: 'w-rates', label: 'Onion & Tomato APMC', query: 'Onion and tomato APMC mandi rates', icon: 'pricetag-outline' },
-      { id: 'w-witness', label: 'Voice Khata Witness', query: 'Suresh 3 crates tomato 1200 credit', icon: 'shield-checkmark-outline' },
+      { id: 'w-bank', label: 'Bank/KCC Report', query: '6 month cashflow PDF', icon: 'document-attach-outline' },
     ],
     market: [
       { id: 'm-bridge', label: 'Border Trade Bridge', query: 'Open trade bridge', icon: 'swap-horizontal-outline' },
+      { id: 'm-glut', label: 'Village Glut Radar', query: 'Picking 30 crates tomato tomorrow for Kolar', icon: 'pulse-outline' },
       { id: 'm-nearby', label: 'Nearby APMC Veg & Fruit', query: 'Nearby APMC veg and fruit rates today', icon: 'location-outline' },
       { id: 'm-crates', label: 'Ghost Crates', query: 'Pending crates list', icon: 'cube-outline' },
-      { id: 'm-compare', label: 'Compare 3 Markets', query: 'Compare 3 nearby markets for tomato price', icon: 'git-compare-outline' },
-      { id: 'm-board', label: '3-Window Rate Board', query: 'bought 40 kg tomato at 22, 30 kg banana at 38', icon: 'clipboard-outline' },
+      { id: 'm-grade', label: 'Grade-Split Profit', query: '40 crates tomato: 25 Grade A, 10 Grade B, 5 small, 3-hour trip', icon: 'layers-outline' },
     ],
   },
 };
@@ -440,6 +481,24 @@ const UI_STRINGS: Record<VaaniLang, VaaniUiStrings> = {
     cratePendingLabel: 'ಬಾಕಿ',
     safeHarvestOpenQrBtn: 'ಕ್ಯೂಆರ್ ಪಾಸ್‌ಪೋರ್ಟ್ ತೆರೆಯಿರಿ',
     speakBuyerPassportLabel: 'ಖರೀದಿದಾರರ ಭಾಷೆಯಲ್ಲಿ ಕೇಳಿ:',
+    gradeSplitCardTitle: 'ಗ್ರೇಡ್-ವಿಭಜನೆ ಲಾಭ ಲೆಕ್ಕಾಚಾರ',
+    gradeMixedLabel: 'ಮಿಶ್ರ ಮಾರಾಟ',
+    gradeSortedLabel: 'ವಿಂಗಡಿಸಿದ ನಿವ್ವಳ',
+    gradeExtraLabel: 'ಹೆಚ್ಚುವರಿ ಲಾಭ',
+    gradeShrinkageLabel: 'ಬಿಸಿಲು ನಷ್ಟ',
+    gradeShareBtn: 'ವಾಟ್ಸಾಪ್ ಗ್ರೇಡ್ ಕಾರ್ಡ್',
+    creditPassportCardTitle: '6 ತಿಂಗಳ ಬ್ಯಾಂಕ್ & ಕೆಸಿಸಿ ಕ್ರೆಡಿಟ್ ಪಾಸ್‌ಪೋರ್ಟ್',
+    creditExportPdfBtn: 'ಬ್ಯಾಂಕ್ / ಕೆಸಿಸಿ ಪಿಡಿಎಫ್ ವರದಿ ಪಡೆಯಿರಿ',
+    creditExportedToast: 'ಬ್ಯಾಂಕ್ / ಕೆಸಿಸಿ ಪಿಡಿಎಫ್ ವರದಿ ಸಿದ್ಧವಾಗಿದೆ.',
+    creditIncomeLabel: 'ಆದಾಯ (180 ದಿನ)',
+    creditExpenseLabel: 'ಖರ್ಚು',
+    creditMarginLabel: 'ನಿವ್ವಳ ಅಂತರ',
+    glutCardTitle: 'ಗ್ರಾಮ ಆವಕ ರಾಡಾರ್ (12 ಗಂ ಎಚ್ಚರಿಕೆ)',
+    glutConfirmBtn: 'ದೃಢೀಕರಿಸಿ ಕೊಯ್ಲು ಯೋಜನೆ ಉಳಿಸಿ',
+    glutSavedBtn: 'ಆವಕ ರಾಡಾರ್‌ನಲ್ಲಿ ಉಳಿಸಲಾಗಿದೆ',
+    glutSavedToast: 'ಕೊಯ್ಲು ಯೋಜನೆ ಗ್ರಾಮ ಆವಕ ರಾಡಾರ್‌ನಲ್ಲಿ ಉಳಿಸಲಾಗಿದೆ.',
+    glutShareCodeBtn: 'ಗ್ರಾಮ ವಾಟ್ಸಾಪ್ ಕೋಡ್ ಹಂಚಿ',
+    glutAltMarketPrefix: 'ಪರ್ಯಾಯ ಎಪಿಎಂಸಿ:',
     sharedToast: 'ವಾಟ್ಸಾಪ್ / ಶೇರ್ ಮೂಲಕ ಹಂಚಲಾಗಿದೆ.',
     copiedToast: 'ಹಂಚಿಕೊಳ್ಳಲು ಪಠ್ಯ ನಕಲಿಸಲಾಗಿದೆ.',
     sourcesLabel: 'ಮೂಲಗಳು',
@@ -503,31 +562,31 @@ const UI_STRINGS: Record<VaaniLang, VaaniUiStrings> = {
     roleChips: {
       farmer: [
         { id: 'f-weather', label: 'ಹವಾಮಾನ & ಸಿಂಪಡಣೆ', query: 'ಇಂದಿನ ಹವಾಮಾನ ಮತ್ತು ಔಷಧಿ ಸಿಂಪಡಣೆ ಸಮಯ ಹೇಗಿದೆ?', icon: 'partly-sunny-outline' },
+        { id: 'f-glut', label: 'ಗ್ರಾಮ ಆವಕ ರಾಡಾರ್', query: 'Check tomato glut tomorrow', icon: 'pulse-outline' },
+        { id: 'f-grade', label: 'ಗ್ರೇಡ್-ವಿಭಜನೆ ಲಾಭ', query: '40 crates tomato: 25 Grade A, 10 Grade B, 5 small, 3-hour trip', icon: 'layers-outline' },
+        { id: 'f-bank', label: 'ಬ್ಯಾಂಕ್ / ಕೆಸಿಸಿ ವರದಿ', query: 'Make my bank income report', icon: 'document-attach-outline' },
         { id: 'f-safe', label: 'ಸುರಕ್ಷಿತ ಕೊಯ್ಲು ತಪಾಸಣೆ', query: 'Can I harvest Plot 2? Safe harvest status', icon: 'shield-checkmark-outline' },
-        { id: 'f-auction', label: 'ಹರಾಜು ಬ್ರೇಕ್-ಈವನ್', query: 'auction 440 per crate 40 crates tomato', icon: 'hammer-outline' },
-        { id: 'f-tempo', label: 'ಟೆಂಪೋ ಹಂಚಿಕೆ', query: 'Akshay 12 crates, Ravi 18 crates, tempo 1500', icon: 'car-outline' },
-        { id: 'f-scheme', label: 'ಪಿಎಂ-ಕಿಸಾನ್', query: 'ಪಿಎಂ-ಕಿಸಾನ್ ಯೋಜನೆ ಬಗ್ಗೆ ಮಾಹಿತಿ ನೀಡಿ', icon: 'document-text-outline' },
       ],
       retail: [
         { id: 'r-galla', label: 'ಇಂದಿನ ಗಲ್ಲಾ', query: 'ಇಂದಿನ ಗಲ್ಲಾ ಮಾರಾಟ ಎಷ್ಟು?', icon: 'cash-outline' },
+        { id: 'r-bank', label: 'ಬ್ಯಾಂಕ್ / ಕೆಸಿಸಿ ವರದಿ', query: 'KCC credit passport', icon: 'document-attach-outline' },
         { id: 'r-witness', label: 'ವಾಯ್ಸ್ ಖಾತಾ ಸಾಕ್ಷಿ', query: 'Ramesh 2 crates onion 900 credit', icon: 'shield-checkmark-outline' },
         { id: 'r-crates', label: 'ಖಾಲಿ ಕ್ರೇಟ್ ಬಾಕಿ', query: 'Pending crates list', icon: 'cube-outline' },
         { id: 'r-shield', label: '3-ವಿಂಡೋ ದರ ಶೀಲ್ಡ್', query: 'bought 40 kg tomato at 22, 30 kg banana at 38', icon: 'sunny-outline' },
-        { id: 'r-khata', label: 'ಬಾಕಿ ಖಾತಾ', query: 'ಬಾಕಿ ಇರುವ ಗ್ರಾಹಕರ ಖಾತಾ ತೋರಿಸಿ', icon: 'people-outline' },
       ],
       wholesaler: [
         { id: 'w-bridge', label: 'ಗಡಿ ವ್ಯಾಪಾರ ಸೇತುವೆ', query: 'Open trade bridge', icon: 'swap-horizontal-outline' },
+        { id: 'w-grade', label: 'ಗ್ರೇಡ್-ವಿಭಜನೆ ಲಾಭ', query: 'sort vs mixed 30 crates onion', icon: 'layers-outline' },
         { id: 'w-crates', label: 'ಖಾಲಿ ಕ್ರೇಟ್ ಲೆಕ್ಕ', query: 'Sent 20 crates tomato to Ravi, he returned 12 empty', icon: 'cube-outline' },
         { id: 'w-patti', label: 'ಟಾಕಿಂಗ್ ಪಟ್ಟಿ ಆಡಿಟ್', query: '20 crates @ 450, 8% comm, 300 transport', icon: 'calculator-outline' },
-        { id: 'w-rates', label: 'ಈರುಳ್ಳಿ & ಟೊಮೆಟೊ ಮಂಡಿ', query: 'ಈರುಳ್ಳಿ ಮತ್ತು ಟೊಮೆಟೊ ಮಾರುಕಟ್ಟೆ ದರ ಎಷ್ಟು?', icon: 'pricetag-outline' },
-        { id: 'w-witness', label: 'ವಾಯ್ಸ್ ಖಾತಾ ಸಾಕ್ಷಿ', query: 'Suresh 3 crates tomato 1200 credit', icon: 'shield-checkmark-outline' },
+        { id: 'w-bank', label: 'ಬ್ಯಾಂಕ್ / ಕೆಸಿಸಿ ವರದಿ', query: '6 month cashflow PDF', icon: 'document-attach-outline' },
       ],
       market: [
         { id: 'm-bridge', label: 'ಗಡಿ ವ್ಯಾಪಾರ ಸೇತುವೆ', query: 'Open trade bridge', icon: 'swap-horizontal-outline' },
+        { id: 'm-glut', label: 'ಗ್ರಾಮ ಆವಕ ರಾಡಾರ್', query: 'Picking 30 crates tomato tomorrow for Kolar', icon: 'pulse-outline' },
         { id: 'm-nearby', label: 'ಹತ್ತಿರದ ಎಪಿಎಂಸಿ ತರಕಾರಿ & ಹಣ್ಣು', query: 'ಹತ್ತಿರದ ಮಾರುಕಟ್ಟೆ ದರಗಳು', icon: 'location-outline' },
         { id: 'm-crates', label: 'ಖಾಲಿ ಕ್ರೇಟ್ ಬಾಕಿ', query: 'Pending crates list', icon: 'cube-outline' },
-        { id: 'm-compare', label: '3 ಹತ್ತಿರದ ಮಂಡಿ ಹೋಲಿಕೆ', query: 'Compare 3 nearby markets for tomato price', icon: 'git-compare-outline' },
-        { id: 'm-board', label: '3-ವಿಂಡೋ ದರ ಪಟ್ಟಿ', query: 'bought 40 kg tomato at 22, 30 kg banana at 38', icon: 'clipboard-outline' },
+        { id: 'm-grade', label: 'ಗ್ರೇಡ್-ವಿಭಜನೆ ಲಾಭ', query: '40 crates tomato: 25 Grade A, 10 Grade B, 5 small, 3-hour trip', icon: 'layers-outline' },
       ],
     },
   },
@@ -544,19 +603,19 @@ const UI_STRINGS: Record<VaaniLang, VaaniUiStrings> = {
     roleChips: {
       farmer: [
         { id: 'f-weather', label: 'Live Havamana & Spray', query: 'Indina havamana mattu spray window hege ide?', icon: 'partly-sunny-outline' },
+        { id: 'f-glut', label: 'Village Glut Radar', query: 'Check tomato glut tomorrow', icon: 'pulse-outline' },
+        { id: 'f-grade', label: 'Grade-Split Profit', query: '40 crates tomato: 25 Grade A, 10 Grade B, 5 small, 3-hour trip', icon: 'layers-outline' },
+        { id: 'f-bank', label: 'Bank/KCC Report', query: 'Make my bank income report', icon: 'document-attach-outline' },
         { id: 'f-safe', label: 'Safe Harvest Check', query: 'Can I harvest Plot 2? Safe harvest status', icon: 'shield-checkmark-outline' },
-        { id: 'f-auction', label: 'Auction Break-Even', query: 'auction 440 per crate 40 crates tomato', icon: 'hammer-outline' },
-        { id: 'f-tempo', label: 'Split-Load Tempo', query: 'Akshay 12 crates, Ravi 18 crates, tempo 1500', icon: 'car-outline' },
-        { id: 'f-scheme', label: 'PM-KISAN Yojana', query: 'PM-KISAN scheme bagge heli', icon: 'document-text-outline' },
       ],
       retail: BASE_EN_UI.roleChips.retail,
       wholesaler: BASE_EN_UI.roleChips.wholesaler,
       market: [
         { id: 'm-bridge', label: 'Border Trade Bridge', query: 'Open trade bridge', icon: 'swap-horizontal-outline' },
+        { id: 'm-glut', label: 'Village Glut Radar', query: 'Picking 30 crates tomato tomorrow for Kolar', icon: 'pulse-outline' },
         { id: 'm-nearby', label: 'Hattirada APMC Veg & Fruit', query: 'Nearby APMC veg and fruit rates today', icon: 'location-outline' },
         { id: 'm-crates', label: 'Ghost Crates', query: 'Pending crates list', icon: 'cube-outline' },
-        { id: 'm-compare', label: 'Compare 3 Nearby Markets', query: 'Compare 3 nearby markets for tomato price', icon: 'git-compare-outline' },
-        { id: 'm-board', label: '3-Window Rate Board', query: 'bought 40 kg tomato at 22, 30 kg banana at 38', icon: 'clipboard-outline' },
+        { id: 'm-grade', label: 'Grade-Split Profit', query: '40 crates tomato: 25 Grade A, 10 Grade B, 5 small, 3-hour trip', icon: 'layers-outline' },
       ],
     },
   },
@@ -604,6 +663,24 @@ const UI_STRINGS: Record<VaaniLang, VaaniUiStrings> = {
     cratePendingLabel: 'బాకీ',
     safeHarvestOpenQrBtn: 'క్యూఆర్ పాస్‌పోర్ట్ తెరవండి',
     speakBuyerPassportLabel: 'కొనుగోలుదారు భాషలో వినండి:',
+    gradeSplitCardTitle: 'గ్రేడ్-విభజన లాభ సిమ్యులేటర్',
+    gradeMixedLabel: 'కలగలిపి అమ్మకం',
+    gradeSortedLabel: 'గ్రేడ్ నికర విలువ',
+    gradeExtraLabel: 'అదనపు లాభం',
+    gradeShrinkageLabel: 'వేడి తరుగు',
+    gradeShareBtn: 'వాట్సాప్ గ్రేడ్ కార్డ్',
+    creditPassportCardTitle: '6 నెలల బ్యాంక్ & కెసిసి క్రెడిట్ పాస్‌పోర్ట్',
+    creditExportPdfBtn: 'బ్యాంక్ / కెసిసి పిడిఎఫ్ నివేదిక',
+    creditExportedToast: 'బ్యాంక్ / కెసిసి పిడిఎఫ్ నివేదిక సిద్ధం.',
+    creditIncomeLabel: 'ఆదాయం (180 రోజులు)',
+    creditExpenseLabel: 'ఖర్చు',
+    creditMarginLabel: 'నికర మార్జిన్',
+    glutCardTitle: 'గ్రామ గ్లట్ రాడార్ (12 గం హెచ్చరిక)',
+    glutConfirmBtn: 'నిర్ధారించి కోత ప్రణాళిక సేవ్ చేయండి',
+    glutSavedBtn: 'గ్లట్ రాడార్‌లో సేవ్ అయింది',
+    glutSavedToast: 'కోత ప్రణాళిక గ్లట్ రాడార్‌లో సేవ్ అయింది.',
+    glutShareCodeBtn: 'గ్రామ వాట్సాప్ కోడ్ షేర్',
+    glutAltMarketPrefix: 'ప్రత్యామ్నాయ ఏపీఎంసీ:',
     sharedToast: 'వాట్సాప్ / షేర్ ద్వారా పంపబడింది.',
     copiedToast: 'షేర్ చేయడానికి కాపీ చేయబడింది.',
     sourcesLabel: 'ఆధారాలు',
@@ -667,31 +744,31 @@ const UI_STRINGS: Record<VaaniLang, VaaniUiStrings> = {
     roleChips: {
       farmer: [
         { id: 'f-weather', label: 'లైవ్ వాతావరణం & స్ప్రే', query: 'ఈరోజు వాతావరణం మరియు పిచికారీ సమయం ఎలా ఉంది?', icon: 'partly-sunny-outline' },
+        { id: 'f-glut', label: 'గ్రామ గ్లట్ రాడార్', query: 'Check tomato glut tomorrow', icon: 'pulse-outline' },
+        { id: 'f-grade', label: 'గ్రేడ్-విభజన లాభం', query: '40 crates tomato: 25 Grade A, 10 Grade B, 5 small, 3-hour trip', icon: 'layers-outline' },
+        { id: 'f-bank', label: 'బ్యాంక్ / కెసిసి నివేదిక', query: 'Make my bank income report', icon: 'document-attach-outline' },
         { id: 'f-safe', label: 'సురక్షిత కోత తనిఖీ', query: 'Can I harvest Plot 2? Safe harvest status', icon: 'shield-checkmark-outline' },
-        { id: 'f-auction', label: 'వేలం బ్రేక్-ఈవెన్', query: 'auction 440 per crate 40 crates tomato', icon: 'hammer-outline' },
-        { id: 'f-tempo', label: 'టెంపో షేర్ లెక్క', query: 'Akshay 12 crates, Ravi 18 crates, tempo 1500', icon: 'car-outline' },
-        { id: 'f-scheme', label: 'పిఎం-కిసాన్', query: 'పిఎం-కిసాన్ పథకం గురించి చెప్పండి', icon: 'document-text-outline' },
       ],
       retail: [
         { id: 'r-galla', label: 'నేటి గల్లా', query: 'నేటి గల్లా మొత్తం ఎంత?', icon: 'cash-outline' },
+        { id: 'r-bank', label: 'బ్యాంక్ / కెసిసి నివేదిక', query: 'KCC credit passport', icon: 'document-attach-outline' },
         { id: 'r-witness', label: 'వాయిస్ ఖాతా సాక్షి', query: 'Ramesh 2 crates onion 900 credit', icon: 'shield-checkmark-outline' },
         { id: 'r-crates', label: 'ఖాళీ క్రేట్ బాకీ', query: 'Pending crates list', icon: 'cube-outline' },
         { id: 'r-shield', label: '3-విండో రేట్ షీల్డ్', query: 'bought 40 kg tomato at 22, 30 kg banana at 38', icon: 'sunny-outline' },
-        { id: 'r-khata', label: 'బాకీ ఖాతా', query: 'కస్టమర్ బాకీ ఖాతా చూపించు', icon: 'people-outline' },
       ],
       wholesaler: [
         { id: 'w-bridge', label: 'సరిహద్దు ట్రేడ్ బ్రిడ్జ్', query: 'Open trade bridge', icon: 'swap-horizontal-outline' },
+        { id: 'w-grade', label: 'గ్రేడ్-విభజన లాభం', query: 'sort vs mixed 30 crates onion', icon: 'layers-outline' },
         { id: 'w-crates', label: 'ఖాళీ క్రేట్ లెక్క', query: 'Sent 20 crates tomato to Ravi, he returned 12 empty', icon: 'cube-outline' },
         { id: 'w-patti', label: 'టాకింగ్ పట్టీ ఆడిట్', query: '20 crates @ 450, 8% comm, 300 transport', icon: 'calculator-outline' },
-        { id: 'w-rates', label: 'ఉల్లి & టమాటా మండీ', query: 'ఉల్లిపాయ మరియు టమాటా మార్కెట్ ధర ఎంత?', icon: 'pricetag-outline' },
-        { id: 'w-witness', label: 'వాయిస్ ఖాతా సాక్షి', query: 'Suresh 3 crates tomato 1200 credit', icon: 'shield-checkmark-outline' },
+        { id: 'w-bank', label: 'బ్యాంక్ / కెసిసి నివేదిక', query: '6 month cashflow PDF', icon: 'document-attach-outline' },
       ],
       market: [
         { id: 'm-bridge', label: 'సరిహద్దు ట్రేడ్ బ్రిడ్జ్', query: 'Open trade bridge', icon: 'swap-horizontal-outline' },
+        { id: 'm-glut', label: 'గ్రామ గ్లట్ రాడార్', query: 'Picking 30 crates tomato tomorrow for Kolar', icon: 'pulse-outline' },
         { id: 'm-nearby', label: 'సమీప ఏపీఎంసీ కూరగాయలు & పండ్లు', query: 'సమీప మార్కెట్ ధరలు', icon: 'location-outline' },
         { id: 'm-crates', label: 'ఖాళీ క్రేట్ బాకీ', query: 'Pending crates list', icon: 'cube-outline' },
-        { id: 'm-compare', label: '3 సమీప మార్కెట్ల పోలిక', query: 'Compare 3 nearby markets for tomato price', icon: 'git-compare-outline' },
-        { id: 'm-board', label: '3-విండో రేట్ బోర్డ్', query: 'bought 40 kg tomato at 22, 30 kg banana at 38', icon: 'clipboard-outline' },
+        { id: 'm-grade', label: 'గ్రేడ్-విభజన లాభం', query: '40 crates tomato: 25 Grade A, 10 Grade B, 5 small, 3-hour trip', icon: 'layers-outline' },
       ],
     },
   },
@@ -739,6 +816,24 @@ const UI_STRINGS: Record<VaaniLang, VaaniUiStrings> = {
     cratePendingLabel: 'பாக்கி',
     safeHarvestOpenQrBtn: 'க்யூஆர் பாஸ்போர்ட் திற',
     speakBuyerPassportLabel: 'வாங்குபவர் மொழியில் கேள்:',
+    gradeSplitCardTitle: 'தரம் பிரிப்பு லாபக் கணக்கு',
+    gradeMixedLabel: 'கலப்பு விற்பனை',
+    gradeSortedLabel: 'பிரித்த நிகரம்',
+    gradeExtraLabel: 'கூடுதல் லாபம்',
+    gradeShrinkageLabel: 'வெப்ப இழப்பு',
+    gradeShareBtn: 'வாட்ஸ்அப் தரம் அட்டை',
+    creditPassportCardTitle: '6 மாத வங்கி & கேசிசி கடன் பாஸ்போர்ட்',
+    creditExportPdfBtn: 'வங்கி / கேசிசி பிடிஎஃப் அறிக்கை',
+    creditExportedToast: 'வங்கி / கேசிசி பிடிஎஃப் அறிக்கை தயார்.',
+    creditIncomeLabel: 'வருமானம் (180 நா)',
+    creditExpenseLabel: 'செலவு',
+    creditMarginLabel: 'நிகர லாபம்',
+    glutCardTitle: 'கிராம வரத்து ரேடார் (12 மணி எச்சரிக்கை)',
+    glutConfirmBtn: 'உறுதிசெய்து அறுவடைத் திட்டம் சேமி',
+    glutSavedBtn: 'வரத்து ரேடாரில் சேமிக்கப்பட்டது',
+    glutSavedToast: 'அறுவடைத் திட்டம் கிராம ரேடாரில் சேமிக்கப்பட்டது.',
+    glutShareCodeBtn: 'கிராம வாட்ஸ்அப் குறியீடு பகிர்',
+    glutAltMarketPrefix: 'மாற்று சந்தை:',
     sharedToast: 'வாட்ஸ்அப் / பகிர்வு மூலம் பகிரப்பட்டது.',
     copiedToast: 'பகிர்வதற்காக நகலெடுக்கப்பட்டது.',
     sourcesLabel: 'ஆதாரங்கள்',
@@ -802,31 +897,31 @@ const UI_STRINGS: Record<VaaniLang, VaaniUiStrings> = {
     roleChips: {
       farmer: [
         { id: 'f-weather', label: 'வானிலை & தெளிப்பு', query: 'இன்றைய வானிலை மற்றும் மருந்து தெளிப்பு நேரம் எப்படி உள்ளது?', icon: 'partly-sunny-outline' },
+        { id: 'f-glut', label: 'கிராம வரத்து ரேடார்', query: 'Check tomato glut tomorrow', icon: 'pulse-outline' },
+        { id: 'f-grade', label: 'தரம் பிரிப்பு லாபம்', query: '40 crates tomato: 25 Grade A, 10 Grade B, 5 small, 3-hour trip', icon: 'layers-outline' },
+        { id: 'f-bank', label: 'வங்கி / கேசிசி அறிக்கை', query: 'Make my bank income report', icon: 'document-attach-outline' },
         { id: 'f-safe', label: 'பாதுகாப்பான அறுவடை சோதனை', query: 'Can I harvest Plot 2? Safe harvest status', icon: 'shield-checkmark-outline' },
-        { id: 'f-auction', label: 'ஏல பிரேக்-ஈவன்', query: 'auction 440 per crate 40 crates tomato', icon: 'hammer-outline' },
-        { id: 'f-tempo', label: 'டெம்போ பகிர்வு', query: 'Akshay 12 crates, Ravi 18 crates, tempo 1500', icon: 'car-outline' },
-        { id: 'f-scheme', label: 'பிஎம்-கிசான்', query: 'பிஎம்-கிசான் திட்டம் பற்றி கூறுங்கள்', icon: 'document-text-outline' },
       ],
       retail: [
         { id: 'r-galla', label: 'இன்றைய கல்லா', query: 'இன்றைய கல்லா மொத்த விற்பனை எவ்வளவு?', icon: 'cash-outline' },
+        { id: 'r-bank', label: 'வங்கி / கேசிசி அறிக்கை', query: 'KCC credit passport', icon: 'document-attach-outline' },
         { id: 'r-witness', label: 'குரல் கணக்கு சாட்சி', query: 'Ramesh 2 crates onion 900 credit', icon: 'shield-checkmark-outline' },
         { id: 'r-crates', label: 'காலி கிரேட் பாக்கி', query: 'Pending crates list', icon: 'cube-outline' },
         { id: 'r-shield', label: '3-விண்டோ விலை பாதுகாப்பு', query: 'bought 40 kg tomato at 22, 30 kg banana at 38', icon: 'sunny-outline' },
-        { id: 'r-khata', label: 'நிலுவை பாக்கி', query: 'வாடிக்கையாளர் நிலுவை கணக்கு பாக்கி காட்டு', icon: 'people-outline' },
       ],
       wholesaler: [
         { id: 'w-bridge', label: 'எல்லை வர்த்தக பாலம்', query: 'Open trade bridge', icon: 'swap-horizontal-outline' },
+        { id: 'w-grade', label: 'தரம் பிரிப்பு லாபம்', query: 'sort vs mixed 30 crates onion', icon: 'layers-outline' },
         { id: 'w-crates', label: 'காலி கிரேட் கணக்கு', query: 'Sent 20 crates tomato to Ravi, he returned 12 empty', icon: 'cube-outline' },
         { id: 'w-patti', label: 'மண்டி பட்டி தணிக்கை', query: '20 crates @ 450, 8% comm, 300 transport', icon: 'calculator-outline' },
-        { id: 'w-rates', label: 'வெங்காயம் & தக்காளி சந்தை', query: 'வெங்காயம் மற்றும் தக்காளி சந்தை விலை என்ன?', icon: 'pricetag-outline' },
-        { id: 'w-witness', label: 'குரல் கணக்கு சாட்சி', query: 'Suresh 3 crates tomato 1200 credit', icon: 'shield-checkmark-outline' },
+        { id: 'w-bank', label: 'வங்கி / கேசிசி அறிக்கை', query: '6 month cashflow PDF', icon: 'document-attach-outline' },
       ],
       market: [
         { id: 'm-bridge', label: 'எல்லை வர்த்தக பாலம்', query: 'Open trade bridge', icon: 'swap-horizontal-outline' },
+        { id: 'm-glut', label: 'கிராம வரத்து ரேடார்', query: 'Picking 30 crates tomato tomorrow for Kolar', icon: 'pulse-outline' },
         { id: 'm-nearby', label: 'அருகிலுள்ள சந்தை விலைகள்', query: 'அருகிலுள்ள சந்தை விலைகள்', icon: 'location-outline' },
         { id: 'm-crates', label: 'காலி கிரேட் பாக்கி', query: 'Pending crates list', icon: 'cube-outline' },
-        { id: 'm-compare', label: '3 அருகிலுள்ள சந்தை ஒப்பீடு', query: 'Compare 3 nearby markets for tomato price', icon: 'git-compare-outline' },
-        { id: 'm-board', label: '3-விண்டோ விலை பலகை', query: 'bought 40 kg tomato at 22, 30 kg banana at 38', icon: 'clipboard-outline' },
+        { id: 'm-grade', label: 'தரம் பிரிப்பு லாபம்', query: '40 crates tomato: 25 Grade A, 10 Grade B, 5 small, 3-hour trip', icon: 'layers-outline' },
       ],
     },
   },
@@ -874,6 +969,24 @@ const UI_STRINGS: Record<VaaniLang, VaaniUiStrings> = {
     cratePendingLabel: 'ബാക്കി',
     safeHarvestOpenQrBtn: 'ക്യുആർ പാസ്‌പോർട്ട് തുറക്കുക',
     speakBuyerPassportLabel: 'വാങ്ങുന്നയാളുടെ ഭാഷയിൽ കേൾക്കുക:',
+    gradeSplitCardTitle: 'ഗ്രേഡ്-വിഭജന ലാഭ കണക്ക്',
+    gradeMixedLabel: 'മിക്സഡ് വിൽപ്പന',
+    gradeSortedLabel: 'വേർതിരിച്ച തുക',
+    gradeExtraLabel: 'അധിക ലാഭം',
+    gradeShrinkageLabel: 'ചൂട് കുറവ്',
+    gradeShareBtn: 'വാട്ട്‌സ്ആപ്പ് ഗ്രേഡ് കാർഡ്',
+    creditPassportCardTitle: '6 മാസ ബാങ്ക് & കെസിസി ക്രെഡിറ്റ് പാസ്‌പോർട്ട്',
+    creditExportPdfBtn: 'ബാങ്ക് / കെസിസി പിഡിഎഫ് റിപ്പോർട്ട്',
+    creditExportedToast: 'ബാങ്ക് / കെസിസി പിഡിഎഫ് റിപ്പോർട്ട് തയ്യാറാണ്.',
+    creditIncomeLabel: 'വരുമാനം (180 ദി)',
+    creditExpenseLabel: 'ചെലവ്',
+    creditMarginLabel: 'അറ്റാദായം',
+    glutCardTitle: 'ഗ്രാമ ഗ്ലട്ട് റഡാർ (12 മണിക്കൂർ മുന്നറിയിപ്പ്)',
+    glutConfirmBtn: 'ഉറപ്പാക്കി വിളവെടുപ്പ് പദ്ധതി സേവ്',
+    glutSavedBtn: 'ഗ്ലട്ട് റഡാറിൽ സേവ് ചെയ്തു',
+    glutSavedToast: 'വിളവെടുപ്പ് പദ്ധതി ഗ്ലട്ട് റഡാറിൽ സേവ് ചെയ്തു.',
+    glutShareCodeBtn: 'ഗ്രാമ വാട്ട്‌സ്ആപ്പ് കോഡ് പങ്കിടുക',
+    glutAltMarketPrefix: 'പകരമുള്ള മാർക്കറ്റ്:',
     sharedToast: 'വാട്ട്‌സ്ആപ്പ് / ഷെയർ വഴി പങ്കിട്ടു.',
     copiedToast: 'പങ്കിടുന്നതിനായി പകർത്തി.',
     sourcesLabel: 'ഉറവിടങ്ങൾ',
@@ -937,31 +1050,31 @@ const UI_STRINGS: Record<VaaniLang, VaaniUiStrings> = {
     roleChips: {
       farmer: [
         { id: 'f-weather', label: 'കാലാവസ്ഥ & സ്പ്രേ', query: 'ഇന്നത്തെ കാലാവസ്ഥയും സ്പ്രേ സമയവും എങ്ങനെയാണ്?', icon: 'partly-sunny-outline' },
+        { id: 'f-glut', label: 'ഗ്രാമ ഗ്ലട്ട് റഡാർ', query: 'Check tomato glut tomorrow', icon: 'pulse-outline' },
+        { id: 'f-grade', label: 'ഗ്രേഡ്-വിഭജന ലാഭം', query: '40 crates tomato: 25 Grade A, 10 Grade B, 5 small, 3-hour trip', icon: 'layers-outline' },
+        { id: 'f-bank', label: 'ബാങ്ക് / കെസിസി റിപ്പോർട്ട്', query: 'Make my bank income report', icon: 'document-attach-outline' },
         { id: 'f-safe', label: 'സുരക്ഷിത വിളവെടുപ്പ് പരിശോധന', query: 'Can I harvest Plot 2? Safe harvest status', icon: 'shield-checkmark-outline' },
-        { id: 'f-auction', label: 'ലേല ബ്രേക്ക്-ഈവൻ', query: 'auction 440 per crate 40 crates tomato', icon: 'hammer-outline' },
-        { id: 'f-tempo', label: 'ടെമ്പോ ഷെയർ കണക്ക്', query: 'Akshay 12 crates, Ravi 18 crates, tempo 1500', icon: 'car-outline' },
-        { id: 'f-scheme', label: 'പിഎം-കിസാൻ', query: 'പിഎം-കിസാൻ പദ്ധതിയെക്കുറിച്ച് പറയൂ', icon: 'document-text-outline' },
       ],
       retail: [
         { id: 'r-galla', label: 'ഇന്നത്തെ ഗല്ല', query: 'ഇന്നത്തെ ഗല്ല ആകെ വിൽപ്പന എത്ര?', icon: 'cash-outline' },
+        { id: 'r-bank', label: 'ബാങ്ക് / കെസിസി റിപ്പോർട്ട്', query: 'KCC credit passport', icon: 'document-attach-outline' },
         { id: 'r-witness', label: 'വോയ്സ് ഖാത സാക്ഷ്യം', query: 'Ramesh 2 crates onion 900 credit', icon: 'shield-checkmark-outline' },
         { id: 'r-crates', label: 'ഒഴിഞ്ഞ ക്രേറ്റ് ബാക്കി', query: 'Pending crates list', icon: 'cube-outline' },
         { id: 'r-shield', label: '3-വിൻഡോ വില ഷീൽഡ്', query: 'bought 40 kg tomato at 22, 30 kg banana at 38', icon: 'sunny-outline' },
-        { id: 'r-khata', label: 'ബാക്കി ഖാത', query: 'ബാക്കി ഖാത കാണിക്കൂ', icon: 'people-outline' },
       ],
       wholesaler: [
         { id: 'w-bridge', label: 'അതിർത്തി ട്രേഡ് ബ്രിഡ്ജ്', query: 'Open trade bridge', icon: 'swap-horizontal-outline' },
+        { id: 'w-grade', label: 'ഗ്രേഡ്-വിഭജന ലാഭം', query: 'sort vs mixed 30 crates onion', icon: 'layers-outline' },
         { id: 'w-crates', label: 'ഒഴിഞ്ഞ ക്രേറ്റ് കണക്ക്', query: 'Sent 20 crates tomato to Ravi, he returned 12 empty', icon: 'cube-outline' },
         { id: 'w-patti', label: 'ടോക്കിംഗ് പട്ടി ഓഡിറ്റ്', query: '20 crates @ 450, 8% comm, 300 transport', icon: 'calculator-outline' },
-        { id: 'w-rates', label: 'സവാള & തക്കാളി മാർക്കറ്റ്', query: 'സവാള തക്കാളി മാർക്കറ്റ് നിരക്ക് എത്ര?', icon: 'pricetag-outline' },
-        { id: 'w-witness', label: 'വോയ്സ് ഖാത സാക്ഷ്യം', query: 'Suresh 3 crates tomato 1200 credit', icon: 'shield-checkmark-outline' },
+        { id: 'w-bank', label: 'ബാങ്ക് / കെസിസി റിപ്പോർട്ട്', query: '6 month cashflow PDF', icon: 'document-attach-outline' },
       ],
       market: [
         { id: 'm-bridge', label: 'അതിർത്തി ട്രേഡ് ബ്രിഡ്ജ്', query: 'Open trade bridge', icon: 'swap-horizontal-outline' },
+        { id: 'm-glut', label: 'ഗ്രാമ ഗ്ലട്ട് റഡാർ', query: 'Picking 30 crates tomato tomorrow for Kolar', icon: 'pulse-outline' },
         { id: 'm-nearby', label: 'സമീപ എപിഎംസി നിരക്കുകൾ', query: 'സമീപ മാർക്കറ്റ് നിരക്കുകൾ', icon: 'location-outline' },
         { id: 'm-crates', label: 'ഒഴിഞ്ഞ ക്രേറ്റ് ബാക്കി', query: 'Pending crates list', icon: 'cube-outline' },
-        { id: 'm-compare', label: '3 സമീപ മാർക്കറ്റ് താരതമ്യം', query: 'Compare 3 nearby markets for tomato price', icon: 'git-compare-outline' },
-        { id: 'm-board', label: '3-വിൻഡോ റേറ്റ് ബോർഡ്', query: 'bought 40 kg tomato at 22, 30 kg banana at 38', icon: 'clipboard-outline' },
+        { id: 'm-grade', label: 'ഗ്രേഡ്-വിഭജന ലാഭം', query: '40 crates tomato: 25 Grade A, 10 Grade B, 5 small, 3-hour trip', icon: 'layers-outline' },
       ],
     },
   },
@@ -1009,6 +1122,24 @@ const UI_STRINGS: Record<VaaniLang, VaaniUiStrings> = {
     cratePendingLabel: 'बकाया',
     safeHarvestOpenQrBtn: 'क्यूआर पासपोर्ट खोलें',
     speakBuyerPassportLabel: 'खरीदार की भाषा में सुनें:',
+    gradeSplitCardTitle: 'ग्रेड-छंटाई लाभ सिम्युलेटर',
+    gradeMixedLabel: 'मिक्स बिक्री',
+    gradeSortedLabel: 'छंटाई शुद्ध',
+    gradeExtraLabel: 'अतिरिक्त लाभ',
+    gradeShrinkageLabel: 'गर्मी हानि',
+    gradeShareBtn: 'व्हाट्सएप ग्रेड कार्ड',
+    creditPassportCardTitle: '6 महीने का बैंक व केसीसी क्रेडिट पासपोर्ट',
+    creditExportPdfBtn: 'बैंक / केसीसी पीडीएफ रिपोर्ट',
+    creditExportedToast: 'बैंक / केसीसी पीडीएफ रिपोर्ट तैयार है।',
+    creditIncomeLabel: 'आय (180 दिन)',
+    creditExpenseLabel: 'खर्च',
+    creditMarginLabel: 'शुद्ध मार्जिन',
+    glutCardTitle: 'गाँव आवक रडार (12 घंटे चेतावनी)',
+    glutConfirmBtn: 'पुष्टि करें और कटाई योजना सेव करें',
+    glutSavedBtn: 'आवक रडार में सेव हो गया',
+    glutSavedToast: 'कटाई योजना गाँव आवक रडार में सेव हो गई।',
+    glutShareCodeBtn: 'गाँव व्हाट्सएप कोड शेयर करें',
+    glutAltMarketPrefix: 'वैकल्पिक मंडी:',
     sharedToast: 'व्हाट्सएप / शेयर से भेजा गया।',
     copiedToast: 'शेयर करने के लिए कॉपी किया गया।',
     sourcesLabel: 'स्रोत',
@@ -1072,31 +1203,31 @@ const UI_STRINGS: Record<VaaniLang, VaaniUiStrings> = {
     roleChips: {
       farmer: [
         { id: 'f-weather', label: 'लाइव मौसम व छिड़काव', query: 'आज का मौसम और छिड़काव का समय कैसा है?', icon: 'partly-sunny-outline' },
+        { id: 'f-glut', label: 'गाँव आवक रडार', query: 'Check tomato glut tomorrow', icon: 'pulse-outline' },
+        { id: 'f-grade', label: 'ग्रेड-छंटाई लाभ', query: '40 crates tomato: 25 Grade A, 10 Grade B, 5 small, 3-hour trip', icon: 'layers-outline' },
+        { id: 'f-bank', label: 'बैंक / केसीसी रिपोर्ट', query: 'Make my bank income report', icon: 'document-attach-outline' },
         { id: 'f-safe', label: 'सुरक्षित कटाई जांच', query: 'Can I harvest Plot 2? Safe harvest status', icon: 'shield-checkmark-outline' },
-        { id: 'f-auction', label: 'नीलामी ब्रेक-ईवन', query: 'auction 440 per crate 40 crates tomato', icon: 'hammer-outline' },
-        { id: 'f-tempo', label: 'टेम्पो शेयर हिसाब', query: 'Akshay 12 crates, Ravi 18 crates, tempo 1500', icon: 'car-outline' },
-        { id: 'f-scheme', label: 'पीएम-किसान', query: 'पीएम-किसान योजना के बारे में बताएं', icon: 'document-text-outline' },
       ],
       retail: [
         { id: 'r-galla', label: 'आज का गल्ला', query: 'आज का गल्ला कुल बिक्री कितनी है?', icon: 'cash-outline' },
+        { id: 'r-bank', label: 'बैंक / केसीसी रिपोर्ट', query: 'KCC credit passport', icon: 'document-attach-outline' },
         { id: 'r-witness', label: 'वॉइस खाता साक्षी', query: 'Ramesh 2 crates onion 900 credit', icon: 'shield-checkmark-outline' },
         { id: 'r-crates', label: 'खाली क्रेट बकाया', query: 'Pending crates list', icon: 'cube-outline' },
         { id: 'r-shield', label: '3-विंडो रेट शील्ड', query: 'bought 40 kg tomato at 22, 30 kg banana at 38', icon: 'sunny-outline' },
-        { id: 'r-khata', label: 'बकाया खाता', query: 'ग्राहकों का बकाया खाता दिखाएं', icon: 'people-outline' },
       ],
       wholesaler: [
         { id: 'w-bridge', label: 'बॉर्डर ट्रेड ब्रिज', query: 'Open trade bridge', icon: 'swap-horizontal-outline' },
+        { id: 'w-grade', label: 'ग्रेड-छंटाई लाभ', query: 'sort vs mixed 30 crates onion', icon: 'layers-outline' },
         { id: 'w-crates', label: 'खाली क्रेट हिसाब', query: 'Sent 20 crates tomato to Ravi, he returned 12 empty', icon: 'cube-outline' },
         { id: 'w-patti', label: 'टॉकिंग पट्टी ऑडिट', query: '20 crates @ 450, 8% comm, 300 transport', icon: 'calculator-outline' },
-        { id: 'w-rates', label: 'प्याज व टमाटर मंडी', query: 'प्याज और टमाटर का मंडी भाव बताएं', icon: 'pricetag-outline' },
-        { id: 'w-witness', label: 'वॉइस खाता साक्षी', query: 'Suresh 3 crates tomato 1200 credit', icon: 'shield-checkmark-outline' },
+        { id: 'w-bank', label: 'बैंक / केसीसी रिपोर्ट', query: '6 month cashflow PDF', icon: 'document-attach-outline' },
       ],
       market: [
         { id: 'm-bridge', label: 'बॉर्डर ट्रेड ब्रिज', query: 'Open trade bridge', icon: 'swap-horizontal-outline' },
+        { id: 'm-glut', label: 'गाँव आवक रडार', query: 'Picking 30 crates tomato tomorrow for Kolar', icon: 'pulse-outline' },
         { id: 'm-nearby', label: 'नजदीकी एपीएमसी सब्जी व फल', query: 'नजदीकी मंडी भाव दिखाएं', icon: 'location-outline' },
         { id: 'm-crates', label: 'खाली क्रेट बकाया', query: 'Pending crates list', icon: 'cube-outline' },
-        { id: 'm-compare', label: '3 नजदीकी मंडी तुलना', query: 'Compare 3 nearby markets for tomato price', icon: 'git-compare-outline' },
-        { id: 'm-board', label: '3-विंडो रेट बोर्ड', query: 'bought 40 kg tomato at 22, 30 kg banana at 38', icon: 'clipboard-outline' },
+        { id: 'm-grade', label: 'ग्रेड-छंटाई लाभ', query: '40 crates tomato: 25 Grade A, 10 Grade B, 5 small, 3-hour trip', icon: 'layers-outline' },
       ],
     },
   },
@@ -1108,6 +1239,27 @@ function formatNowTime(): string {
   } catch {
     return '';
   }
+}
+
+const GLUT_RISK_LABELS: Record<VaaniLang, Record<'low' | 'moderate' | 'high', string>> = {
+  'en-IN': { low: 'LOW RISK', moderate: 'MODERATE RISK', high: 'HIGH GLUT RISK' },
+  'kn-IN': { low: 'ಕಡಿಮೆ ಅಪಾಯ', moderate: 'ಮಧ್ಯಮ ಅಪಾಯ', high: 'ಹೆಚ್ಚಿನ ಆವಕ ಅಪಾಯ' },
+  'kn-en': { low: 'LOW RISK', moderate: 'MODERATE RISK', high: 'HIGH GLUT RISK' },
+  'te-IN': { low: 'తక్కువ ప్రమాదం', moderate: 'మధ్యస్థ ప్రమాదం', high: 'అధిక గ్లట్ ప్రమాదం' },
+  'ta-IN': { low: 'குறைந்த அபாயம்', moderate: 'மிதமான அபாயம்', high: 'அதிக வரத்து அபாயம்' },
+  'ml-IN': { low: 'കുറഞ്ഞ അപകടം', moderate: 'മിതമായ അപകടം', high: 'ഉയർന്ന ഗ്ലട്ട് അപകടം' },
+  'hi-IN': { low: 'कम जोखिम', moderate: 'मध्यम जोखिम', high: 'उच्च आवक जोखिम' },
+};
+
+function getGlutRiskVisual(riskLevel: 'low' | 'moderate' | 'high', lang: VaaniLang) {
+  const palette =
+    riskLevel === 'high'
+      ? { bg: '#FFEBEE', border: '#EF9A9A', fg: '#B71C1C', icon: 'alert-circle' as const }
+      : riskLevel === 'moderate'
+        ? { bg: '#FFF8E1', border: '#FFCC80', fg: '#B45309', icon: 'warning-outline' as const }
+        : { bg: '#E8F5E9', border: '#A5D6A7', fg: PRIMARY_GREEN, icon: 'checkmark-circle' as const };
+  const label = (GLUT_RISK_LABELS[lang] || GLUT_RISK_LABELS['en-IN'])[riskLevel];
+  return { ...palette, label };
 }
 
 function createWelcomeMessage(lang: VaaniLang): ChatMessage {
@@ -1198,6 +1350,9 @@ export function VaaniAssistantScreen({
   const [savingFarmLogId, setSavingFarmLogId] = useState<string | null>(null);
   const [savedCrateIds, setSavedCrateIds] = useState<Record<string, boolean>>({});
   const [savingCrateId, setSavingCrateId] = useState<string | null>(null);
+  const [savedGlutIds, setSavedGlutIds] = useState<Record<string, boolean>>({});
+  const [savingGlutId, setSavingGlutId] = useState<string | null>(null);
+  const [exportingCreditId, setExportingCreditId] = useState<string | null>(null);
   const [showTradeBridge, setShowTradeBridge] = useState(false);
   const [bridgeInitialBuyerLang, setBridgeInitialBuyerLang] = useState<VaaniLang | null>(null);
   const [showPassportModal, setShowPassportModal] = useState(false);
@@ -1220,6 +1375,7 @@ export function VaaniAssistantScreen({
   const savedFinanceIdsRef = useRef(savedFinanceIds);
   const savedFarmLogIdsRef = useRef(savedFarmLogIds);
   const savedCrateIdsRef = useRef(savedCrateIds);
+  const savedGlutIdsRef = useRef(savedGlutIds);
   const scheduledReminderIdsRef = useRef(scheduledReminderIds);
   const hasManualLangRef = useRef(langCtx.manualLanguageOverride);
   const applyAutoLangRef = useRef(langCtx.applyAutoDetectedLanguage);
@@ -1353,6 +1509,10 @@ export function VaaniAssistantScreen({
   }, [savedCrateIds]);
 
   useEffect(() => {
+    savedGlutIdsRef.current = savedGlutIds;
+  }, [savedGlutIds]);
+
+  useEffect(() => {
     scheduledReminderIdsRef.current = scheduledReminderIds;
   }, [scheduledReminderIds]);
 
@@ -1465,6 +1625,9 @@ export function VaaniAssistantScreen({
   >(async () => {});
   const handleConfirmCrateRef = useRef<
     (messageId: string, entry: SuggestedCrateEntry) => Promise<void>
+  >(async () => {});
+  const handleConfirmGlutRef = useRef<
+    (messageId: string, card: SuggestedGlutCard) => Promise<void>
   >(async () => {});
   const handleScheduleReminderRef = useRef<
     (messageId: string, reminder: SuggestedReminder) => Promise<void>
@@ -1602,6 +1765,12 @@ export function VaaniAssistantScreen({
           const hasPendingCrate =
             Boolean(latestAssistant.suggestedCrateEntry) &&
             !savedCrateIdsRef.current[latestAssistant.id];
+          const hasPendingGlut =
+            Boolean(
+              latestAssistant.suggestedGlutCard &&
+                (latestAssistant.suggestedGlutCard.mode === 'log_intent' ||
+                  latestAssistant.suggestedGlutCard.mode === 'import_code')
+            ) && !savedGlutIdsRef.current[latestAssistant.id];
           const hasPendingReminder =
             Boolean(latestAssistant.suggestedReminder) &&
             !scheduledReminderIdsRef.current[latestAssistant.id];
@@ -1617,7 +1786,12 @@ export function VaaniAssistantScreen({
 
           if (
             voiceCmd === 'confirm' &&
-            (hasPendingKhata || hasPendingFinance || hasPendingFarmLog || hasPendingCrate || hasPendingReminder)
+            (hasPendingKhata ||
+              hasPendingFinance ||
+              hasPendingFarmLog ||
+              hasPendingCrate ||
+              hasPendingGlut ||
+              hasPendingReminder)
           ) {
             awaitingConfirmationRef.current = false;
             setAwaitingConfirmation(false);
@@ -1630,6 +1804,14 @@ export function VaaniAssistantScreen({
             setMessages((prev) => [...prev, userMsg]);
             scrollToBottom();
 
+            if (hasPendingGlut && latestAssistant.suggestedGlutCard) {
+              clearPendingSlot();
+              await handleConfirmGlutRef.current(
+                latestAssistant.id,
+                latestAssistant.suggestedGlutCard
+              );
+              return;
+            }
             if (hasPendingCrate && latestAssistant.suggestedCrateEntry) {
               clearPendingSlot();
               await handleConfirmCrateRef.current(
@@ -1672,7 +1854,10 @@ export function VaaniAssistantScreen({
             }
           }
 
-          if (voiceCmd === 'cancel' && (hasPendingKhata || hasPendingFinance || hasPendingFarmLog || hasPendingCrate)) {
+          if (
+            voiceCmd === 'cancel' &&
+            (hasPendingKhata || hasPendingFinance || hasPendingFarmLog || hasPendingCrate || hasPendingGlut)
+          ) {
             awaitingConfirmationRef.current = false;
             setAwaitingConfirmation(false);
             clearPendingSlot();
@@ -1766,6 +1951,9 @@ export function VaaniAssistantScreen({
           suggestedFarmLog: reply.suggestedFarmLog,
           suggestedCrateEntry: reply.suggestedCrateEntry,
           suggestedSafeHarvest: reply.suggestedSafeHarvest,
+          suggestedGradeSplit: reply.suggestedGradeSplit,
+          suggestedCreditPassport: reply.suggestedCreditPassport,
+          suggestedGlutCard: reply.suggestedGlutCard,
           auditStatus: reply.auditStatus,
           pattiAudit: reply.pattiAudit,
           shareText: reply.shareText,
@@ -1822,6 +2010,7 @@ export function VaaniAssistantScreen({
 
   const handleSelectLang = useCallback(
     (nextLang: VaaniLang) => {
+      unlockWebAudio();
       hasManualLangRef.current = true;
       selectedLangRef.current = nextLang;
       langCtx.setVaaniLang(nextLang);
@@ -1883,6 +2072,9 @@ export function VaaniAssistantScreen({
             suggestedFarmLog: updated.suggestedFarmLog ?? m.suggestedFarmLog,
             suggestedCrateEntry: updated.suggestedCrateEntry ?? m.suggestedCrateEntry,
             suggestedSafeHarvest: updated.suggestedSafeHarvest ?? m.suggestedSafeHarvest,
+            suggestedGradeSplit: updated.suggestedGradeSplit ?? m.suggestedGradeSplit,
+            suggestedCreditPassport: updated.suggestedCreditPassport ?? m.suggestedCreditPassport,
+            suggestedGlutCard: updated.suggestedGlutCard ?? m.suggestedGlutCard,
             auditStatus: updated.auditStatus,
             pattiAudit: updated.pattiAudit,
             shareText: updated.shareText,
@@ -1916,6 +2108,7 @@ export function VaaniAssistantScreen({
 
   const handleShareReply = useCallback(
     async (msg: ChatMessage) => {
+      unlockWebAudio();
       const ui = UI_STRINGS[selectedLangRef.current];
       const sourceFooter =
         msg.sources && msg.sources.length > 0
@@ -1945,6 +2138,7 @@ export function VaaniAssistantScreen({
 
   const handleShareRawText = useCallback(
     async (title: string, payload: string) => {
+      unlockWebAudio();
       const ui = UI_STRINGS[selectedLangRef.current];
       try {
         const outcome = await shareTextMessage(title, payload);
@@ -2115,6 +2309,7 @@ export function VaaniAssistantScreen({
 
   const handleScheduleReminder = useCallback(
     async (messageId: string, reminder: SuggestedReminder) => {
+      unlockWebAudio();
       const ui = UI_STRINGS[selectedLangRef.current];
       const preferToday = /4:30|today|ಇಂದು|आज|இன்று|ఈరోజు|ഇന്ന്/i.test(reminder.recommendedTime);
 
@@ -2208,6 +2403,76 @@ export function VaaniAssistantScreen({
     ]
   );
 
+  const handleConfirmGlutIntent = useCallback(
+    async (messageId: string, card: SuggestedGlutCard) => {
+      const lang = selectedLangRef.current;
+      const ui = UI_STRINGS[lang];
+      if (!db) {
+        showBanner('error', ui.financeDbUnavailable);
+        onShowAlert?.(ui.assistantTitle, ui.financeDbUnavailable);
+        return;
+      }
+      if (savedGlutIds[messageId] || savingGlutId === messageId) return;
+
+      setSavingGlutId(messageId);
+      try {
+        await saveConfirmedGlutIntent(db, card, ownerId, workspaceId);
+        setSavedGlutIds((prev) => ({ ...prev, [messageId]: true }));
+        awaitingConfirmationRef.current = false;
+        setAwaitingConfirmation(false);
+        onFinanceSaved?.();
+        void refreshSavedStrip();
+        const confirmLine = `${ui.glutSavedToast} (${card.cropName} · ${card.targetMarketName})`;
+        showBanner('success', confirmLine);
+        if (autoSpeakRef.current) {
+          voice.speakMessage(
+            `glut-saved-${messageId}`,
+            confirmLine,
+            lang,
+            speechRateRef.current,
+            undefined,
+            liveTalkRef.current
+          );
+        }
+      } catch {
+        showBanner('error', ui.financeDbUnavailable);
+      } finally {
+        setSavingGlutId(null);
+      }
+    },
+    [
+      db,
+      onFinanceSaved,
+      onShowAlert,
+      ownerId,
+      refreshSavedStrip,
+      savedGlutIds,
+      savingGlutId,
+      showBanner,
+      voice,
+      workspaceId,
+    ]
+  );
+
+  const handleExportCreditPassportPdf = useCallback(
+    async (messageId: string, card: SuggestedCreditPassportCard) => {
+      unlockWebAudio();
+      const lang = selectedLangRef.current;
+      const ui = UI_STRINGS[lang];
+      if (exportingCreditId === messageId) return;
+      setExportingCreditId(messageId);
+      try {
+        await exportBankKccCreditPassportPdf(card, lang);
+        showBanner('success', ui.creditExportedToast);
+      } catch {
+        showBanner('error', ui.financeDbUnavailable);
+      } finally {
+        setExportingCreditId(null);
+      }
+    },
+    [exportingCreditId, showBanner]
+  );
+
   useEffect(() => {
     handleConfirmKhataRef.current = handleConfirmKhataEntry;
   }, [handleConfirmKhataEntry]);
@@ -2223,6 +2488,10 @@ export function VaaniAssistantScreen({
   useEffect(() => {
     handleConfirmCrateRef.current = handleConfirmCrateEntry;
   }, [handleConfirmCrateEntry]);
+
+  useEffect(() => {
+    handleConfirmGlutRef.current = handleConfirmGlutIntent;
+  }, [handleConfirmGlutIntent]);
 
   useEffect(() => {
     handleScheduleReminderRef.current = handleScheduleReminder;
@@ -2732,6 +3001,9 @@ export function VaaniAssistantScreen({
             const farmLogSaving = savingFarmLogId === msg.id;
             const crateSaved = Boolean(savedCrateIds[msg.id]);
             const crateSaving = savingCrateId === msg.id;
+            const glutSaved = Boolean(savedGlutIds[msg.id]);
+            const glutSaving = savingGlutId === msg.id;
+            const creditExporting = exportingCreditId === msg.id;
 
             if (isUser) {
               return (
@@ -2880,6 +3152,282 @@ export function VaaniAssistantScreen({
                       </View>
                     );
                   })()}
+
+                  {/* Phase 2: Grade-Split & Heat-Shrinkage Profit Comparison Card */}
+                  {msg.suggestedGradeSplit && (
+                    <View style={styles.phase2Card}>
+                      <View style={styles.reminderHeader}>
+                        <Ionicons name="layers-outline" size={19} color={PRIMARY_GREEN} />
+                        <Text style={styles.reminderTitle}>{ui.gradeSplitCardTitle}</Text>
+                      </View>
+                      <View style={styles.kpiRow}>
+                        <View style={styles.kpiBox}>
+                          <Text style={styles.kpiLabel}>{ui.gradeMixedLabel}</Text>
+                          <Text style={styles.kpiValue}>
+                            {formatINR(msg.suggestedGradeSplit.mixedTotal)}
+                          </Text>
+                        </View>
+                        <View style={styles.kpiBox}>
+                          <Text style={styles.kpiLabel}>{ui.gradeSortedLabel}</Text>
+                          <Text style={[styles.kpiValue, { color: PRIMARY_GREEN }]}>
+                            {formatINR(msg.suggestedGradeSplit.sortedNetTotal)}
+                          </Text>
+                        </View>
+                        <View
+                          style={[
+                            styles.kpiBox,
+                            msg.suggestedGradeSplit.recommendSort ? styles.kpiBoxGood : styles.kpiBoxWarn,
+                          ]}
+                        >
+                          <Text style={styles.kpiLabel}>{ui.gradeExtraLabel}</Text>
+                          <Text
+                            style={[
+                              styles.kpiValue,
+                              {
+                                color: msg.suggestedGradeSplit.recommendSort
+                                  ? PRIMARY_GREEN
+                                  : '#B45309',
+                              },
+                            ]}
+                          >
+                            {msg.suggestedGradeSplit.extraProfit >= 0 ? '+' : ''}
+                            {formatINR(msg.suggestedGradeSplit.extraProfit)}
+                          </Text>
+                        </View>
+                      </View>
+                      <Text style={styles.reminderDetail}>
+                        {msg.suggestedGradeSplit.cropName} ({msg.suggestedGradeSplit.totalCrates}) • A:
+                        {msg.suggestedGradeSplit.gradeACrates} / B:{msg.suggestedGradeSplit.gradeBCrates} / C:
+                        {msg.suggestedGradeSplit.gradeCCrates} • {ui.gradeShrinkageLabel}:{' '}
+                        {msg.suggestedGradeSplit.shrinkagePct}% ({msg.suggestedGradeSplit.tempC}°C)
+                      </Text>
+                      <TouchableOpacity
+                        style={styles.khataWhatsappBtn}
+                        onPress={() => {
+                          unlockWebAudio();
+                          void handleShareRawText(
+                            ui.gradeShareBtn,
+                            msg.suggestedGradeSplit!.gradeLotSlipText
+                          );
+                        }}
+                        accessibilityRole="button"
+                        accessibilityLabel={ui.gradeShareBtn}
+                      >
+                        <Ionicons name="logo-whatsapp" size={16} color={PRIMARY_GREEN} />
+                        <Text style={styles.khataWhatsappBtnText}>{ui.gradeShareBtn}</Text>
+                      </TouchableOpacity>
+                    </View>
+                  )}
+
+                  {/* Phase 2: 6-Month Bank & KCC Digital Credit Passport Card */}
+                  {msg.suggestedCreditPassport && (
+                    <View style={styles.phase2Card}>
+                      <View style={styles.reminderHeader}>
+                        <Ionicons name="document-attach-outline" size={19} color="#0D47A1" />
+                        <Text style={[styles.reminderTitle, { color: '#0D47A1' }]}>
+                          {ui.creditPassportCardTitle}
+                        </Text>
+                      </View>
+                      <View style={styles.kpiRow}>
+                        <View style={styles.kpiBox}>
+                          <Text style={styles.kpiLabel}>{ui.creditIncomeLabel}</Text>
+                          <Text style={[styles.kpiValue, { color: PRIMARY_GREEN }]}>
+                            {formatINR(msg.suggestedCreditPassport.totalIncome)}
+                          </Text>
+                        </View>
+                        <View style={styles.kpiBox}>
+                          <Text style={styles.kpiLabel}>{ui.creditExpenseLabel}</Text>
+                          <Text style={[styles.kpiValue, { color: '#B71C1C' }]}>
+                            {formatINR(msg.suggestedCreditPassport.totalExpenses)}
+                          </Text>
+                        </View>
+                        <View style={styles.kpiBox}>
+                          <Text style={styles.kpiLabel}>{ui.creditMarginLabel}</Text>
+                          <Text style={styles.kpiValue}>
+                            {msg.suggestedCreditPassport.netMarginPct}%
+                          </Text>
+                        </View>
+                      </View>
+                      <Text style={styles.reminderDetail}>
+                        {msg.suggestedCreditPassport.farmerName} • {msg.suggestedCreditPassport.periodStart}{' '}
+                        → {msg.suggestedCreditPassport.periodEnd}
+                      </Text>
+                      <TouchableOpacity
+                        style={[styles.reminderActionBtn, { backgroundColor: '#0D47A1' }]}
+                        onPress={() =>
+                          void handleExportCreditPassportPdf(msg.id, msg.suggestedCreditPassport!)
+                        }
+                        disabled={creditExporting}
+                        accessibilityRole="button"
+                        accessibilityLabel={ui.creditExportPdfBtn}
+                      >
+                        {creditExporting ? (
+                          <ActivityIndicator size="small" color="#FFFFFF" />
+                        ) : (
+                          <Ionicons name="document-text-outline" size={16} color="#FFFFFF" />
+                        )}
+                        <Text style={[styles.reminderActionText, largeText && { fontSize: 15 }]}>
+                          {ui.creditExportPdfBtn}
+                        </Text>
+                      </TouchableOpacity>
+                    </View>
+                  )}
+
+                  {/* Phase 2: Village Glut Radar (12-Hour Early Warning) Card */}
+                  {msg.suggestedGlutCard && (
+                    <View
+                      style={[
+                        styles.phase2Card,
+                        {
+                          borderColor: getGlutRiskVisual(
+                            msg.suggestedGlutCard.riskLevel,
+                            selectedLang
+                          ).border,
+                          backgroundColor: getGlutRiskVisual(
+                            msg.suggestedGlutCard.riskLevel,
+                            selectedLang
+                          ).bg,
+                        },
+                      ]}
+                    >
+                      <View style={styles.reminderHeader}>
+                        <Ionicons
+                          name="pulse-outline"
+                          size={19}
+                          color={
+                            getGlutRiskVisual(msg.suggestedGlutCard.riskLevel, selectedLang).fg
+                          }
+                        />
+                        <Text
+                          style={[
+                            styles.reminderTitle,
+                            {
+                              color: getGlutRiskVisual(
+                                msg.suggestedGlutCard.riskLevel,
+                                selectedLang
+                              ).fg,
+                            },
+                          ]}
+                        >
+                          {ui.glutCardTitle}
+                        </Text>
+                      </View>
+                      <View style={styles.financeMetaRow}>
+                        <Text
+                          style={[
+                            styles.financeAmountText,
+                            {
+                              color: getGlutRiskVisual(
+                                msg.suggestedGlutCard.riskLevel,
+                                selectedLang
+                              ).fg,
+                            },
+                          ]}
+                        >
+                          {msg.suggestedGlutCard.totalLoggedCrates}{' '}
+                          {localizeContainerWord(
+                            'crate',
+                            selectedLang,
+                            msg.suggestedGlutCard.totalLoggedCrates
+                          )}
+                        </Text>
+                        <View
+                          style={[
+                            styles.glutRiskPill,
+                            {
+                              borderColor: getGlutRiskVisual(
+                                msg.suggestedGlutCard.riskLevel,
+                                selectedLang
+                              ).border,
+                              backgroundColor: '#FFFFFF',
+                            },
+                          ]}
+                        >
+                          <Ionicons
+                            name={
+                              getGlutRiskVisual(msg.suggestedGlutCard.riskLevel, selectedLang).icon
+                            }
+                            size={13}
+                            color={
+                              getGlutRiskVisual(msg.suggestedGlutCard.riskLevel, selectedLang).fg
+                            }
+                          />
+                          <Text
+                            style={[
+                              styles.glutRiskPillText,
+                              {
+                                color: getGlutRiskVisual(
+                                  msg.suggestedGlutCard.riskLevel,
+                                  selectedLang
+                                ).fg,
+                              },
+                            ]}
+                          >
+                            {
+                              getGlutRiskVisual(msg.suggestedGlutCard.riskLevel, selectedLang)
+                                .label
+                            }
+                          </Text>
+                        </View>
+                      </View>
+                      <Text style={styles.reminderDetail}>
+                        {msg.suggestedGlutCard.cropName} • {msg.suggestedGlutCard.targetMarketName} •{' '}
+                        {msg.suggestedGlutCard.targetDate}
+                      </Text>
+                      {!!msg.suggestedGlutCard.alternativeMarketHint && (
+                        <Text style={styles.reminderTime}>
+                          {ui.glutAltMarketPrefix} {msg.suggestedGlutCard.alternativeMarketHint}
+                        </Text>
+                      )}
+                      <View style={styles.khataActionsRow}>
+                        {(msg.suggestedGlutCard.mode === 'log_intent' ||
+                          msg.suggestedGlutCard.mode === 'import_code') && (
+                          <TouchableOpacity
+                            style={[
+                              styles.reminderActionBtn,
+                              { flex: 1 },
+                              glutSaved && styles.reminderActionBtnDone,
+                            ]}
+                            onPress={() => {
+                              unlockWebAudio();
+                              void handleConfirmGlutIntent(msg.id, msg.suggestedGlutCard!);
+                            }}
+                            disabled={glutSaved || glutSaving}
+                            accessibilityRole="button"
+                            accessibilityLabel={ui.glutConfirmBtn}
+                          >
+                            {glutSaving ? (
+                              <ActivityIndicator size="small" color="#FFFFFF" />
+                            ) : (
+                              <Ionicons
+                                name={glutSaved ? 'checkmark-circle' : 'save-outline'}
+                                size={16}
+                                color="#FFFFFF"
+                              />
+                            )}
+                            <Text style={[styles.reminderActionText, largeText && { fontSize: 14 }]}>
+                              {glutSaved ? ui.glutSavedBtn : ui.glutConfirmBtn}
+                            </Text>
+                          </TouchableOpacity>
+                        )}
+                        <TouchableOpacity
+                          style={styles.khataWhatsappBtn}
+                          onPress={() => {
+                            unlockWebAudio();
+                            void handleShareRawText(
+                              ui.glutShareCodeBtn,
+                              msg.suggestedGlutCard!.whatsappShareText
+                            );
+                          }}
+                          accessibilityRole="button"
+                          accessibilityLabel={ui.glutShareCodeBtn}
+                        >
+                          <Ionicons name="logo-whatsapp" size={16} color={PRIMARY_GREEN} />
+                          <Text style={styles.khataWhatsappBtnText}>{ui.glutShareCodeBtn}</Text>
+                        </TouchableOpacity>
+                      </View>
+                    </View>
+                  )}
 
                   {/* Ghost Crate & Bardana Custody Confirm Card */}
                   {msg.suggestedCrateEntry && (
@@ -4051,6 +4599,62 @@ const styles = StyleSheet.create({
     padding: 12,
     gap: 6,
     marginTop: 2,
+  },
+  phase2Card: {
+    backgroundColor: '#F6FBF7',
+    borderWidth: 1.2,
+    borderColor: '#A9D6B0',
+    borderRadius: 14,
+    padding: 12,
+    gap: 8,
+    marginTop: 4,
+  },
+  kpiRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 6,
+  },
+  kpiBox: {
+    flex: 1,
+    minWidth: 86,
+    backgroundColor: '#FFFFFF',
+    borderWidth: 1,
+    borderColor: '#D6E8D9',
+    borderRadius: 10,
+    paddingHorizontal: 8,
+    paddingVertical: 7,
+    gap: 2,
+  },
+  kpiBoxGood: {
+    backgroundColor: '#EDF8EE',
+    borderColor: '#81C784',
+  },
+  kpiBoxWarn: {
+    backgroundColor: '#FFF8E1',
+    borderColor: '#FFCC80',
+  },
+  kpiLabel: {
+    fontSize: 10,
+    fontWeight: '700',
+    color: MUTED,
+  },
+  kpiValue: {
+    fontSize: 14,
+    fontWeight: '900',
+    color: INK,
+  },
+  glutRiskPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    paddingHorizontal: 9,
+    paddingVertical: 4,
+    borderRadius: 12,
+    borderWidth: 1,
+  },
+  glutRiskPillText: {
+    fontSize: 11,
+    fontWeight: '900',
   },
   khataActionsRow: {
     flexDirection: 'row',

@@ -382,6 +382,7 @@ interface WebSpeechSynthesisLike {
   pause: () => void;
   resume: () => void;
   speaking?: boolean;
+  pending?: boolean;
   paused?: boolean;
   onvoiceschanged: (() => void) | null;
 }
@@ -391,8 +392,11 @@ interface WebAudioElementLike {
   referrerPolicy?: string;
   playbackRate: number;
   volume: number;
+  onplaying: (() => void) | null;
   onended: (() => void) | null;
   onerror: (() => void) | null;
+  onstalled: (() => void) | null;
+  onabort: (() => void) | null;
   play: () => Promise<void>;
   pause: () => void;
 }
@@ -452,8 +456,11 @@ function stopActiveWebAudioElement(): void {
   if (activeWebAudioElement) {
     const el = activeWebAudioElement;
     activeWebAudioElement = null;
+    el.onplaying = null;
     el.onended = null;
     el.onerror = null;
+    el.onstalled = null;
+    el.onabort = null;
     try {
       el.pause();
       el.src = '';
@@ -556,21 +563,35 @@ function playSingleWebAudioUrl(
   if (!AudioCtor) return Promise.resolve(false);
 
   return new Promise((resolve) => {
-    if (speechPlaybackSeq !== playbackId) {
+    if (speechGenId !== playbackId) {
       resolve(false);
       return;
     }
     stopActiveWebAudioElement();
     let settled = false;
+    let startedPlaying = false;
+    let startTimeout: ReturnType<typeof setTimeout> | null = null;
+
     const finish = (ok: boolean) => {
       if (settled) return;
       settled = true;
       clearTimeout(guardTimer);
+      if (startTimeout) {
+        clearTimeout(startTimeout);
+        startTimeout = null;
+      }
       stopActiveWebAudioElement();
       resolve(ok);
     };
 
     const guardTimer = setTimeout(() => finish(false), 18000);
+    // Fail over quickly (2500ms) if HTML5 Audio stalls, gets 429'd, or is blocked by autoplay
+    startTimeout = setTimeout(() => {
+      startTimeout = null;
+      if (!startedPlaying && !settled) {
+        finish(false);
+      }
+    }, 2500);
 
     try {
       const audio = new AudioCtor();
@@ -579,8 +600,29 @@ function playSingleWebAudioUrl(
       audio.playbackRate = Math.max(0.75, Math.min(1.25, rate || VAANI_RATE_NORMAL));
       audio.volume = 1;
       activeWebAudioElement = audio;
-      audio.onended = () => finish(true);
+      audio.onplaying = () => {
+        if (speechGenId !== playbackId) {
+          finish(false);
+          return;
+        }
+        startedPlaying = true;
+        if (startTimeout) {
+          clearTimeout(startTimeout);
+          startTimeout = null;
+        }
+      };
+      audio.onended = () => {
+        if (speechGenId !== playbackId) {
+          finish(false);
+          return;
+        }
+        finish(true);
+      };
       audio.onerror = () => finish(false);
+      audio.onstalled = () => {
+        if (!startedPlaying) finish(false);
+      };
+      audio.onabort = () => finish(false);
       const p = audio.play();
       if (p && typeof p.catch === 'function') {
         p.catch(() => finish(false));
@@ -602,7 +644,7 @@ async function playRegionalWebAudioFallback(
   if (subParts.length === 0) return true;
 
   for (const part of subParts) {
-    if (speechPlaybackSeq !== playbackId) return false;
+    if (speechGenId !== playbackId) return false;
     const url =
       `https://translate.google.com/translate_tts?ie=UTF-8&client=tw-ob` +
       `&tl=${encodeURIComponent(lang2)}&q=${encodeURIComponent(part)}`;
@@ -715,7 +757,12 @@ export function splitIntoSpeechChunks(rawText: string, lang: VaaniLang = 'en-IN'
   for (const line of lines) {
     const rawSentences = line
       .split(/(?<=[.?!।])\s+/)
-      .map((s) => formatTextForSpeech(s, lang))
+      .map((s) => {
+        const formatted = formatTextForSpeech(s, lang).trim();
+        if (formatted) return formatted;
+        // Safety net: never drop a valid utterance if formatter stripped all chars
+        return s.replace(/[•▪►▸★☆✓✔→←↔|]+/g, ' ').replace(/\s+/g, ' ').trim();
+      })
       .filter(Boolean);
 
     for (const sentence of rawSentences) {
@@ -746,8 +793,8 @@ function resolveChunkLocale(chunk: string, lang: VaaniLang): string {
   return toSpeechLocale(lang);
 }
 
-// --- Active TTS Playback Sequence Guard & Watchdog ---
-let speechPlaybackSeq = 0;
+// --- Monotonic Speech Generation Token (`speechGenId`) & Watchdog ---
+let speechGenId = 0;
 let activeTtsWatchdogTimer: ReturnType<typeof setTimeout> | null = null;
 
 function clearTtsWatchdog(): void {
@@ -765,7 +812,7 @@ function estimateChunkWatchdogMs(chunkText: string, rate: number): number {
 }
 
 export function stopSpeaking(): void {
-  speechPlaybackSeq += 1;
+  speechGenId += 1;
   clearTtsWatchdog();
   clearWebTtsTimers();
   stopActiveWebAudioElement();
@@ -801,10 +848,11 @@ export function speakText(
   rate: number = VAANI_RATE_NORMAL
 ): void {
   // Echo Guard: ALWAYS stop active STT before starting TTS so Vaani never transcribes herself
+  const hadActiveRec = Boolean(activeWebRecognition || activeNativeSubscriptions.length > 0);
   cleanupActiveRecognition(true);
   stopSpeaking();
-  const playbackId = ++speechPlaybackSeq;
-  const chunks = splitIntoSpeechChunks(text, lang);
+  const playbackId = ++speechGenId;
+  const chunks = splitIntoSpeechChunks(text, lang).filter((c) => c.trim().length > 0);
 
   let finished = false;
   const finishOnce = () => {
@@ -825,7 +873,7 @@ export function speakText(
     if (Platform.OS === 'web') {
       const api = getWebSpeechSynthesis();
       const webVoices = api ? await loadWebVoices() : [];
-      if (speechPlaybackSeq !== playbackId) return;
+      if (speechGenId !== playbackId) return;
 
       const normalizedCandidates: NormalizedVoiceCandidate<WebSpeechSynthesisVoiceLike>[] =
         webVoices.map((v) => ({
@@ -848,17 +896,27 @@ export function speakText(
         onFinished: () => void,
         onStalled?: () => void
       ) => {
-        if (!api || speechPlaybackSeq !== playbackId) {
+        const cleanChunk = chunkText.trim();
+        if (!api || !cleanChunk || speechGenId !== playbackId) {
           onFinished();
           return;
         }
         clearWebTtsTimers();
         clearTtsWatchdog();
 
+        // Clear any stuck speaking/pending queue state before scheduling the next utterance
+        try {
+          if (api.synth.speaking || api.synth.pending) {
+            api.synth.cancel();
+          }
+        } catch {
+          // ignore
+        }
+
         let done = false;
         let started = false;
         const completeOnce = () => {
-          if (done || speechPlaybackSeq !== playbackId) return;
+          if (done || speechGenId !== playbackId) return;
           done = true;
           clearWebTtsTimers();
           clearTtsWatchdog();
@@ -868,10 +926,10 @@ export function speakText(
         // Wait 60ms after cancel() so Chrome never silently drops the queued utterance
         activeWebSpeakDelayTimer = setTimeout(() => {
           activeWebSpeakDelayTimer = null;
-          if (done || speechPlaybackSeq !== playbackId) return;
+          if (done || speechGenId !== playbackId) return;
 
           try {
-            const utterance = new api.UtteranceCtor(chunkText);
+            const utterance = new api.UtteranceCtor(cleanChunk);
             utterance.lang = voiceToUse?.lang || localeToUse;
             utterance.pitch = VAANI_FEMALE_PITCH;
             utterance.rate = rate;
@@ -884,6 +942,7 @@ export function speakText(
             pinnedWebUtterances.add(utterance);
 
             utterance.onstart = () => {
+              if (speechGenId !== playbackId) return;
               started = true;
               if (activeWebStartCheckTimer) {
                 clearTimeout(activeWebStartCheckTimer);
@@ -892,10 +951,12 @@ export function speakText(
             };
             utterance.onend = () => {
               pinnedWebUtterances.delete(utterance);
+              if (speechGenId !== playbackId) return;
               completeOnce();
             };
             utterance.onerror = () => {
               pinnedWebUtterances.delete(utterance);
+              if (speechGenId !== playbackId) return;
               if (!started && onStalled) {
                 done = true;
                 clearWebTtsTimers();
@@ -910,7 +971,7 @@ export function speakText(
             if (onStalled) {
               activeWebStartCheckTimer = setTimeout(() => {
                 activeWebStartCheckTimer = null;
-                if (!started && !done && speechPlaybackSeq === playbackId) {
+                if (!started && !done && speechGenId === playbackId) {
                   done = true;
                   pinnedWebUtterances.delete(utterance);
                   clearWebTtsTimers();
@@ -927,7 +988,7 @@ export function speakText(
 
             // Gentle Chrome keep-alive every 10s for long utterances
             activeChromeKeepAliveTimer = setInterval(() => {
-              if (speechPlaybackSeq !== playbackId) {
+              if (speechGenId !== playbackId) {
                 clearWebTtsTimers();
                 return;
               }
@@ -943,7 +1004,7 @@ export function speakText(
 
             // Safety watchdog if browser drops utterance.onend
             activeTtsWatchdogTimer = setTimeout(() => {
-              if (speechPlaybackSeq !== playbackId) return;
+              if (speechGenId !== playbackId) return;
               pinnedWebUtterances.delete(utterance);
               try {
                 api.synth.cancel();
@@ -951,7 +1012,7 @@ export function speakText(
                 // ignore
               }
               completeOnce();
-            }, estimateChunkWatchdogMs(chunkText, rate));
+            }, estimateChunkWatchdogMs(cleanChunk, rate));
 
             api.synth.speak(utterance);
             api.synth.resume();
@@ -962,14 +1023,18 @@ export function speakText(
       };
 
       const speakChunkAt = (index: number) => {
-        if (speechPlaybackSeq !== playbackId) return;
+        if (speechGenId !== playbackId) return;
         clearTtsWatchdog();
         clearWebTtsTimers();
         if (index >= chunks.length) {
           finishOnce();
           return;
         }
-        const chunkText = chunks[index];
+        const chunkText = chunks[index].trim();
+        if (!chunkText) {
+          speakChunkAt(index + 1);
+          return;
+        }
         const targetLocale = resolveChunkLocale(chunkText, lang);
         const langPrefix = targetLocale.toLowerCase().split('-')[0];
         const isRegional = ['kn', 'te', 'ta', 'ml', 'hi'].includes(langPrefix);
@@ -980,10 +1045,11 @@ export function speakText(
         const runHtml5ThenEnglishFallback = () => {
           void playRegionalWebAudioFallback(chunkText, targetLocale, rate, playbackId).then(
             (playedOk) => {
-              if (speechPlaybackSeq !== playbackId) return;
+              if (speechGenId !== playbackId) return;
               if (playedOk) {
                 advance();
-              } else if (api && fallbackEnglishVoice) {
+              } else if (api) {
+                // Always fall back to clearest local en-IN / en / browser default voice (even if null)
                 speakLocalUtterance(chunkText, fallbackEnglishVoice, 'en-IN', advance);
               } else {
                 advance();
@@ -993,7 +1059,7 @@ export function speakText(
         };
 
         // Critical Windows/Desktop Chrome fix: if NO matching regional voice is installed locally,
-        // play via HTML5 Audio regional TTS queue immediately (with en-IN offline fallback).
+        // play via HTML5 Audio regional TTS queue immediately (with en-IN/default local fallback).
         if (!api || (isRegional && !bestVoice)) {
           runHtml5ThenEnglishFallback();
           return;
@@ -1013,8 +1079,14 @@ export function speakText(
     }
 
     // Native Android / iOS via expo-speech with best female voice identifier
+    // Allow brief 90ms audio-focus release if STT was just aborted so Android never clips/mutes first chunk
+    if (hadActiveRec) {
+      await new Promise((resolve) => setTimeout(resolve, 90));
+      if (speechGenId !== playbackId) return;
+    }
+
     const nativeVoices = await loadNativeVoices();
-    if (speechPlaybackSeq !== playbackId) return;
+    if (speechGenId !== playbackId) return;
 
     const normalizedCandidates: NormalizedVoiceCandidate<Speech.Voice>[] = nativeVoices.map(
       (v) => ({
@@ -1026,19 +1098,23 @@ export function speakText(
     );
 
     const speakNativeChunkAt = (index: number) => {
-      if (speechPlaybackSeq !== playbackId) return;
+      if (speechGenId !== playbackId) return;
       clearTtsWatchdog();
       if (index >= chunks.length) {
         finishOnce();
         return;
       }
-      const chunkText = chunks[index];
+      const chunkText = chunks[index].trim();
+      if (!chunkText) {
+        speakNativeChunkAt(index + 1);
+        return;
+      }
       const targetLocale = resolveChunkLocale(chunkText, lang);
       const bestVoice = selectBestFemaleVoice(normalizedCandidates, targetLocale);
 
       let advanced = false;
       const advanceOnce = () => {
-        if (advanced || speechPlaybackSeq !== playbackId) return;
+        if (advanced || speechGenId !== playbackId) return;
         advanced = true;
         clearTtsWatchdog();
         speakNativeChunkAt(index + 1);
@@ -1046,7 +1122,7 @@ export function speakText(
 
       try {
         activeTtsWatchdogTimer = setTimeout(() => {
-          if (speechPlaybackSeq !== playbackId) return;
+          if (speechGenId !== playbackId) return;
           advanceOnce();
         }, estimateChunkWatchdogMs(chunkText, rate));
 
@@ -1055,14 +1131,20 @@ export function speakText(
           ...(bestVoice?.identifier ? { voice: bestVoice.identifier } : {}),
           pitch: VAANI_FEMALE_PITCH,
           rate,
-          onDone: () => advanceOnce(),
+          onDone: () => {
+            if (speechGenId !== playbackId) return;
+            advanceOnce();
+          },
           onStopped: () => {
             clearTtsWatchdog();
-            if (speechPlaybackSeq === playbackId) {
+            if (speechGenId === playbackId) {
               finishOnce();
             }
           },
-          onError: () => advanceOnce(),
+          onError: () => {
+            if (speechGenId !== playbackId) return;
+            advanceOnce();
+          },
         });
       } catch {
         finishOnce();

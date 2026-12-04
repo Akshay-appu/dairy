@@ -1,4 +1,8 @@
 import { formatINR } from '../utils/format';
+import {
+  isGeminiConfigured,
+  translateTradeUtteranceWithGemini,
+} from './geminiBrain';
 import { getVaaniLangNativeBadge } from './locationService';
 import { lookupMandiPrice } from './mandiService';
 import { normalizeSpeechQuery } from './speechNormalizer';
@@ -7,6 +11,7 @@ import {
   getLocalizedUnits,
   localizeCropByNameOrId,
   localizeUnitWord,
+  matchAnyCropInText,
 } from './vaaniI18n';
 
 export type NegotiationSpeaker = 'seller' | 'buyer';
@@ -19,6 +24,7 @@ export type NegotiationIntent =
   | 'final'
   | 'accept'
   | 'reject'
+  | 'crop_inquiry'
   | 'quality_query'
   | 'transport_note'
   | 'general';
@@ -28,10 +34,17 @@ export interface ParsedTradeUtterance {
   speaker: NegotiationSpeaker;
   cropId: string | null;
   cropRaw: string | null;
+  /** True when this utterance explicitly named a crop */
+  mentionedCrop: boolean;
+  /** True when this utterance switched to a DIFFERENT crop than the prior deal */
+  cropSwitched: boolean;
   quantity: number | null;
+  explicitQuantity: number | null;
   unit: NegotiationUnit;
   rate: number | null;
+  explicitRate: number | null;
   grade: 'A' | 'B' | 'Natural' | null;
+  explicitGrade: 'A' | 'B' | 'Natural' | null;
   commissionPct: number | null;
   transportAmount: number | null;
   intent: NegotiationIntent;
@@ -96,16 +109,19 @@ export function detectRequestedBridgeLanguage(raw: string): VaaniLang | null {
 }
 
 const ACCEPT_RE =
-  /\b(?:deal|ok|okay|done|agreed|agree|accept|accepted|confirm|confirmed|lock\s+it|final\s+deal|yes\s+deal)\b|ಸರಿ\s*ಡೀಲ್|ಒಪ್ಪಿಗೆ|ಡೀಲ್\s*ಫೈನಲ್|సరే\s*డీల్|ఒప్పుకున్నా|சரி\s*டீல்|சம்மதம்|ശരി\s*ഡീൽ|സമ്മതം|सौदा\s*पक्का|मंजूर|ठीक\s*है\s*पक्का/i;
+  /\b(?:deal|ok|okay|done|agreed|agree|accept|accepted|confirm|confirmed|lock\s+it|final\s+deal|yes\s+deal|sari|haudu)\b|ಸರಿ\s*ಡೀಲ್|ಒಪ್ಪಿಗೆ|ಡೀಲ್\s*ಫೈನಲ್|సరే\s*డీల్|ఒప్పుకున్నా|சரி\s*டீல்|சம்மதம்|ശരി\s*ഡീൽ|സമ്മതം|सौदा\s*पक्का|मंजूर|ठीक\s*है\s*पक्का/i;
 
 const REJECT_RE =
-  /\b(?:no\s+deal|too\s+low|too\s+high|cannot|can't\s+sell|not\s+possible|reject|cancel\s+deal|less\s+rate)\b|ಆಗಲ್ಲ|ಕಡಿಮೆ\s*ಆಯ್ತು|ಬೇಡ|కాదు|తక్కువ|முடியாது|குறைவு|പറ്റില്ല|കുറവാണ്|नहीं\s*होगा|बहुत\s*कम/i;
+  /\b(?:no\s+deal|too\s+low|too\s+high|cannot|can't\s+sell|not\s+possible|reject|cancel\s+deal|less\s+rate|aagalla|beda)\b|ಆಗಲ್ಲ|ಕಡಿಮೆ\s*ಆಯ್ತು|ಬೇಡ|కాదు|తక్కువ|முடியாது|குறைவு|പറ്റില്ല|കുറവാണ്|नहीं\s*होगा|बहुत\s*कम/i;
 
 const FINAL_RE =
   /\b(?:final|last\s+rate|last\s+price|not\s+less\s+than|fixed)\b|ಫೈನಲ್|ಕೊನೆಯ\s*ದರ|ಕೊನೆ\s*ಬೆಲೆ|ఫైనల్|చివరి\s*ధర|ஃபைனல்|இறுதி\s*விலை|ഫൈനൽ|അവസാന\s*വില|फाइनल|आखिरी\s*भाव/i;
 
+const INQUIRY_RE =
+  /\b(?:how\s+much|what\s+rate|what\s+price|available|have\s+you|do\s+you\s+have|today'?s?\s+rate|rate\s+please|price\s+please|eshtu|entha|evvalavu|ethra|kitna)\b|\?$|ಎಷ್ಟು|ಇದೆಯೇ|ದರ\s*ಎಷ್ಟು|ఎంత|ఉందా|எவ்வளவு|இருக்கா|എത്ര|ഉണ്ടോ|कितना|क्या\s*भाव|है\s*क्या/i;
+
 const QUALITY_RE =
-  /\b(?:quality|fresh|grade|ripeness|size|good\s+stock|super\s+quality|first\s+quality)\b|ಕ್ವಾಲಿಟಿ|ಗುಣಮಟ್ಟ|ತಾಜಾ|క్వాలిటీ|నాణ్యత|தரம்|புதிய|ഗുണനിലവാരം|ഫ്രഷ്|क्वालिटी|ताजा|बढ़िया\s*माल/i;
+  /\b(?:quality|fresh|grade|ripeness|size|good\s+stock|super\s+quality|first\s+quality|clean\s+lot|sorted)\b|ಕ್ವಾಲಿಟಿ|ಗುಣಮಟ್ಟ|ತಾಜಾ|క్వాలిటీ|నాణ్యత|தரம்|புதிய|ഗുണനിലവാരം|ഫ്രഷ്|क्वालिटी|ताजा|बढ़िया\s*माल/i;
 
 const TRANSPORT_RE =
   /\b(?:transport|tempo|hamali|loading|unloading|commission|comm|weighing)\b|ಬಾಡಿಗೆ|ಟೆಂಪೋ|ಹಮಾಲಿ|ಕಮಿಷನ್|రవాణా|టెంపో|హమాలీ|கமிஷன்|டெம்போ|சுமைக்கூலி|ടെമ്പോ|കമ്മീഷൻ|भाड़ा|टेम्पो|हमाली|कमीशन/i;
@@ -140,7 +156,8 @@ function detectGrade(text: string): 'A' | 'B' | 'Natural' | null {
 
 /**
  * Deterministically parses a trade utterance from Seller or Buyer, locking exact numbers
- * and mapping crop names across all 7 Indian languages so numbers are never corrupted.
+ * and mapping all 25 vegetables/fruits/staples across all 7 Indian languages.
+ * Overwrites crop immediately on every new mention and NEVER recycles stale rates across crops.
  */
 export function parseTradeUtterance(
   rawText: string,
@@ -151,19 +168,32 @@ export function parseTradeUtterance(
   const normalized = normalizeSpeechQuery(clean);
   const combined = `${normalized} ${clean.toLowerCase()}`;
 
-  // 1. Crop lookup (falls back to active deal crop if speaker only says a counter-rate)
-  const cropMatch = lookupMandiPrice(combined) ?? lookupMandiPrice(clean);
-  const cropId = cropMatch?.id ?? currentDeal?.cropId ?? null;
-  const cropRaw = cropMatch?.crop ?? currentDeal?.cropRaw ?? null;
+  // 1. Crop lookup across all 25 crops (native script + colloquial + Romanized)
+  const extendedMatch = matchAnyCropInText(clean) ?? matchAnyCropInText(normalized);
+  const mandiMatch = !extendedMatch ? (lookupMandiPrice(combined) ?? lookupMandiPrice(clean)) : null;
+  const freshCropId = extendedMatch?.cropId ?? mandiMatch?.id ?? null;
+  const freshCropRaw = extendedMatch?.canonicalEn ?? mandiMatch?.crop ?? null;
 
-  // 2. Unit & Grade
-  const explicitUnit = /\b(?:crates?|bags?|sacks?|kgs?|kilos?|quintals?|qtls?|trays?)\b|ಕ್ರೇಟ್|ಚೀಲ|ಕೆ\.?ಜಿ|ಕಿಲೋ|ಕ್ವಿಂಟಾಲ್|క్రేట్|బస్తా|కిలో|క్వింటాల్|கிரேட்|மூட்டை|கிலோ|குவிண்டால்|ക്രേറ്റ്|ചാക്ക്|കിലോ|ക്വിന്റൽ|क्रेट|बोरी|किलो|क्विंटल/i.test(
-    clean
+  const mentionedCrop = freshCropId !== null;
+  const cropSwitched = Boolean(
+    freshCropId && currentDeal?.cropId && freshCropId !== currentDeal.cropId
   );
+  const cropId = freshCropId ?? currentDeal?.cropId ?? null;
+  const cropRaw = freshCropRaw ?? currentDeal?.cropRaw ?? null;
+
+  // 2. Unit & Grade (never recycle stale grade when switching to a different crop)
+  const explicitUnit =
+    /\b(?:crates?|bags?|sacks?|kgs?|kilos?|quintals?|qtls?|trays?)\b|ಕ್ರೇಟ್|ಚೀಲ|ಕೆ\.?ಜಿ|ಕಿಲೋ|ಕ್ವಿಂಟಾಲ್|క్రేట్|బస్తా|కిలో|క్వింటాల్|கிரேட்|மூட்டை|கிலோ|குவிண்டால்|ക്രേറ്റ്|ചാക്ക്|കിലോ|ക്വിന്റൽ|क्रेट|बोरी|किलो|क्विंटल/i.test(
+      clean
+    );
   const unit: NegotiationUnit = explicitUnit
     ? detectUnit(clean)
-    : (currentDeal?.unit ?? 'crates');
-  const grade = detectGrade(clean) ?? currentDeal?.grade ?? null;
+    : cropSwitched
+      ? 'crates'
+      : (currentDeal?.unit ?? 'crates');
+
+  const explicitGrade = detectGrade(clean);
+  const grade = explicitGrade ?? (cropSwitched ? null : (currentDeal?.grade ?? null));
 
   // 3. Commission % & Transport ₹
   const commMatch = /(\d+(?:\.\d+)?)\s*(?:%|percent|pct|ಕಮಿಷನ್|கமிஷன்|కమిషన్|कमीशन)/i.exec(clean);
@@ -178,80 +208,103 @@ export function parseTradeUtterance(
     : null;
 
   // 4. Quantity extraction (number immediately preceding a unit word)
-  let quantity: number | null = null;
+  let explicitQuantity: number | null = null;
   const qtyMatch =
     /(\d+(?:\.\d+)?)\s*(?:crates?|bags?|sacks?|kgs?|kilos?|kilograms?|quintals?|qtls?|ಕ್ರೇಟ್(?:ಗಳು)?|ಚೀಲ(?:ಗಳು)?|ಕೆ\.?ಜಿ|ಕಿಲೋ|ಕ್ವಿಂಟಾಲ್|క్రేట్(?:లు)?|బస్తా(?:లు)?|కిలో(?:లు)?|క్వింటాల్|கிரேட்(?:கள்)?|மூட்டை(?:கள்)?|கிலோ|குவிண்டால்|ക്രേറ്റ്(?:കൾ)?|ചാക്ക്(?:കൾ)?|കിലോ|ക്വിന്റൽ|क्रेट|बोरी|किलो|क्विंटल)/i.exec(
       clean
     );
   if (qtyMatch) {
     const val = Number(qtyMatch[1]);
-    if (Number.isFinite(val) && val > 0) quantity = val;
+    if (Number.isFinite(val) && val > 0) explicitQuantity = val;
   }
 
   // 5. Rate extraction (explicit @/rs/₹/per/rate/final or second standalone number)
-  let rate: number | null = null;
+  let explicitRate: number | null = null;
   const explicitRateMatch =
-    /(?:@|rs\.?|₹|rate|price|for|at|final|last|offer|give|take|ದರ|ಬೆಲೆ|ధర|விலை|വില|भाव|रुपये|ರೂ)\s*(\d+(?:\.\d+)?)|(\d+(?:\.\d+)?)\s*(?:rs\.?|₹|rupees?|per\s*(?:crate|bag|kg|quintal|qtl)|final|last|ರೂಪಾಯಿ|ರೂ|రూ|ரூ|രൂപ|रुपये|फाइनल|ಫೈನಲ್|ఫైనల్|ஃபைனல்|ഫൈനൽ)/i.exec(
+    /(?:@|rs\.?|₹|rate|price|for|at|final|last|offer|give|take|ದರ|ಬೆಲೆ|ధర|விலை|വില|भाव|रुपये|ರೂ)\s*(\d+(?:\.\d+)?)|(\d+(?:\.\d+)?)\s*(?:rs\.?|₹|rupees?|per\s*(?:crate|bag|kg|quintal|qtl)|final|last|ರೂಪಾಯಿ|ರೂ|రూ|ரூ|രൂപ|रुपये|फाइनल|ಫೈನಲ್|ఫైనల్|ஃபைனல்|ഫൈനல்)/i.exec(
       clean
     );
   if (explicitRateMatch) {
     const val = Number(explicitRateMatch[1] || explicitRateMatch[2]);
-    if (Number.isFinite(val) && val > 0 && val !== quantity) {
-      rate = val;
+    if (Number.isFinite(val) && val > 0 && val !== explicitQuantity) {
+      explicitRate = val;
     }
   }
 
-  // Fallback: inspect all numbers in utterance after excluding quantity, commission, transport
-  if (rate === null) {
+  if (explicitRate === null) {
     const allNums = Array.from(clean.matchAll(/\d+(?:\.\d+)?/g))
       .map((m) => Number(m[0]))
       .filter(
         (n) =>
           Number.isFinite(n) &&
           n > 0 &&
-          n !== quantity &&
+          n !== explicitQuantity &&
           n !== commissionPct &&
           n !== transportAmount
       );
     if (allNums.length > 0) {
-      rate = allNums[allNums.length - 1];
+      explicitRate = allNums[allNums.length - 1];
     }
   }
 
-  const effectiveQty = quantity ?? currentDeal?.quantity ?? null;
-  const effectiveRate = rate ?? currentDeal?.latestRate ?? null;
+  // CRITICAL: Only carry over prior quantity/rate when staying on the SAME crop AND utterance
+  // actually relates to an offer/counter/accept. NEVER recycle an outdated rate onto a new crop!
+  const isAccept = ACCEPT_RE.test(combined) && !REJECT_RE.test(combined);
+  const isReject = REJECT_RE.test(combined);
+  const isFinal = FINAL_RE.test(combined);
+  const isInquiry = INQUIRY_RE.test(clean);
+  const isQuality = QUALITY_RE.test(combined);
+  const isTransport = TRANSPORT_RE.test(combined) || commissionPct !== null || transportAmount !== null;
+
+  let intent: NegotiationIntent = 'general';
+  if (isAccept) {
+    intent = 'accept';
+  } else if (isReject && explicitRate === null) {
+    intent = 'reject';
+  } else if (isFinal && (explicitRate !== null || (!cropSwitched && currentDeal?.latestRate !== null))) {
+    intent = 'final';
+  } else if (explicitRate !== null || explicitQuantity !== null) {
+    intent =
+      !cropSwitched && currentDeal?.latestRate !== null && currentDeal?.latestRate !== undefined && explicitRate !== null
+        ? 'counter'
+        : 'offer';
+  } else if (mentionedCrop && (isInquiry || !isQuality)) {
+    intent = 'crop_inquiry';
+  } else if (isQuality) {
+    intent = 'quality_query';
+  } else if (isTransport) {
+    intent = 'transport_note';
+  } else if (isInquiry) {
+    intent = 'crop_inquiry';
+  }
+
+  const shouldCarryPriorNumbers =
+    !cropSwitched &&
+    (intent === 'offer' || intent === 'counter' || intent === 'final' || intent === 'accept');
+
+  const effectiveQty =
+    explicitQuantity ?? (shouldCarryPriorNumbers ? (currentDeal?.quantity ?? null) : null);
+  const effectiveRate =
+    explicitRate ?? (shouldCarryPriorNumbers ? (currentDeal?.latestRate ?? null) : null);
   const totalAmount =
     effectiveQty !== null && effectiveRate !== null
       ? Math.round(effectiveQty * effectiveRate * 100) / 100
       : null;
-
-  // 6. Intent classification
-  let intent: NegotiationIntent = 'general';
-  if (ACCEPT_RE.test(combined) && !REJECT_RE.test(combined)) {
-    intent = 'accept';
-  } else if (REJECT_RE.test(combined)) {
-    intent = 'reject';
-  } else if (FINAL_RE.test(combined)) {
-    intent = 'final';
-  } else if (rate !== null || quantity !== null) {
-    intent = currentDeal?.latestRate !== null && currentDeal?.latestRate !== undefined
-      ? 'counter'
-      : 'offer';
-  } else if (QUALITY_RE.test(combined)) {
-    intent = 'quality_query';
-  } else if (TRANSPORT_RE.test(combined)) {
-    intent = 'transport_note';
-  }
 
   return {
     rawText: clean,
     speaker,
     cropId,
     cropRaw,
+    mentionedCrop,
+    cropSwitched,
     quantity: effectiveQty,
+    explicitQuantity,
     unit,
     rate: effectiveRate,
+    explicitRate,
     grade,
+    explicitGrade,
     commissionPct,
     transportAmount,
     intent,
@@ -263,20 +316,29 @@ export function updateDealState(
   prev: NegotiationDealState,
   parsed: ParsedTradeUtterance
 ): NegotiationDealState {
-  const cropId = parsed.cropId ?? prev.cropId;
-  const cropRaw = parsed.cropRaw ?? prev.cropRaw;
-  const quantity = parsed.quantity ?? prev.quantity;
-  const unit = parsed.quantity !== null ? parsed.unit : prev.unit;
-  const latestRate = parsed.rate ?? prev.latestRate;
-  const grade = parsed.grade ?? prev.grade;
-  const commissionPct = parsed.commissionPct ?? prev.commissionPct;
-  const transportAmount = parsed.transportAmount ?? prev.transportAmount;
+  const cropId = parsed.mentionedCrop ? parsed.cropId : prev.cropId;
+  const cropRaw = parsed.mentionedCrop ? parsed.cropRaw : prev.cropRaw;
+
+  // Switching to a new crop clears stale rate/qty/grade from the old crop unless freshly spoken
+  const baseQty = parsed.cropSwitched ? null : prev.quantity;
+  const baseRate = parsed.cropSwitched ? null : prev.latestRate;
+  const baseGrade = parsed.cropSwitched ? null : prev.grade;
+  const baseStatus: 'open' | 'locked' = parsed.cropSwitched ? 'open' : prev.status;
+
+  const quantity = parsed.explicitQuantity ?? baseQty;
+  const unit = parsed.explicitQuantity !== null ? parsed.unit : (parsed.cropSwitched ? parsed.unit : prev.unit);
+  const latestRate = parsed.explicitRate ?? baseRate;
+  const grade = parsed.explicitGrade ?? baseGrade;
+  const commissionPct = parsed.commissionPct ?? (parsed.cropSwitched ? null : prev.commissionPct);
+  const transportAmount = parsed.transportAmount ?? (parsed.cropSwitched ? null : prev.transportAmount);
   const totalAmount =
     quantity !== null && latestRate !== null
       ? Math.round(quantity * latestRate * 100) / 100
-      : prev.totalAmount;
+      : null;
   const status: 'open' | 'locked' =
-    parsed.intent === 'accept' ? 'locked' : prev.status;
+    parsed.intent === 'accept' && (latestRate !== null || quantity !== null)
+      ? 'locked'
+      : baseStatus;
 
   return {
     cropId,
@@ -298,6 +360,8 @@ interface BridgePhrases {
   offerLead: string;
   counterLead: string;
   finalLead: string;
+  cropInquirySeller: string;
+  cropInquiryBuyer: string;
   acceptLine: string;
   rejectLine: string;
   qualityLine: string;
@@ -308,6 +372,7 @@ interface BridgePhrases {
   transportWord: string;
   perWord: string;
   askConfirm: string;
+  askRateForCrop: string;
   generalFallback: string;
 }
 
@@ -318,9 +383,11 @@ const BRIDGE_PHRASES: Record<VaaniLang, BridgePhrases> = {
     offerLead: 'offers',
     counterLead: 'counters with',
     finalLead: 'gives final rate',
+    cropInquirySeller: 'has fresh stock of',
+    cropInquiryBuyer: 'asks for today’s rate and availability of',
     acceptLine: 'accepts and confirms the deal',
     rejectLine: 'says this rate does not work and asks for a better price',
-    qualityLine: 'asks about fresh quality and grade',
+    qualityLine: 'notes fresh quality and grade',
     transportLine: 'shares transport and mandi cost details',
     totalWord: 'Total',
     gradePrefix: 'Grade',
@@ -328,6 +395,7 @@ const BRIDGE_PHRASES: Record<VaaniLang, BridgePhrases> = {
     transportWord: 'Transport',
     perWord: 'per',
     askConfirm: 'Do you agree?',
+    askRateForCrop: 'What rate works for you?',
     generalFallback: 'says:',
   },
   'kn-IN': {
@@ -336,9 +404,11 @@ const BRIDGE_PHRASES: Record<VaaniLang, BridgePhrases> = {
     offerLead: 'ದರ ಹೇಳುತ್ತಿದ್ದಾರೆ',
     counterLead: 'ಹೊಸ ದರ ಕೇಳುತ್ತಿದ್ದಾರೆ',
     finalLead: 'ಕೊನೆಯ ಫೈನಲ್ ದರ ಹೇಳುತ್ತಿದ್ದಾರೆ',
+    cropInquirySeller: 'ತಾಜಾ ಮಾಲು ಇದೆ ಎಂದು ಹೇಳುತ್ತಿದ್ದಾರೆ:',
+    cropInquiryBuyer: 'ಇಂದಿನ ದರ ಮತ್ತು ಲಭ್ಯತೆ ಕೇಳುತ್ತಿದ್ದಾರೆ:',
     acceptLine: 'ಈ ದರಕ್ಕೆ ಒಪ್ಪಿಗೆ ನೀಡಿ ಡೀಲ್ ಪಕ್ಕಾ ಮಾಡಿದ್ದಾರೆ',
     rejectLine: 'ಈ ದರ ಸಾಧ್ಯವಿಲ್ಲ, ಸ್ವಲ್ಪ ಉತ್ತಮ ದರ ನೀಡಿ ಎಂದು ಕೇಳುತ್ತಿದ್ದಾರೆ',
-    qualityLine: 'ಮಾಲಿನ ತಾಜಾತನ ಮತ್ತು ಗ್ರೇಡ್ ಬಗ್ಗೆ ಕೇಳುತ್ತಿದ್ದಾರೆ',
+    qualityLine: 'ಮಾಲಿನ ತಾಜಾತನ ಮತ್ತು ಗ್ರೇಡ್ ಬಗ್ಗೆ ಹೇಳುತ್ತಿದ್ದಾರೆ',
     transportLine: 'ಸಾಗಾಟ ಮತ್ತು ಹಮಾಲಿ ವಿವರ ಹೇಳುತ್ತಿದ್ದಾರೆ',
     totalWord: 'ಒಟ್ಟು',
     gradePrefix: 'ಗ್ರೇಡ್',
@@ -346,6 +416,7 @@ const BRIDGE_PHRASES: Record<VaaniLang, BridgePhrases> = {
     transportWord: 'ಬಾಡಿಗೆ',
     perWord: 'ಪ್ರತಿ',
     askConfirm: 'ನಿಮಗೆ ಒಪ್ಪಿಗೆ ಇದೆಯೇ?',
+    askRateForCrop: 'ನಿಮ್ಮ ದರ ಎಷ್ಟು?',
     generalFallback: 'ಹೇಳುತ್ತಿದ್ದಾರೆ:',
   },
   'kn-en': {
@@ -354,9 +425,11 @@ const BRIDGE_PHRASES: Record<VaaniLang, BridgePhrases> = {
     offerLead: 'offer maadta iddare',
     counterLead: 'counter rate kelta iddare',
     finalLead: 'final rate helta iddare',
+    cropInquirySeller: 'fresh stock ide anta helta iddare:',
+    cropInquiryBuyer: 'indina rate mattu stock bagge kelta iddare:',
     acceptLine: 'ee rate ge oppige needi deal confirm maadiddare',
     rejectLine: 'ee rate aagalla, swalpa better rate kodi anta helta iddare',
-    qualityLine: 'stock freshness mattu grade bagge kelta iddare',
+    qualityLine: 'stock freshness mattu grade bagge helta iddare',
     transportLine: 'transport mattu hamali details helta iddare',
     totalWord: 'Total',
     gradePrefix: 'Grade',
@@ -364,6 +437,7 @@ const BRIDGE_PHRASES: Record<VaaniLang, BridgePhrases> = {
     transportWord: 'Transport',
     perWord: 'per',
     askConfirm: 'Deal ok na?',
+    askRateForCrop: 'Nimma rate eshtu?',
     generalFallback: 'helta iddare:',
   },
   'te-IN': {
@@ -372,9 +446,11 @@ const BRIDGE_PHRASES: Record<VaaniLang, BridgePhrases> = {
     offerLead: 'ధర చెబుతున్నారు',
     counterLead: 'కొత్త ధర అడుగుతున్నారు',
     finalLead: 'చివరి ఫైనల్ ధర చెబుతున్నారు',
+    cropInquirySeller: 'తాజా సరుకు అందుబాటులో ఉందని చెబుతున్నారు:',
+    cropInquiryBuyer: 'నేటి ధర మరియు లభ్యత అడుగుతున్నారు:',
     acceptLine: 'ఈ ధరకు ఒప్పుకొని డీల్ ఖాయం చేశారు',
     rejectLine: 'ఈ ధర కుదరదు, ఇంకొంచెం మంచి ధర ఇవ్వమని అడుగుతున్నారు',
-    qualityLine: 'సరుకు నాణ్యత మరియు గ్రేడ్ గురించి అడుగుతున్నారు',
+    qualityLine: 'సరుకు నాణ్యత మరియు గ్రేడ్ గురించి చెబుతున్నారు',
     transportLine: 'రవాణా మరియు హమాలీ వివరాలు చెబుతున్నారు',
     totalWord: 'మొత్తం',
     gradePrefix: 'గ్రేడ్',
@@ -382,6 +458,7 @@ const BRIDGE_PHRASES: Record<VaaniLang, BridgePhrases> = {
     transportWord: 'రవాణా',
     perWord: 'ప్రతి',
     askConfirm: 'మీకు సమ్మతమా?',
+    askRateForCrop: 'మీ ధర ఎంత?',
     generalFallback: 'చెబుతున్నారు:',
   },
   'ta-IN': {
@@ -390,9 +467,11 @@ const BRIDGE_PHRASES: Record<VaaniLang, BridgePhrases> = {
     offerLead: 'விலை சொல்கிறார்',
     counterLead: 'மாற்று விலை கேட்கிறார்',
     finalLead: 'இறுதி விலை சொல்கிறார்',
+    cropInquirySeller: 'புதிய சரக்கு உள்ளது என்கிறார்:',
+    cropInquiryBuyer: 'இன்றைய விலை மற்றும் இருப்பு பற்றி கேட்கிறார்:',
     acceptLine: 'இந்த விலைக்கு சம்மதித்து ஒப்பந்தத்தை உறுதி செய்தார்',
     rejectLine: 'இந்த விலை ஒத்துவராது, சற்று நல்ல விலை கேட்கிறார்',
-    qualityLine: 'பொருளின் தரம் மற்றும் கிரேடு பற்றி கேட்கிறார்',
+    qualityLine: 'பொருளின் தரம் மற்றும் கிரேடு பற்றி சொல்கிறார்',
     transportLine: 'போக்குவரத்து மற்றும் சுமைக்கூலி விவரம் சொல்கிறார்',
     totalWord: 'மொத்தம்',
     gradePrefix: 'கிரேடு',
@@ -400,6 +479,7 @@ const BRIDGE_PHRASES: Record<VaaniLang, BridgePhrases> = {
     transportWord: 'போக்குவரத்து',
     perWord: 'ஒரு',
     askConfirm: 'சம்மதமா?',
+    askRateForCrop: 'உங்கள் விலை என்ன?',
     generalFallback: 'சொல்கிறார்:',
   },
   'ml-IN': {
@@ -408,9 +488,11 @@ const BRIDGE_PHRASES: Record<VaaniLang, BridgePhrases> = {
     offerLead: 'വില പറയുന്നു',
     counterLead: 'പുതിയ വില ചോദിക്കുന്നു',
     finalLead: 'അവസാന ഫൈനൽ വില പറയുന്നു',
+    cropInquirySeller: 'പുതിയ ചരക്ക് ലഭ്യമാണെന്ന് പറയുന്നു:',
+    cropInquiryBuyer: 'ഇന്നത്തെ വിലയും ലഭ്യതയും ചോദിക്കുന്നു:',
     acceptLine: 'ഈ വില സമ്മതിച്ച് ഡീൽ ഉറപ്പിച്ചു',
     rejectLine: 'ഈ വിലയ്ക്ക് കഴിയില്ല, അല്പം മെച്ചപ്പെട്ട വില ചോദിക്കുന്നു',
-    qualityLine: 'സാധനത്തിന്റെ ഗുണനിലവാരവും ഗ്രേഡും ചോദിക്കുന്നു',
+    qualityLine: 'സാധനത്തിന്റെ ഗുണനിലവാരവും ഗ്രേഡും പറയുന്നു',
     transportLine: 'വാഹന വാടകയും കയറ്റിറക്കു വിവരവും പറയുന്നു',
     totalWord: 'ആകെ',
     gradePrefix: 'ഗ്രേഡ്',
@@ -418,6 +500,7 @@ const BRIDGE_PHRASES: Record<VaaniLang, BridgePhrases> = {
     transportWord: 'വാടക',
     perWord: 'ഒരു',
     askConfirm: 'സമ്മതമാണോ?',
+    askRateForCrop: 'നിങ്ങളുടെ വില എത്ര?',
     generalFallback: 'പറയുന്നു:',
   },
   'hi-IN': {
@@ -426,9 +509,11 @@ const BRIDGE_PHRASES: Record<VaaniLang, BridgePhrases> = {
     offerLead: 'भाव बता रहे हैं',
     counterLead: 'नया भाव दे रहे हैं',
     finalLead: 'आखिरी फाइनल भाव बता रहे हैं',
+    cropInquirySeller: 'ताजा माल उपलब्ध होने की बात कह रहे हैं:',
+    cropInquiryBuyer: 'आज का भाव और उपलब्धता पूछ रहे हैं:',
     acceptLine: 'इस भाव पर सहमत होकर सौदा पक्का कर रहे हैं',
     rejectLine: 'कह रहे हैं यह भाव नहीं जमेगा, बेहतर भाव दें',
-    qualityLine: 'माल की ताजगी और ग्रेड के बारे में पूछ रहे हैं',
+    qualityLine: 'माल की ताजगी और ग्रेड के बारे में बता रहे हैं',
     transportLine: 'भाड़ा और हमाली की जानकारी दे रहे हैं',
     totalWord: 'कुल',
     gradePrefix: 'ग्रेड',
@@ -436,6 +521,7 @@ const BRIDGE_PHRASES: Record<VaaniLang, BridgePhrases> = {
     transportWord: 'भाड़ा',
     perWord: 'प्रति',
     askConfirm: 'क्या सौदा पक्का करें?',
+    askRateForCrop: 'आप क्या भाव देंगे?',
     generalFallback: 'कह रहे हैं:',
   },
 };
@@ -448,8 +534,8 @@ function singularUnit(unit: NegotiationUnit): string {
 }
 
 /**
- * Generates an accurate, natural trade translation in `targetLang` while strictly
- * preserving every locked number (quantity, rate, total, commission, transport) and localized crop.
+ * Generates an accurate, dynamic trade translation in `targetLang` without recycling
+ * stale numbers across different crops or freezing on a single canned template.
  */
 export function translateTradeUtterance(
   parsed: ParsedTradeUtterance,
@@ -464,8 +550,8 @@ export function translateTradeUtterance(
       ? localizeCropByNameOrId(parsed.cropRaw, targetLang)
       : '';
 
-  const unitWord = localizeUnitWord(parsed.unit, targetLang);
-  const perUnitWord = localizeUnitWord(singularUnit(parsed.unit), targetLang);
+  const unitWord = localizeUnitWord(parsed.unit, targetLang, (parsed.quantity ?? 2) !== 1);
+  const perUnitWord = localizeUnitWord(singularUnit(parsed.unit), targetLang, false);
 
   const qtyPart = parsed.quantity !== null ? `${parsed.quantity} ${unitWord}` : '';
   const gradePart = parsed.grade ? `${p.gradePrefix} ${parsed.grade}` : '';
@@ -495,8 +581,15 @@ export function translateTradeUtterance(
       ? `${speakerLabel} ${p.acceptLine}: ${dealDetail}.${extraStr}`
       : `${speakerLabel} ${p.acceptLine}.`;
   } else if (parsed.intent === 'reject') {
-    const rateHint = ratePart ? ` (${ratePart})` : '';
+    const rateHint = parsed.explicitRate !== null ? ` (${ratePart})` : '';
     translatedText = `${speakerLabel} ${p.rejectLine}${rateHint}.${extraStr}`;
+  } else if (parsed.intent === 'crop_inquiry') {
+    const inquiryLead =
+      parsed.speaker === 'seller' ? p.cropInquirySeller : p.cropInquiryBuyer;
+    const spec = [cropLabel, qtyPart, gradePart].filter(Boolean).join(' ');
+    translatedText = spec
+      ? `${speakerLabel} ${inquiryLead} ${spec}. ${p.askRateForCrop}`
+      : `${speakerLabel} ${inquiryLead} ${parsed.rawText}`;
   } else if (parsed.intent === 'final' || parsed.intent === 'offer' || parsed.intent === 'counter') {
     const lead =
       parsed.intent === 'final'
@@ -507,21 +600,70 @@ export function translateTradeUtterance(
     const body = [itemSpec, ratePart, totalPart].filter(Boolean).join(', ');
     translatedText = `${speakerLabel} ${lead}: ${body}${extraStr}. ${p.askConfirm}`;
   } else if (parsed.intent === 'quality_query') {
-    const about = cropLabel ? ` (${cropLabel})` : '';
-    translatedText = `${speakerLabel} ${p.qualityLine}${about}.`;
+    const about = [cropLabel, gradePart].filter(Boolean).join(' ');
+    translatedText = about
+      ? `${speakerLabel} ${p.qualityLine}: ${about}.`
+      : `${speakerLabel} ${p.qualityLine}.`;
   } else if (parsed.intent === 'transport_note') {
-    translatedText = `${speakerLabel} ${p.transportLine}${extraStr || `: ${parsed.rawText}`}.`;
+    translatedText = `${speakerLabel} ${p.transportLine}${extraStr ? ` (${extraParts.join(', ')})` : `: ${parsed.rawText}`}.`;
   } else {
-    const body = [itemSpec, ratePart, totalPart].filter(Boolean).join(', ');
-    translatedText = body
-      ? `${speakerLabel} ${p.offerLead}: ${body}${extraStr}.`
-      : `${speakerLabel} ${p.generalFallback} ${parsed.rawText}`;
+    translatedText = `${speakerLabel} ${p.generalFallback} ${parsed.rawText}`;
   }
 
   return {
     translatedText,
     spokenTargetText: translatedText.replace(/•/g, ','),
   };
+}
+
+/**
+ * Translates a parsed trade utterance into `targetLang`:
+ * - Uses deterministic instant translation for structured numeric offers/counters/finals/accepts.
+ * - For free-form speech (`general`, `crop_inquiry`, `quality_query`, `transport_note` without fixed numbers)
+ *   when Gemini is configured, runs the fast 3.5s scoped translator locking extracted crop & numbers,
+ *   falling back cleanly to the deterministic translator offline.
+ */
+export async function translateTradeUtteranceAsync(
+  parsed: ParsedTradeUtterance,
+  sourceLang: VaaniLang,
+  targetLang: VaaniLang
+): Promise<{ translatedText: string; spokenTargetText: string }> {
+  const deterministic = translateTradeUtterance(parsed, targetLang);
+
+  const isFreeForm =
+    parsed.intent === 'general' ||
+    parsed.intent === 'crop_inquiry' ||
+    parsed.intent === 'quality_query' ||
+    (parsed.intent === 'transport_note' && parsed.transportAmount === null && parsed.commissionPct === null);
+
+  if (isFreeForm && sourceLang !== targetLang && isGeminiConfigured()) {
+    const lockedCropLocalized = parsed.cropId
+      ? localizeCropByNameOrId(parsed.cropId, targetLang)
+      : null;
+    const lockedNumbers = [
+      parsed.explicitQuantity,
+      parsed.explicitRate,
+      parsed.commissionPct,
+      parsed.transportAmount,
+    ].filter((n): n is number => typeof n === 'number' && Number.isFinite(n));
+
+    const aiTranslation = await translateTradeUtteranceWithGemini({
+      utterance: parsed.rawText,
+      speaker: parsed.speaker,
+      sourceLang,
+      targetLang,
+      lockedCropLocalized,
+      lockedNumbers,
+    });
+    if (aiTranslation) {
+      return {
+        translatedText: aiTranslation,
+        spokenTargetText: aiTranslation.replace(/•/g, ','),
+      };
+    }
+  }
+
+  return deterministic;
 }
 
 function buildSingleLangDealSection(
@@ -536,8 +678,8 @@ function buildSingleLangDealSection(
     : deal.cropRaw
       ? localizeCropByNameOrId(deal.cropRaw, lang)
       : '—';
-  const unitWord = localizeUnitWord(deal.unit, lang);
-  const perUnitWord = localizeUnitWord(singularUnit(deal.unit), lang);
+  const unitWord = localizeUnitWord(deal.unit, lang, (deal.quantity ?? 2) !== 1);
+  const perUnitWord = localizeUnitWord(singularUnit(deal.unit), lang, false);
   const qtyText = deal.quantity !== null ? `${deal.quantity} ${unitWord}` : '—';
   const rateText =
     deal.latestRate !== null ? `${formatINR(deal.latestRate)} / ${perUnitWord}` : '—';

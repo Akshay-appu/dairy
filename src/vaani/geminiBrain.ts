@@ -282,3 +282,110 @@ export async function askScopedGemini(
     clearTimeout(timer);
   }
 }
+
+const TRADE_BRIDGE_TRANSLATE_TIMEOUT_MS = 3500;
+
+/**
+ * Fast 3.5-second scoped Gemini translator for free-form Border-Mandi trade negotiation
+ * utterances that do not fit a rigid numeric offer template. Locks extracted numbers &
+ * crop names so they are never mangled; returns `null` when unconfigured or offline.
+ */
+export async function translateTradeUtteranceWithGemini(params: {
+  utterance: string;
+  speaker: 'seller' | 'buyer';
+  sourceLang: VaaniLang;
+  targetLang: VaaniLang;
+  lockedCropLocalized?: string | null;
+  lockedNumbers?: number[];
+}): Promise<string | null> {
+  const { apiKey, proxyUrl, model } = getGeminiConfig();
+  if (!apiKey && !proxyUrl) return null;
+
+  const clean = params.utterance.trim();
+  if (!clean) return null;
+
+  const targetRule = LANG_INSTRUCTIONS[params.targetLang] || LANG_INSTRUCTIONS['en-IN'];
+  const locks = [
+    params.lockedCropLocalized ? `Exact crop name in target language: "${params.lockedCropLocalized}".` : '',
+    params.lockedNumbers && params.lockedNumbers.length > 0
+      ? `Locked numbers that MUST appear verbatim: ${params.lockedNumbers.join(', ')}.`
+      : '',
+  ]
+    .filter(Boolean)
+    .join(' ');
+
+  const systemInstruction = [
+    'You are a real-time Indian APMC mandi trade interpreter between a Seller and a Buyer.',
+    `Translate the ${params.speaker.toUpperCase()}'s exact meaning faithfully and concisely (1-2 short natural spoken sentences) into the target language.`,
+    `TARGET LANGUAGE RULE: ${targetRule}`,
+    locks,
+    'NEVER invent rates, quantities, or crops that were not spoken. Return strict JSON: {"translation":"..."}',
+  ].join('\n');
+
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), TRADE_BRIDGE_TRANSLATE_TIMEOUT_MS);
+
+  try {
+    let response: Response;
+    if (proxyUrl) {
+      response = await fetch(proxyUrl, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          query: clean,
+          lang: params.targetLang,
+          systemInstruction,
+          model,
+        }),
+        signal: controller.signal,
+      });
+    } else {
+      const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`;
+      response = await fetch(endpoint, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'x-goog-api-key': apiKey,
+        },
+        body: JSON.stringify({
+          systemInstruction: { parts: [{ text: systemInstruction }] },
+          contents: [{ role: 'user', parts: [{ text: clean }] }],
+          generationConfig: {
+            temperature: 0.15,
+            maxOutputTokens: 200,
+            responseMimeType: 'application/json',
+          },
+        }),
+        signal: controller.signal,
+      });
+    }
+
+    if (!response.ok) return null;
+    const data = (await response.json()) as Record<string, unknown>;
+    let jsonText = '';
+    if (typeof data.translation === 'string') {
+      return data.translation.trim() || null;
+    }
+    if (typeof data.reply === 'string') {
+      return data.reply.trim() || null;
+    }
+    const candidates = Array.isArray(data.candidates)
+      ? (data.candidates as { content?: { parts?: { text?: string }[] } }[])
+      : [];
+    jsonText = candidates[0]?.content?.parts?.find((part) => typeof part?.text === 'string')?.text || '';
+    if (!jsonText) return null;
+
+    const parsed = JSON.parse(extractJsonString(jsonText)) as Record<string, unknown>;
+    const translated =
+      typeof parsed.translation === 'string'
+        ? parsed.translation.trim()
+        : typeof parsed.reply === 'string'
+          ? parsed.reply.trim()
+          : '';
+    return translated || null;
+  } catch {
+    return null;
+  } finally {
+    clearTimeout(timer);
+  }
+}
