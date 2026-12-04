@@ -2,7 +2,7 @@ import React, {
   useCallback, useEffect, useMemo, useRef, useState,
 } from 'react';
 import {
-  AppState, Platform, ScrollView, StatusBar, Text, TouchableOpacity, View,
+  Platform, ScrollView, StatusBar, Text, TouchableOpacity, View,
 } from 'react-native';
 import { SafeAreaProvider, useSafeAreaInsets, SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
@@ -48,7 +48,6 @@ import { QuickBillModal } from './src/screens/QuickBillModal';
 import { openDatabase, Crop, Entry, FinanceEntry, Harvest, MarketRecord, Plot } from './src/db/schema';
 import { BackupData } from './src/db/backupRepo';
 import { subscribeDataChanged } from './src/db/dataChangeBus';
-import { loadVaaniPreferences } from './src/vaani/vaaniPrefs';
 import { copy, Language } from './src/i18n/copy';
 import { getSpeechLocale } from './src/i18n/languageUtils';
 import { seasonLabel } from './src/i18n/vocab';
@@ -161,7 +160,7 @@ function MainApp() {
   const [showQuickBill, setShowQuickBill] = useState(false);
   const [showMuddyHandsVoice, setShowMuddyHandsVoice] = useState(false);
   const [muddyHandsAutoStart, setMuddyHandsAutoStart] = useState(false);
-  const [vaaniAutoStart, setVaaniAutoStart] = useState(false);
+  const [voiceLaunchTriggerId, setVoiceLaunchTriggerId] = useState(0);
   const [showAccountHub, setShowAccountHub] = useState(false);
   const [showAccountLockModal, setShowAccountLockModal] = useState(false);
   const [ownerLockEnabled, setOwnerLockEnabled] = useState(false);
@@ -213,24 +212,6 @@ function MainApp() {
       if (timer) clearTimeout(timer);
     };
   }, [db, dbReady, refreshAllEntities]);
-
-  // Hands-Free "Hey Google, open BS Vaani" launch on native Android/iOS once SQLite DB initializes
-  const hasHandledLaunchAutoOpenRef = useRef(false);
-  useEffect(() => {
-    if (Platform.OS === 'web' || !dbReady || hasHandledLaunchAutoOpenRef.current) return;
-    if (AppState.currentState !== 'active') return;
-    hasHandledLaunchAutoOpenRef.current = true;
-    let alive = true;
-    void loadVaaniPreferences().then(prefs => {
-      if (alive && prefs.autoListenOnOpen && AppState.currentState === 'active') {
-        setTab('Vaani');
-        setVaaniAutoStart(true);
-      }
-    });
-    return () => {
-      alive = false;
-    };
-  }, [dbReady]);
 
   // Shared lock between sync and account deletion: deletion sets this true
   // for its whole duration so neither the periodic sync interval nor a
@@ -294,33 +275,39 @@ function MainApp() {
     };
   }, []);
 
+  // Open Vaani tab + voice greeting ONLY when launched via bsdiary://vaani or bsdiary://muddy-hands
+  // (from Gemini / Google Assistant or pinned Android shortcuts). Manual launcher icon opens Home normally.
   useEffect(() => {
-    const triggerFromDeepLink = (url: string | null | undefined) => {
-      if (isVaaniSmartEarDeepLink(url) || isMuddyHandsDeepLink(url)) {
-        setTab('Vaani');
-        setVaaniAutoStart(true);
+    let initialHandled = false;
+    const triggerFromDeepLink = (url: string | null | undefined, isInitial = false) => {
+      if (!isVaaniSmartEarDeepLink(url) && !isMuddyHandsDeepLink(url)) return;
+      if (isInitial) {
+        if (initialHandled) return;
+        initialHandled = true;
       }
+      setTab('Vaani');
+      setVoiceLaunchTriggerId(prev => prev + 1);
     };
 
     let alive = true;
     void Linking.getInitialURL()
       .then(initialUrl => {
         if (!alive) return;
-        triggerFromDeepLink(initialUrl);
+        triggerFromDeepLink(initialUrl, true);
       })
       .catch(() => {});
 
     if (Platform.OS === 'web' && typeof window !== 'undefined') {
-      triggerFromDeepLink(window.location.href);
+      triggerFromDeepLink(window.location.href, true);
     }
 
     const sub = Linking.addEventListener('url', event => {
-      triggerFromDeepLink(event.url);
+      triggerFromDeepLink(event.url, false);
     });
 
     const handleWebHashChange = () => {
       if (typeof window !== 'undefined') {
-        triggerFromDeepLink(window.location.href);
+        triggerFromDeepLink(window.location.href, false);
       }
     };
     if (Platform.OS === 'web' && typeof window !== 'undefined') {
@@ -577,8 +564,7 @@ function MainApp() {
             lg={lg}
             horizontalPadding={horizontalPadding}
             contentMaxWidth={contentMaxWidth}
-            autoStartSmartEar={vaaniAutoStart}
-            onConsumeAutoStart={() => setVaaniAutoStart(false)}
+            voiceLaunchTriggerId={voiceLaunchTriggerId}
             onFinanceSaved={() => void refreshAllEntities()}
             onShowAlert={(alertTitle, alertMsg) => showAlert(alertTitle, alertMsg)}
           />

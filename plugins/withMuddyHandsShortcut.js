@@ -4,6 +4,7 @@ const {
   AndroidConfig,
   withAndroidManifest,
   withDangerousMod,
+  withMainActivity,
   withStringsXml,
 } = require('expo/config-plugins');
 
@@ -102,10 +103,111 @@ function withMuddyHandsManifestMeta(config) {
   });
 }
 
+const GEMINI_ROUTER_MARKER = '// BS_VAANI_GEMINI_VOICE_LAUNCH_ROUTER';
+
+const GEMINI_HELPER_KOTLIN = `
+  ${GEMINI_ROUTER_MARKER}
+  private fun routeGeminiVoiceLaunchIfNeeded(incomingIntent: Intent?) {
+    val targetIntent = incomingIntent ?: return
+    val existingData = targetIntent.dataString
+    if (existingData != null && existingData.startsWith("bsdiary://", ignoreCase = true)) {
+      return
+    }
+
+    val isVoiceTrigger = try {
+      val hasVoiceCategory = targetIntent.hasCategory(Intent.CATEGORY_VOICE)
+      val voiceInteraction = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+        isVoiceInteraction || isVoiceInteractionRoot
+      } else {
+        false
+      }
+      val assistantReferrers = setOf(
+        "com.google.android.googlequicksearchbox",
+        "com.google.android.apps.bard",
+        "com.google.android.apps.googleassistant"
+      )
+      val refHost = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP_MR1) {
+        referrer?.host?.lowercase()
+      } else {
+        null
+      }
+      val fromAssistantReferrer = refHost != null && assistantReferrers.contains(refHost)
+      hasVoiceCategory || voiceInteraction || fromAssistantReferrer
+    } catch (_: Throwable) {
+      false
+    }
+
+    if (isVoiceTrigger) {
+      targetIntent.action = Intent.ACTION_VIEW
+      targetIntent.data = Uri.parse("bsdiary://vaani?source=gemini")
+      setIntent(targetIntent)
+    }
+  }
+`;
+
+function withGeminiVoiceLaunchMainActivity(config) {
+  return withMainActivity(config, modConfig => {
+    let contents = modConfig.modResults.contents;
+    if (typeof contents !== 'string' || contents.includes(GEMINI_ROUTER_MARKER)) {
+      return modConfig;
+    }
+
+    const isKotlin = modConfig.modResults.language === 'kt' || contents.includes('class MainActivity');
+    if (!isKotlin) {
+      return modConfig;
+    }
+
+    // 1. Add required Android imports idempotently
+    const neededImports = ['import android.content.Intent', 'import android.net.Uri'];
+    for (const imp of neededImports) {
+      if (!contents.includes(imp)) {
+        if (contents.includes('import android.os.Bundle')) {
+          contents = contents.replace('import android.os.Bundle', `${imp}\nimport android.os.Bundle`);
+        } else {
+          contents = contents.replace(/(package\s+[^\n]+\n)/, `$1${imp}\n`);
+        }
+      }
+    }
+
+    // 2. Call routeGeminiVoiceLaunchIfNeeded(intent) in onCreate BEFORE super.onCreate(...)
+    contents = contents.replace(
+      /(\s*)(super\.onCreate\([^\n]*\))/,
+      '$1routeGeminiVoiceLaunchIfNeeded(intent)$1$2'
+    );
+
+    // 3. Call routeGeminiVoiceLaunchIfNeeded(intent) in onNewIntent BEFORE super.onNewIntent(...)
+    if (/override\s+fun\s+onNewIntent\s*\(/.test(contents)) {
+      contents = contents.replace(
+        /(\s*)(super\.onNewIntent\([^\n]*\))/,
+        '$1routeGeminiVoiceLaunchIfNeeded(intent)$1$2'
+      );
+      const lastBrace = contents.lastIndexOf('}');
+      if (lastBrace !== -1) {
+        contents = `${contents.slice(0, lastBrace)}${GEMINI_HELPER_KOTLIN}\n}`;
+      }
+    } else {
+      const onNewIntentBlock = `
+  override fun onNewIntent(intent: Intent) {
+    routeGeminiVoiceLaunchIfNeeded(intent)
+    super.onNewIntent(intent)
+  }
+${GEMINI_HELPER_KOTLIN}`;
+      const lastBrace = contents.lastIndexOf('}');
+      if (lastBrace !== -1) {
+        contents = `${contents.slice(0, lastBrace)}${onNewIntentBlock}\n}`;
+      }
+    }
+
+    modConfig.modResults.contents = contents;
+    return modConfig;
+  });
+}
+
 function withMuddyHandsShortcut(config) {
   config = withMuddyHandsStrings(config);
   config = withMuddyHandsShortcutsXml(config);
   config = withMuddyHandsManifestMeta(config);
+  config = withGeminiVoiceLaunchMainActivity(config);
   return config;
 }
 

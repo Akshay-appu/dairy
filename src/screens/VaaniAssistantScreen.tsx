@@ -90,8 +90,10 @@ const PRIMARY_GREEN = '#1B5E20';
 const SOFT_USER_BUBBLE = '#DCF5DF';
 const CHAT_CANVAS_BG = '#EEF5EE';
 
-// Session-scoped guard so switching tabs inside the app NEVER repeats the launch voice greeting
-const hasGreetedThisSessionRef = { current: false };
+// Tracks the latest handled voice/shortcut trigger token across tab switches so
+// switching tabs inside the app never repeats the greeting, while a fresh Gemini
+// or pinned-shortcut deep link (new triggerId) greets and listens cleanly again.
+const lastHandledVoiceLaunchTriggerRef = { current: 0 };
 
 const LAUNCH_GREETING_BY_LANG: Record<VaaniLang, string> = {
   'en-IN':
@@ -1132,6 +1134,8 @@ export interface VaaniAssistantScreenProps {
   lg?: boolean;
   horizontalPadding?: number;
   contentMaxWidth?: number;
+  /** Monotonic trigger token incremented ONLY on bsdiary://vaani (Gemini / pinned shortcut) launches */
+  voiceLaunchTriggerId?: number;
   autoStartSmartEar?: boolean;
   onConsumeAutoStart?: () => void;
   onFinanceSaved?: () => void;
@@ -1150,6 +1154,7 @@ export function VaaniAssistantScreen({
   lg = false,
   horizontalPadding = 14,
   contentMaxWidth = 1120,
+  voiceLaunchTriggerId = 0,
   autoStartSmartEar = false,
   onConsumeAutoStart,
   onFinanceSaved,
@@ -1466,13 +1471,18 @@ export function VaaniAssistantScreen({
   >(async () => {});
   const handleShareTextRef = useRef<(title: string, text: string) => Promise<void>>(async () => {});
 
-  // Hands-Free "Hey Google, open BS Vaani" Launch Greeting & Auto-Listening
-  // Waits up to 1200ms max for GPS/language resolution, guards with session ref & AppState,
-  // speaks warm localized greeting, then opens mic 350ms after greeting finishes.
+  // Hands-Free "Hey Google, open BS Vaani" / Pinned Shortcut Launch Greeting & Auto-Listening
+  // Fires ONLY for a fresh voiceLaunchTriggerId (or explicit autoStartSmartEar).
+  // Preserves exact 1200ms GPS settle, AppState guard, warm localized greeting, and 350ms mic auto-open.
   useEffect(() => {
-    if (!autoStartSmartEar) return;
-    if (hasGreetedThisSessionRef.current) {
-      onConsumeAutoStart?.();
+    const effectiveTriggerId =
+      voiceLaunchTriggerId > 0
+        ? voiceLaunchTriggerId
+        : autoStartSmartEar
+          ? lastHandledVoiceLaunchTriggerRef.current + 1
+          : 0;
+    if (effectiveTriggerId <= lastHandledVoiceLaunchTriggerRef.current) {
+      if (autoStartSmartEar) onConsumeAutoStart?.();
       return;
     }
 
@@ -1481,9 +1491,9 @@ export function VaaniAssistantScreen({
     let micResumeTimer: ReturnType<typeof setTimeout> | null = null;
 
     const triggerGreeting = () => {
-      if (cancelled || hasGreetedThisSessionRef.current) return;
+      if (cancelled || effectiveTriggerId <= lastHandledVoiceLaunchTriggerRef.current) return;
       if (AppState.currentState !== 'active') return;
-      hasGreetedThisSessionRef.current = true;
+      lastHandledVoiceLaunchTriggerRef.current = effectiveTriggerId;
       onLocationReadyRef.current = null;
       if (deadlineTimer) {
         clearTimeout(deadlineTimer);
@@ -1543,7 +1553,7 @@ export function VaaniAssistantScreen({
       if (micResumeTimer) clearTimeout(micResumeTimer);
       appStateSub.remove();
     };
-  }, [autoStartSmartEar, onConsumeAutoStart, voice]);
+  }, [autoStartSmartEar, onConsumeAutoStart, voice, voiceLaunchTriggerId]);
 
   const handleSubmitQuery = useCallback(
     async (rawQuery: string, options?: { preserveSelectedLang?: boolean }) => {
