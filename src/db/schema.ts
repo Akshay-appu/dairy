@@ -13,6 +13,7 @@ export * from './passportRepo';
 export * from './rateBookRepo';
 export * from './crateCustodyRepo';
 export * from './glutRadarRepo';
+export * from './dairyShieldRepo';
 
 // Sync bookkeeping columns shared by every syncable table:
 //   uuid         - stable cross-device identity; also the Firestore doc id
@@ -108,7 +109,7 @@ export type Harvest = {
   updatedAt: string;
 } & SyncColumns;
 
-const SCHEMA_VERSION = 21;
+const SCHEMA_VERSION = 22;
 
 // Every syncable table except farm_profile (singleton, no uuid/tombstone needed).
 const SYNCABLE_TABLES = ['plots', 'crops', 'diary_entries', 'finance_entries', 'harvests'] as const;
@@ -786,6 +787,46 @@ async function createFreshV8Schema(database: SQLite.SQLiteDatabase): Promise<voi
       created_at TEXT NOT NULL
     );
     CREATE INDEX IF NOT EXISTS idx_harvest_intents_ws_date_crop ON harvest_intents(workspace_id, target_date, crop);
+
+    CREATE TABLE IF NOT EXISTS milk_pours (
+      id TEXT PRIMARY KEY,
+      owner_id TEXT,
+      workspace_id TEXT NOT NULL DEFAULT 'default',
+      pour_date TEXT NOT NULL,
+      shift TEXT NOT NULL DEFAULT 'morning',
+      animal_type TEXT NOT NULL DEFAULT 'cow',
+      litres REAL NOT NULL DEFAULT 0,
+      fat REAL NOT NULL DEFAULT 0,
+      snf REAL NOT NULL DEFAULT 0,
+      clr REAL NOT NULL DEFAULT 0,
+      rate_per_litre REAL NOT NULL DEFAULT 0,
+      total_amount REAL NOT NULL DEFAULT 0,
+      amcs_synced INTEGER NOT NULL DEFAULT 0,
+      subsidy_paid INTEGER NOT NULL DEFAULT 0,
+      society_name TEXT NOT NULL DEFAULT '',
+      notes TEXT NOT NULL DEFAULT '',
+      created_at TEXT NOT NULL,
+      updated_at TEXT NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS idx_milk_pours_ws_date ON milk_pours(workspace_id, pour_date DESC, created_at DESC);
+
+    CREATE TABLE IF NOT EXISTS dairy_cows (
+      id TEXT PRIMARY KEY,
+      owner_id TEXT,
+      workspace_id TEXT NOT NULL DEFAULT 'default',
+      name TEXT NOT NULL,
+      species TEXT NOT NULL DEFAULT 'cow',
+      breed TEXT NOT NULL DEFAULT '',
+      tag_no TEXT NOT NULL DEFAULT '',
+      last_ai_date TEXT,
+      last_heat_date TEXT,
+      withdrawal_until_date TEXT,
+      withdrawal_medicine TEXT NOT NULL DEFAULT '',
+      notes TEXT NOT NULL DEFAULT '',
+      created_at TEXT NOT NULL,
+      updated_at TEXT NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS idx_dairy_cows_ws_name ON dairy_cows(workspace_id, name COLLATE NOCASE ASC);
   `);
 
   const now = new Date().toISOString();
@@ -1328,6 +1369,50 @@ async function migrateToV21(database: SQLite.SQLiteDatabase): Promise<void> {
   `);
 }
 
+async function migrateToV22(database: SQLite.SQLiteDatabase): Promise<void> {
+  await database.execAsync(`
+    CREATE TABLE IF NOT EXISTS milk_pours (
+      id TEXT PRIMARY KEY,
+      owner_id TEXT,
+      workspace_id TEXT NOT NULL DEFAULT 'default',
+      pour_date TEXT NOT NULL,
+      shift TEXT NOT NULL DEFAULT 'morning',
+      animal_type TEXT NOT NULL DEFAULT 'cow',
+      litres REAL NOT NULL DEFAULT 0,
+      fat REAL NOT NULL DEFAULT 0,
+      snf REAL NOT NULL DEFAULT 0,
+      clr REAL NOT NULL DEFAULT 0,
+      rate_per_litre REAL NOT NULL DEFAULT 0,
+      total_amount REAL NOT NULL DEFAULT 0,
+      amcs_synced INTEGER NOT NULL DEFAULT 0,
+      subsidy_paid INTEGER NOT NULL DEFAULT 0,
+      society_name TEXT NOT NULL DEFAULT '',
+      notes TEXT NOT NULL DEFAULT '',
+      created_at TEXT NOT NULL,
+      updated_at TEXT NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS idx_milk_pours_ws_date ON milk_pours(workspace_id, pour_date DESC, created_at DESC);
+
+    CREATE TABLE IF NOT EXISTS dairy_cows (
+      id TEXT PRIMARY KEY,
+      owner_id TEXT,
+      workspace_id TEXT NOT NULL DEFAULT 'default',
+      name TEXT NOT NULL,
+      species TEXT NOT NULL DEFAULT 'cow',
+      breed TEXT NOT NULL DEFAULT '',
+      tag_no TEXT NOT NULL DEFAULT '',
+      last_ai_date TEXT,
+      last_heat_date TEXT,
+      withdrawal_until_date TEXT,
+      withdrawal_medicine TEXT NOT NULL DEFAULT '',
+      notes TEXT NOT NULL DEFAULT '',
+      created_at TEXT NOT NULL,
+      updated_at TEXT NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS idx_dairy_cows_ws_name ON dairy_cows(workspace_id, name COLLATE NOCASE ASC);
+  `);
+}
+
 function sleep(ms: number): Promise<void> {
   return new Promise(resolve => setTimeout(resolve, ms));
 }
@@ -1406,6 +1491,11 @@ async function openAndMigrateDatabase(dbName: string): Promise<SQLite.SQLiteData
       const hasHarvestIntents = await tableExists(database, 'harvest_intents');
       if (!hasHarvestIntents) {
         await migrateToV21(database);
+      }
+      const hasMilkPours = await tableExists(database, 'milk_pours');
+      const hasDairyCows = await tableExists(database, 'dairy_cows');
+      if (!hasMilkPours || !hasDairyCows) {
+        await migrateToV22(database);
       }
     }
     return database;
@@ -1514,6 +1604,10 @@ async function openAndMigrateDatabase(dbName: string): Promise<SQLite.SQLiteData
   }
   if (version < 21) {
     await migrateToV21(database);
+    version = 21;
+  }
+  if (version < 22) {
+    await migrateToV22(database);
   }
 
   await database.execAsync(`PRAGMA user_version = ${SCHEMA_VERSION}`);

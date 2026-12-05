@@ -1,14 +1,17 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Keyboard,
   KeyboardAvoidingView,
+  Linking,
   Modal,
   Platform,
   ScrollView,
   StatusBar,
   StyleSheet,
+  Switch,
   Text,
+  TextInput,
   TouchableOpacity,
   View,
 } from 'react-native';
@@ -50,7 +53,10 @@ import {
 import type { FarmProfile } from '../db/schema';
 import { useStopVoiceOnHide } from '../hooks/useVoiceInput';
 import type { Copy, Language } from '../i18n/copy';
+import { useActiveLanguage } from '../i18n/LanguageContext';
+import { getSpeechLocale } from '../i18n/languageUtils';
 import { quickVegetableNames } from '../i18n/vocab';
+import { normalizeWhatsAppPhone } from '../services/billPdf';
 import { shouldPromptOwnerLock } from '../services/ownerLock';
 import { shared } from '../styles/shared';
 import { DANGER, GREEN, INK, LIGHT_GREEN, MUTED } from '../theme';
@@ -62,7 +68,27 @@ import {
   sanitizeTypedPrice,
 } from '../utils/billing';
 import { formatINR, formatShortDate, parseAmount } from '../utils/format';
+import {
+  buildReadySlipSpeechText,
+  buildReadySlipWhatsAppText,
+  fromRateBookUnit,
+  getReadySlipUiStrings,
+  localizeReadySlipUnit,
+  parseReadySlipText,
+  toRateBookUnit,
+  type ParsedReadySlipItem,
+  type ReadySlipUnit,
+} from '../utils/readySlipParser';
+import { shareTextMessage } from '../utils/share';
 import { uuidv4 } from '../utils/uuid';
+import { formatTextForSpeech } from '../vaani/ttsFormatter';
+import {
+  speakText,
+  startVoiceListening,
+  stopSpeaking,
+  stopVoiceListening,
+  unlockWebAudio,
+} from '../vaani/voiceService';
 
 type BillRowDraft = {
   key: string;
@@ -73,6 +99,8 @@ type BillRowDraft = {
   unitRate?: number | null;
   unitCostPrice?: number | null;
   unit?: RateBookUnit | null;
+  slipUnit?: ReadySlipUnit | null;
+  canonicalEn?: string | null;
 };
 
 type RecentBillsTab = 'all' | 'dues' | 'bags';
@@ -136,7 +164,9 @@ export function QuickBillModal({
     insets.top,
     Platform.OS === 'android' ? (StatusBar.currentHeight ?? 0) : 0
   );
-  const locale = language === 'kn' ? 'kn-IN' : language === 'hi' ? 'hi-IN' : 'en-IN';
+  const { vaaniLang } = useActiveLanguage();
+  const slipUi = getReadySlipUiStrings(vaaniLang);
+  const locale = getSpeechLocale(language);
   const shopIdentity = resolveShopIdentity(farmProfile, workspaceName);
 
   // Core POS form state
@@ -204,6 +234,20 @@ export function QuickBillModal({
     errorMessage: string | null;
   }>({ isListening: false, listeningLabel: '', errorMessage: null });
 
+  // Voice Ready-Slip state (1-breath voice list, Customer Counter Mode, Wholesaler Load Mode)
+  const [slipListening, setSlipListening] = useState(false);
+  const [slipInterimText, setSlipInterimText] = useState('');
+  const [slipVoiceError, setSlipVoiceError] = useState('');
+  const [showReadySlipOverlay, setShowReadySlipOverlay] = useState(false);
+  const [packingSlipNoPrices, setPackingSlipNoPrices] = useState(false);
+  const [checkedSlipKeys, setCheckedSlipKeys] = useState<Record<string, boolean>>({});
+  const [slipSpeaking, setSlipSpeaking] = useState(false);
+  const [showLoadSlipOverlay, setShowLoadSlipOverlay] = useState(false);
+  const [loadSlipInput, setLoadSlipInput] = useState('');
+  const [loadSlipError, setLoadSlipError] = useState('');
+  const slipLatestTranscriptRef = useRef('');
+  const slipProcessedRef = useRef(false);
+
   const loadRecentBills = useCallback(async () => {
     if (!db) return;
     try {
@@ -215,6 +259,20 @@ export function QuickBillModal({
   }, [db, workspaceId]);
 
   useStopVoiceOnHide(visible);
+
+  useEffect(() => {
+    if (!visible) {
+      stopVoiceListening();
+      stopSpeaking();
+    }
+  }, [visible]);
+
+  useEffect(() => {
+    return () => {
+      stopVoiceListening();
+      stopSpeaking();
+    };
+  }, []);
 
   useEffect(() => {
     if (!visible) return;
@@ -492,6 +550,221 @@ export function QuickBillModal({
     setRows(prev => (prev.length <= 1 ? [makeEmptyRow()] : prev.filter(r => r.key !== key)));
   };
 
+  const applyParsedReadySlipItems = useCallback(
+    (
+      parsedItems: ParsedReadySlipItem[],
+      options?: { replaceEmptyOnly?: boolean; parsedCustomerName?: string | null }
+    ) => {
+      if (parsedItems.length === 0) return;
+      if (options?.parsedCustomerName && !customerName.trim()) {
+        setCustomerName(options.parsedCustomerName);
+      }
+      const nextDrafts: BillRowDraft[] = parsedItems.map(item => ({
+        key: uuidv4(),
+        name: item.name,
+        qtyText: String(item.qty),
+        priceText: item.lineTotal > 0 ? String(item.lineTotal) : '',
+        rateBookItemId: item.rateBookItemId,
+        unitRate: item.unitPrice > 0 ? item.unitPrice : null,
+        unitCostPrice: item.unitCostPrice,
+        unit: item.rateBookUnit ?? toRateBookUnit(item.unit),
+        slipUnit: item.unit,
+        canonicalEn: item.canonicalEn,
+      }));
+      setRows(prev => {
+        const nonEmpty = prev.filter(
+          r => r.name.trim().length > 0 || (parseAmount(r.priceText) ?? 0) > 0
+        );
+        if (options?.replaceEmptyOnly === false || nonEmpty.length === 0) {
+          return nextDrafts;
+        }
+        return [...nonEmpty, ...nextDrafts];
+      });
+      setValidationError('');
+    },
+    [customerName]
+  );
+
+  const commitSpokenReadySlip = useCallback(
+    (rawTranscript: string) => {
+      const clean = rawTranscript.trim();
+      if (!clean) return;
+      const parsed = parseReadySlipText(clean, vaaniLang, rateBookItems, pricingTier);
+      if (parsed.items.length === 0) {
+        setSlipVoiceError(slipUi.voiceNoItemsToast);
+        return;
+      }
+      setSlipVoiceError('');
+      applyParsedReadySlipItems(parsed.items, {
+        replaceEmptyOnly: true,
+        parsedCustomerName: parsed.customerName,
+      });
+      setToastMessage(
+        slipUi.voiceAddedToast.replace('{count}', String(parsed.items.length))
+      );
+    },
+    [
+      applyParsedReadySlipItems,
+      pricingTier,
+      rateBookItems,
+      slipUi.voiceAddedToast,
+      slipUi.voiceNoItemsToast,
+      vaaniLang,
+    ]
+  );
+
+  const handleToggleSpeakFullList = async () => {
+    unlockWebAudio();
+    setSlipVoiceError('');
+    if (slipListening) {
+      stopVoiceListening();
+      setSlipListening(false);
+      if (!slipProcessedRef.current && slipLatestTranscriptRef.current.trim()) {
+        slipProcessedRef.current = true;
+        commitSpokenReadySlip(slipLatestTranscriptRef.current);
+      }
+      setSlipInterimText('');
+      return;
+    }
+
+    slipLatestTranscriptRef.current = '';
+    slipProcessedRef.current = false;
+    setSlipInterimText('');
+    setSlipListening(true);
+
+    await startVoiceListening(
+      vaaniLang,
+      (transcript, isFinal) => {
+        slipLatestTranscriptRef.current = transcript;
+        setSlipInterimText(transcript);
+        if (isFinal && !slipProcessedRef.current) {
+          slipProcessedRef.current = true;
+          setSlipListening(false);
+          setSlipInterimText('');
+          commitSpokenReadySlip(transcript);
+        }
+      },
+      () => {
+        setSlipListening(false);
+        if (!slipProcessedRef.current && slipLatestTranscriptRef.current.trim()) {
+          slipProcessedRef.current = true;
+          commitSpokenReadySlip(slipLatestTranscriptRef.current);
+        }
+        setSlipInterimText('');
+      },
+      (errMsg) => {
+        setSlipListening(false);
+        setSlipInterimText('');
+        if (errMsg) setSlipVoiceError(errMsg);
+      }
+    );
+  };
+
+  const readySlipPreviewItems = useMemo<
+    (ParsedReadySlipItem & { rowKey: string })[]
+  >(() => {
+    return rows
+      .filter(r => r.name.trim().length > 0 || (parseAmount(r.priceText) ?? 0) > 0)
+      .map(r => {
+        const qty = Math.max(0.01, parseAmount(r.qtyText) ?? 1);
+        const lineTotal = round2(Math.max(0, parseAmount(r.priceText) ?? 0));
+        const unit: ReadySlipUnit = r.slipUnit ?? fromRateBookUnit(r.unit);
+        const unitPrice = r.unitRate ?? (qty > 0 ? round2(lineTotal / qty) : 0);
+        return {
+          rowKey: r.key,
+          cropId: null,
+          name: r.name.trim() || t.billItemsHeading,
+          canonicalEn: r.canonicalEn?.trim() || r.name.trim() || 'Item',
+          qty,
+          unit,
+          unitPrice,
+          lineTotal,
+          rateBookItemId: r.rateBookItemId ?? null,
+          rateBookUnit: r.unit ?? null,
+          unitCostPrice: r.unitCostPrice ?? null,
+        };
+      });
+  }, [rows, t.billItemsHeading]);
+
+  const checkedSlipCount = useMemo(
+    () => readySlipPreviewItems.filter(it => checkedSlipKeys[it.rowKey]).length,
+    [checkedSlipKeys, readySlipPreviewItems]
+  );
+
+  const handleReadSlipAloud = () => {
+    unlockWebAudio();
+    if (slipSpeaking) {
+      stopSpeaking();
+      setSlipSpeaking(false);
+      return;
+    }
+    if (readySlipPreviewItems.length === 0) return;
+    const rawSpeech = buildReadySlipSpeechText(
+      customerName,
+      readySlipPreviewItems,
+      !packingSlipNoPrices,
+      vaaniLang
+    );
+    const formattedSpeech = formatTextForSpeech(rawSpeech, vaaniLang);
+    setSlipSpeaking(true);
+    speakText(formattedSpeech, vaaniLang, () => {
+      setSlipSpeaking(false);
+    });
+  };
+
+  const handleShareReadySlipWhatsApp = async () => {
+    if (readySlipPreviewItems.length === 0) return;
+    const slipText = buildReadySlipWhatsAppText(
+      customerName,
+      readySlipPreviewItems,
+      pricingTier,
+      !packingSlipNoPrices,
+      vaaniLang
+    );
+    try {
+      const normalizedDigits = normalizeWhatsAppPhone(customerPhone);
+      const waUrl = normalizedDigits
+        ? `https://wa.me/${normalizedDigits}?text=${encodeURIComponent(slipText)}`
+        : `https://wa.me/?text=${encodeURIComponent(slipText)}`;
+      if (Platform.OS === 'web' && typeof window !== 'undefined') {
+        window.open(waUrl, '_blank', 'noopener,noreferrer');
+        return;
+      }
+      const canOpen = await Linking.canOpenURL(waUrl).catch(() => false);
+      if (canOpen) {
+        await Linking.openURL(waUrl);
+        return;
+      }
+      const outcome = await shareTextMessage(slipUi.overlayTitle, slipText);
+      if (outcome === 'copied') {
+        setToastMessage(slipUi.copiedToast);
+      }
+    } catch {
+      const outcome = await shareTextMessage(slipUi.overlayTitle, slipText).catch(() => 'dismissed');
+      if (outcome === 'copied') {
+        setToastMessage(slipUi.copiedToast);
+      }
+    }
+  };
+
+  const handleLoadCustomerSlipSubmit = () => {
+    setLoadSlipError('');
+    const parsed = parseReadySlipText(loadSlipInput, vaaniLang, rateBookItems, pricingTier);
+    if (parsed.items.length === 0) {
+      setLoadSlipError(slipUi.loadEmptyError);
+      return;
+    }
+    applyParsedReadySlipItems(parsed.items, {
+      replaceEmptyOnly: true,
+      parsedCustomerName: parsed.customerName,
+    });
+    setShowLoadSlipOverlay(false);
+    setLoadSlipInput('');
+    setToastMessage(
+      slipUi.loadedItemsToast.replace('{count}', String(parsed.items.length))
+    );
+  };
+
   const handleGenerateQr = async () => {
     setValidationError('');
     setToastMessage('');
@@ -729,6 +1002,16 @@ export function QuickBillModal({
   };
 
   const handleCloseModal = () => {
+    if (showReadySlipOverlay) {
+      stopSpeaking();
+      setSlipSpeaking(false);
+      setShowReadySlipOverlay(false);
+      return;
+    }
+    if (showLoadSlipOverlay) {
+      setShowLoadSlipOverlay(false);
+      return;
+    }
     if (
       activeBill ||
       showFreshStockModal ||
@@ -740,6 +1023,11 @@ export function QuickBillModal({
       return;
     }
     Keyboard.dismiss();
+    stopVoiceListening();
+    stopSpeaking();
+    setSlipListening(false);
+    setSlipInterimText('');
+    setSlipSpeaking(false);
     onClose();
   };
 
@@ -1094,6 +1382,83 @@ export function QuickBillModal({
                 ))}
               </ScrollView>
 
+              {/* Voice Ready-Slip Bar (1-Breath Mic + Counter Ready-Slip View + Wholesaler Load Slip) */}
+              <View style={styles.readySlipBar}>
+                <View style={styles.readySlipBarHeader}>
+                  <Ionicons name="sparkles-outline" size={14} color={GREEN} />
+                  <Text style={styles.readySlipBarTitle}>{slipUi.barTitle}</Text>
+                </View>
+                <View style={styles.readySlipActionsRow}>
+                  <TouchableOpacity
+                    onPress={() => void handleToggleSpeakFullList()}
+                    style={[
+                      styles.readySlipMicBtn,
+                      slipListening && styles.readySlipMicBtnActive,
+                    ]}
+                    activeOpacity={0.85}
+                    accessibilityRole="button"
+                    accessibilityLabel={slipListening ? slipUi.stopListeningBtn : slipUi.speakListBtn}
+                  >
+                    <Ionicons
+                      name={slipListening ? 'stop-circle' : 'mic-outline'}
+                      size={15}
+                      color="#FFFFFF"
+                    />
+                    <Text style={styles.readySlipMicBtnText} numberOfLines={1}>
+                      {slipListening ? slipUi.stopListeningBtn : slipUi.speakListBtn}
+                    </Text>
+                  </TouchableOpacity>
+
+                  <TouchableOpacity
+                    onPress={() => {
+                      unlockWebAudio();
+                      setShowReadySlipOverlay(true);
+                    }}
+                    style={styles.readySlipSecondaryBtn}
+                    activeOpacity={0.85}
+                    accessibilityRole="button"
+                    accessibilityLabel={slipUi.readySlipViewBtn}
+                  >
+                    <Ionicons name="checkbox-outline" size={15} color={GREEN} />
+                    <Text style={styles.readySlipSecondaryBtnText} numberOfLines={1}>
+                      {slipUi.readySlipViewBtn}
+                    </Text>
+                  </TouchableOpacity>
+
+                  <TouchableOpacity
+                    onPress={() => {
+                      setLoadSlipError('');
+                      setShowLoadSlipOverlay(true);
+                    }}
+                    style={styles.readySlipLoadBtn}
+                    activeOpacity={0.85}
+                    accessibilityRole="button"
+                    accessibilityLabel={slipUi.loadSlipBtn}
+                  >
+                    <Ionicons name="download-outline" size={15} color="#1D4ED8" />
+                    <Text style={styles.readySlipLoadBtnText} numberOfLines={1}>
+                      {slipUi.loadSlipBtn}
+                    </Text>
+                  </TouchableOpacity>
+                </View>
+
+                {slipListening && (
+                  <View style={styles.slipListeningStrip}>
+                    <View style={styles.listeningDot} />
+                    <Text style={styles.slipListeningText} numberOfLines={2}>
+                      {slipInterimText || slipUi.listeningHint}
+                    </Text>
+                  </View>
+                )}
+
+                {!slipListening && !!slipVoiceError && (
+                  <View style={styles.voiceErrorBanner}>
+                    <Ionicons name="information-circle-outline" size={14} color="#B45309" />
+                    <Text style={styles.voiceErrorText}>{slipVoiceError}</Text>
+                  </View>
+                )}
+              </View>
+
               {/* Voice Status Banner for Inline Row Inputs */}
               {rowVoiceStatus.isListening && (
                 <View style={styles.listeningBanner}>
@@ -1177,7 +1542,7 @@ export function QuickBillModal({
                         </TouchableOpacity>
                       </View>
 
-                      {hasRateBookRate && (
+                      {(hasRateBookRate || (row.slipUnit && currentQtyNum > 0)) && (
                         <View style={styles.rateQtyStrip}>
                           <Text style={styles.rateQtyLabel}>{t.rateBookQtyLabel}</Text>
                           <View style={styles.qtyStepper}>
@@ -1223,8 +1588,11 @@ export function QuickBillModal({
                             </TouchableOpacity>
                           </View>
                           <Text style={styles.rateCalcHint} numberOfLines={1}>
-                            × ₹{row.unitRate}
-                            {unitLbl}
+                            {hasRateBookRate
+                              ? `× ₹${row.unitRate}${unitLbl}`
+                              : row.slipUnit
+                                ? localizeReadySlipUnit(row.slipUnit, vaaniLang)
+                                : ''}
                           </Text>
                         </View>
                       )}
@@ -2049,7 +2417,7 @@ export function QuickBillModal({
                         {isReturningThis && (
                           <View style={[styles.inlineActionDrawer, { backgroundColor: '#EFF6FF', borderColor: '#BFDBFE' }]}>
                             <Text style={styles.miniFieldLabel}>
-                              {t.billReturnQtyPrompt} (max {remainingBags})
+                              {t.billReturnQtyPrompt} ({remainingBags})
                             </Text>
                             <View style={styles.drawerInputRow}>
                               <VoiceTextInput
@@ -2158,6 +2526,234 @@ export function QuickBillModal({
           </View>
         </View>
       </KeyboardAvoidingView>
+
+      {/* Customer Counter Ready-Slip Overlay (Checkboxes + Read Aloud + Packing Mode + WhatsApp BS-ORDER) */}
+      {showReadySlipOverlay && (
+        <View style={styles.slipOverlayBackdrop}>
+          <View style={styles.slipOverlayCard}>
+            <View style={styles.slipOverlayHeader}>
+              <View style={{ flex: 1, minWidth: 0 }}>
+                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                  <Ionicons name="list-circle-outline" size={20} color={GREEN} />
+                  <Text style={styles.slipOverlayTitle} numberOfLines={1}>
+                    {slipUi.overlayTitle}
+                  </Text>
+                </View>
+                <Text style={styles.slipOverlaySub} numberOfLines={2}>
+                  {slipUi.overlaySubtitle}
+                </Text>
+              </View>
+              <TouchableOpacity
+                onPress={() => {
+                  stopSpeaking();
+                  setSlipSpeaking(false);
+                  setShowReadySlipOverlay(false);
+                }}
+                style={styles.closeBtn}
+                accessibilityRole="button"
+                accessibilityLabel={slipUi.closeBtn}
+              >
+                <Ionicons name="close" size={22} color={MUTED} />
+              </TouchableOpacity>
+            </View>
+
+            {/* Packing Slip (No Prices) Toggle + Checked Counter */}
+            <View style={styles.slipControlsRow}>
+              <View style={styles.packingToggleWrap}>
+                <Ionicons name="cube-outline" size={15} color={GREEN} />
+                <Text style={styles.packingToggleLabel}>{slipUi.packingModeLabel}</Text>
+                <Switch
+                  value={packingSlipNoPrices}
+                  onValueChange={setPackingSlipNoPrices}
+                  trackColor={{ false: '#CBD5E1', true: '#81C784' }}
+                  thumbColor={packingSlipNoPrices ? GREEN : '#F8FAFC'}
+                />
+              </View>
+              {readySlipPreviewItems.length > 0 && (
+                <View style={styles.slipProgressPill}>
+                  <Ionicons name="checkmark-done-outline" size={13} color={GREEN} />
+                  <Text style={styles.slipProgressText}>
+                    {slipUi.checkedProgress
+                      .replace('{done}', String(checkedSlipCount))
+                      .replace('{total}', String(readySlipPreviewItems.length))}
+                  </Text>
+                </View>
+              )}
+            </View>
+
+            <ScrollView style={styles.slipListScroll} contentContainerStyle={{ gap: 8 }}>
+              {readySlipPreviewItems.length === 0 ? (
+                <View style={styles.slipEmptyBox}>
+                  <Ionicons name="basket-outline" size={26} color={MUTED} />
+                  <Text style={styles.slipEmptyText}>{slipUi.noItemsHint}</Text>
+                </View>
+              ) : (
+                readySlipPreviewItems.map((item, idx) => {
+                  const checked = Boolean(checkedSlipKeys[item.rowKey]);
+                  const unitLbl = localizeReadySlipUnit(item.unit, vaaniLang);
+                  return (
+                    <TouchableOpacity
+                      key={item.rowKey}
+                      onPress={() =>
+                        setCheckedSlipKeys(prev => ({
+                          ...prev,
+                          [item.rowKey]: !prev[item.rowKey],
+                        }))
+                      }
+                      style={[
+                        styles.slipCheckRow,
+                        checked && styles.slipCheckRowChecked,
+                      ]}
+                      activeOpacity={0.8}
+                      accessibilityRole="checkbox"
+                      accessibilityState={{ checked }}
+                    >
+                      <Ionicons
+                        name={checked ? 'checkbox' : 'square-outline'}
+                        size={22}
+                        color={checked ? GREEN : MUTED}
+                      />
+                      <View style={{ flex: 1, minWidth: 0 }}>
+                        <Text
+                          style={[
+                            styles.slipItemTitle,
+                            checked && styles.slipItemTitleChecked,
+                          ]}
+                          numberOfLines={1}
+                        >
+                          {idx + 1}. {item.name}
+                        </Text>
+                        <Text style={styles.slipItemQty}>
+                          {item.qty} {unitLbl}
+                        </Text>
+                      </View>
+                      {!packingSlipNoPrices && (
+                        <Text style={styles.slipItemPrice}>
+                          {item.lineTotal > 0 ? formatINR(item.lineTotal) : slipUi.ratePendingLabel}
+                        </Text>
+                      )}
+                    </TouchableOpacity>
+                  );
+                })
+              )}
+            </ScrollView>
+
+            {!packingSlipNoPrices && readySlipPreviewItems.length > 0 && subtotalAmount > 0 && (
+              <View style={styles.slipTotalStrip}>
+                <Text style={styles.slipTotalLabel}>{slipUi.estimatedTotalLabel}</Text>
+                <Text style={styles.slipTotalValue}>{formatINR(subtotalAmount)}</Text>
+              </View>
+            )}
+
+            <View style={styles.slipFooterActions}>
+              <TouchableOpacity
+                onPress={handleReadSlipAloud}
+                disabled={readySlipPreviewItems.length === 0}
+                style={[
+                  styles.slipReadBtn,
+                  slipSpeaking && styles.slipReadBtnActive,
+                  readySlipPreviewItems.length === 0 && { opacity: 0.5 },
+                ]}
+                activeOpacity={0.85}
+              >
+                <Ionicons
+                  name={slipSpeaking ? 'stop-circle-outline' : 'volume-high-outline'}
+                  size={17}
+                  color={slipSpeaking ? '#FFFFFF' : GREEN}
+                />
+                <Text
+                  style={[
+                    styles.slipReadBtnText,
+                    slipSpeaking && { color: '#FFFFFF' },
+                  ]}
+                >
+                  {slipSpeaking ? slipUi.stopReadingBtn : slipUi.readAloudBtn}
+                </Text>
+              </TouchableOpacity>
+
+              <TouchableOpacity
+                onPress={() => void handleShareReadySlipWhatsApp()}
+                disabled={readySlipPreviewItems.length === 0}
+                style={[
+                  styles.slipWhatsappBtn,
+                  readySlipPreviewItems.length === 0 && { opacity: 0.5 },
+                ]}
+                activeOpacity={0.85}
+              >
+                <Ionicons name="logo-whatsapp" size={17} color="#FFFFFF" />
+                <Text style={styles.slipWhatsappBtnText}>{slipUi.shareWhatsappBtn}</Text>
+              </TouchableOpacity>
+            </View>
+          </View>
+        </View>
+      )}
+
+      {/* Wholesaler Load Customer Slip Overlay (Paste BS-ORDER or plain list) */}
+      {showLoadSlipOverlay && (
+        <View style={styles.slipOverlayBackdrop}>
+          <View style={styles.slipOverlayCard}>
+            <View style={styles.slipOverlayHeader}>
+              <View style={{ flex: 1, minWidth: 0 }}>
+                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                  <Ionicons name="download-outline" size={19} color="#1D4ED8" />
+                  <Text style={styles.slipOverlayTitle} numberOfLines={1}>
+                    {slipUi.loadModalTitle}
+                  </Text>
+                </View>
+                <Text style={styles.slipOverlaySub} numberOfLines={2}>
+                  {slipUi.loadModalSubtitle}
+                </Text>
+              </View>
+              <TouchableOpacity
+                onPress={() => setShowLoadSlipOverlay(false)}
+                style={styles.closeBtn}
+                accessibilityRole="button"
+                accessibilityLabel={t.cancel}
+              >
+                <Ionicons name="close" size={22} color={MUTED} />
+              </TouchableOpacity>
+            </View>
+
+            <TextInput
+              value={loadSlipInput}
+              onChangeText={(v) => {
+                setLoadSlipInput(v);
+                if (loadSlipError) setLoadSlipError('');
+              }}
+              placeholder={slipUi.loadInputPlaceholder}
+              placeholderTextColor="#94A3B8"
+              multiline
+              numberOfLines={4}
+              textAlignVertical="top"
+              style={styles.loadSlipTextArea}
+            />
+
+            {!!loadSlipError && (
+              <View style={styles.voiceErrorBanner}>
+                <Ionicons name="alert-circle-outline" size={15} color={DANGER} />
+                <Text style={[styles.voiceErrorText, { color: DANGER }]}>{loadSlipError}</Text>
+              </View>
+            )}
+
+            <View style={styles.slipFooterActions}>
+              <TouchableOpacity
+                onPress={() => setShowLoadSlipOverlay(false)}
+                style={styles.slipCancelBtn}
+              >
+                <Text style={styles.slipCancelBtnText}>{t.cancel}</Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                onPress={handleLoadCustomerSlipSubmit}
+                style={styles.loadSlipSubmitBtn}
+                activeOpacity={0.85}
+              >
+                <Ionicons name="flash-outline" size={16} color="#FFFFFF" />
+                <Text style={styles.slipWhatsappBtnText}>{slipUi.loadIntoBillBtn}</Text>
+              </TouchableOpacity>
+            </View>
+          </View>
+        </View>
+      )}
 
       {/* Persistent Checkout QR Modal */}
       <BillQrModal
@@ -3355,5 +3951,326 @@ const styles = StyleSheet.create({
     fontSize: 11,
     fontWeight: '800',
     color: '#0F766E',
+  },
+  readySlipBar: {
+    marginTop: 4,
+    marginBottom: 10,
+    backgroundColor: '#F4FAF5',
+    borderWidth: 1,
+    borderColor: '#CBE0CF',
+    borderRadius: 12,
+    padding: 10,
+    gap: 8,
+  },
+  readySlipBarHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+  },
+  readySlipBarTitle: {
+    fontSize: 12,
+    fontWeight: '800',
+    color: GREEN,
+  },
+  readySlipActionsRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 7,
+  },
+  readySlipMicBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 5,
+    backgroundColor: GREEN,
+    borderRadius: 10,
+    paddingHorizontal: 11,
+    paddingVertical: 8,
+  },
+  readySlipMicBtnActive: {
+    backgroundColor: '#C62828',
+  },
+  readySlipMicBtnText: {
+    color: '#FFFFFF',
+    fontSize: 12,
+    fontWeight: '800',
+  },
+  readySlipSecondaryBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 5,
+    backgroundColor: '#FFFFFF',
+    borderWidth: 1,
+    borderColor: '#A5D6A7',
+    borderRadius: 10,
+    paddingHorizontal: 10,
+    paddingVertical: 8,
+  },
+  readySlipSecondaryBtnText: {
+    color: GREEN,
+    fontSize: 12,
+    fontWeight: '800',
+  },
+  readySlipLoadBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 5,
+    backgroundColor: '#EFF6FF',
+    borderWidth: 1,
+    borderColor: '#BFDBFE',
+    borderRadius: 10,
+    paddingHorizontal: 10,
+    paddingVertical: 8,
+  },
+  readySlipLoadBtnText: {
+    color: '#1D4ED8',
+    fontSize: 12,
+    fontWeight: '800',
+  },
+  slipListeningStrip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    backgroundColor: '#FFFFFF',
+    borderWidth: 1,
+    borderColor: '#A5D6A7',
+    borderRadius: 9,
+    paddingHorizontal: 10,
+    paddingVertical: 7,
+  },
+  slipListeningText: {
+    flex: 1,
+    fontSize: 12,
+    fontWeight: '600',
+    color: INK,
+  },
+  slipOverlayBackdrop: {
+    position: 'absolute',
+    top: 0,
+    right: 0,
+    bottom: 0,
+    left: 0,
+    backgroundColor: 'rgba(10, 22, 14, 0.72)',
+    justifyContent: 'center',
+    alignItems: 'center',
+    padding: 14,
+    zIndex: 40,
+  },
+  slipOverlayCard: {
+    width: '100%',
+    maxWidth: 480,
+    maxHeight: '88%',
+    backgroundColor: '#FFFFFF',
+    borderRadius: 20,
+    borderWidth: 1,
+    borderColor: '#CBE0CF',
+    padding: 15,
+    gap: 10,
+  },
+  slipOverlayHeader: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    justifyContent: 'space-between',
+    gap: 10,
+  },
+  slipOverlayTitle: {
+    fontSize: 16,
+    fontWeight: '800',
+    color: INK,
+    flexShrink: 1,
+  },
+  slipOverlaySub: {
+    fontSize: 12,
+    color: MUTED,
+    marginTop: 2,
+    lineHeight: 16,
+  },
+  slipControlsRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    flexWrap: 'wrap',
+    gap: 8,
+    backgroundColor: '#F4FAF5',
+    borderRadius: 12,
+    paddingHorizontal: 10,
+    paddingVertical: 7,
+    borderWidth: 1,
+    borderColor: '#DCECE0',
+  },
+  packingToggleWrap: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 7,
+  },
+  packingToggleLabel: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: INK,
+  },
+  slipProgressPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    backgroundColor: '#DCFCE7',
+    borderRadius: 999,
+    paddingHorizontal: 9,
+    paddingVertical: 3,
+  },
+  slipProgressText: {
+    fontSize: 11,
+    fontWeight: '800',
+    color: '#15803D',
+  },
+  slipListScroll: {
+    maxHeight: 280,
+  },
+  slipEmptyBox: {
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingVertical: 24,
+    gap: 8,
+  },
+  slipEmptyText: {
+    fontSize: 13,
+    color: MUTED,
+    textAlign: 'center',
+  },
+  slipCheckRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    backgroundColor: '#F8FBF8',
+    borderWidth: 1,
+    borderColor: '#DCE8DE',
+    borderRadius: 12,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+  },
+  slipCheckRowChecked: {
+    backgroundColor: '#ECFDF5',
+    borderColor: '#86EFAC',
+  },
+  slipItemTitle: {
+    fontSize: 15,
+    fontWeight: '800',
+    color: INK,
+  },
+  slipItemTitleChecked: {
+    textDecorationLine: 'line-through',
+    color: MUTED,
+  },
+  slipItemQty: {
+    fontSize: 13,
+    fontWeight: '700',
+    color: GREEN,
+    marginTop: 2,
+  },
+  slipItemPrice: {
+    fontSize: 14,
+    fontWeight: '800',
+    color: INK,
+  },
+  slipTotalStrip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    borderTopWidth: 1,
+    borderTopColor: '#DCECE0',
+    paddingTop: 8,
+  },
+  slipTotalLabel: {
+    fontSize: 13,
+    fontWeight: '700',
+    color: MUTED,
+  },
+  slipTotalValue: {
+    fontSize: 17,
+    fontWeight: '800',
+    color: GREEN,
+  },
+  slipFooterActions: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 8,
+    marginTop: 2,
+  },
+  slipReadBtn: {
+    flex: 1,
+    minWidth: 140,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+    backgroundColor: LIGHT_GREEN,
+    borderWidth: 1,
+    borderColor: '#A5D6A7',
+    borderRadius: 12,
+    paddingVertical: 11,
+    paddingHorizontal: 12,
+  },
+  slipReadBtnActive: {
+    backgroundColor: '#C62828',
+    borderColor: '#C62828',
+  },
+  slipReadBtnText: {
+    fontSize: 13,
+    fontWeight: '800',
+    color: GREEN,
+  },
+  slipWhatsappBtn: {
+    flex: 1,
+    minWidth: 160,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+    backgroundColor: GREEN,
+    borderRadius: 12,
+    paddingVertical: 11,
+    paddingHorizontal: 12,
+  },
+  slipWhatsappBtnText: {
+    fontSize: 13,
+    fontWeight: '800',
+    color: '#FFFFFF',
+  },
+  loadSlipTextArea: {
+    borderWidth: 1,
+    borderColor: '#CBD5E1',
+    borderRadius: 12,
+    backgroundColor: '#F8FAFC',
+    padding: 12,
+    minHeight: 110,
+    fontSize: 13,
+    color: INK,
+  },
+  slipCancelBtn: {
+    paddingHorizontal: 16,
+    paddingVertical: 11,
+    borderRadius: 12,
+    backgroundColor: '#F1F5F9',
+    borderWidth: 1,
+    borderColor: '#CBD5E1',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  slipCancelBtnText: {
+    fontSize: 13,
+    fontWeight: '700',
+    color: INK,
+  },
+  loadSlipSubmitBtn: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+    backgroundColor: '#1D4ED8',
+    borderRadius: 12,
+    paddingVertical: 11,
+    paddingHorizontal: 14,
   },
 });

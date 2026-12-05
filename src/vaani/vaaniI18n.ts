@@ -19,10 +19,12 @@ export interface LocalizedUnitLabels {
   evening: string;
   estProfit: string;
   updatedSample: string;
+  updatedLive: string;
   farmerLabel: string;
   offlineCached: string;
   sourceOpenMeteo: string;
   sourceAgmarknet: string;
+  sourceAgmarknetLive: string;
   sourceNearbyApmc: string;
 }
 
@@ -45,11 +47,13 @@ const UNITS_BY_LANG: Record<VaaniLang, LocalizedUnitLabels> = {
     afternoon: 'Afternoon',
     evening: 'Evening',
     estProfit: 'Est. profit',
-    updatedSample: 'Sample APMC Rate',
+    updatedSample: 'Offline Reference Rate',
+    updatedLive: 'Official Agmarknet Live',
     farmerLabel: 'Farmer',
     offlineCached: 'Offline Cached',
     sourceOpenMeteo: 'Open-Meteo Live Weather',
     sourceAgmarknet: 'Agmarknet Portal',
+    sourceAgmarknetLive: 'data.gov.in • Official Agmarknet Live',
     sourceNearbyApmc: 'Agmarknet / Nearby APMC Rates',
   },
   'kn-IN': {
@@ -70,11 +74,13 @@ const UNITS_BY_LANG: Record<VaaniLang, LocalizedUnitLabels> = {
     afternoon: 'ಮಧ್ಯಾಹ್ನ',
     evening: 'ಸಂಜೆ',
     estProfit: 'ಅಂದಾಜು ಲಾಭ',
-    updatedSample: 'ಮಾದರಿ ಎಪಿಎಂಸಿ ದರ',
+    updatedSample: 'ಆಫ್‌ಲೈನ್ ಉಲ್ಲೇಖ ದರ',
+    updatedLive: 'ಅಧಿಕೃತ ಅಗ್ಮಾರ್ಕ್‌ನೆಟ್ ಲೈವ್',
     farmerLabel: 'ರೈತ',
     offlineCached: 'ಆಫ್‌ಲೈನ್ ಸಂಗ್ರಹ',
     sourceOpenMeteo: 'ಓಪನ್-ಮೆಟಿಯೊ ಲೈವ್ ಹವಾಮಾನ',
     sourceAgmarknet: 'ಅಗ್ಮಾರ್ಕ್‌ನೆಟ್ ಪೋರ್ಟಲ್',
+    sourceAgmarknetLive: 'data.gov.in • ಅಧಿಕೃತ ಅಗ್ಮಾರ್ಕ್‌ನೆಟ್ ಲೈವ್',
     sourceNearbyApmc: 'ಅಗ್ಮಾರ್ಕ್‌ನೆಟ್ / ಹತ್ತಿರದ ಎಪಿಎಂಸಿ ದರ',
   },
   'kn-en': {
@@ -95,11 +101,13 @@ const UNITS_BY_LANG: Record<VaaniLang, LocalizedUnitLabels> = {
     afternoon: 'Madhyahna (Afternoon)',
     evening: 'Sanje (Evening)',
     estProfit: 'Est. profit',
-    updatedSample: 'Sample APMC Rate',
+    updatedSample: 'Offline Reference Rate',
+    updatedLive: 'Official Agmarknet Live',
     farmerLabel: 'Farmer',
     offlineCached: 'Offline Cached',
     sourceOpenMeteo: 'Open-Meteo Live Weather',
     sourceAgmarknet: 'Agmarknet Portal',
+    sourceAgmarknetLive: 'data.gov.in • Official Agmarknet Live',
     sourceNearbyApmc: 'Agmarknet / Nearby APMC Rates',
   },
   'te-IN': {
@@ -120,11 +128,13 @@ const UNITS_BY_LANG: Record<VaaniLang, LocalizedUnitLabels> = {
     afternoon: 'మధ్యాహ్నం',
     evening: 'సాయంత్రం',
     estProfit: 'అంచనా లాభం',
-    updatedSample: 'నమూనా ఏపీఎంసీ ధర',
+    updatedSample: 'ఆఫ్‌లైన్ రిఫరెన్స్ ధర',
+    updatedLive: 'అధికారిక అగ్మార్క్‌నెట్ లైవ్',
     farmerLabel: 'రైతు',
     offlineCached: 'ఆఫ్‌లైన్ నిల్వ',
     sourceOpenMeteo: 'ఓపెన్-మెటియో లైవ్ వాతావరణం',
     sourceAgmarknet: 'అగ్మార్క్‌నెట్ పోర్టల్',
+    sourceAgmarknetLive: 'data.gov.in • అధికారిక అగ్మార్క్‌నెట్ లైవ్',
     sourceNearbyApmc: 'అగ్మార్క్‌నెట్ / సమీప ఏపీఎంసీ ధరలు',
   },
   'ta-IN': {
@@ -145,11 +155,13 @@ const UNITS_BY_LANG: Record<VaaniLang, LocalizedUnitLabels> = {
     afternoon: 'மதியம்',
     evening: 'மாலை',
     estProfit: 'மதிப்பிடப்பட்ட லாபம்',
-    updatedSample: 'மாதிரி சந்தை விலை',
+    updatedSample: 'ஆஃப்லைன் குறிப்பு விலை',
+    updatedLive: 'அதிகாரப்பூர்வ அக்மார்க்நெட் நேரலை',
     farmerLabel: 'விவசாயி',
     offlineCached: 'ஆஃப்லைன் தரவு',
     sourceOpenMeteo: 'ஓபன்-மெட்டியோ நேரடி வானிலை',
     sourceAgmarknet: 'அக்மார்க்நெட் தளம்',
+    sourceAgmarknetLive: 'data.gov.in • அதிகாரப்பூர்வ அக்மார்க்நெட் நேரலை',
     sourceNearbyApmc: 'அக்மார்க்நெட் / அருகிலுள்ள சந்தை விலை',
   },
   'ml-IN': {
@@ -170,11 +182,13 @@ const UNITS_BY_LANG: Record<VaaniLang, LocalizedUnitLabels> = {
     afternoon: 'ഉച്ചയ്ക്ക്',
     evening: 'വൈകിട്ട്',
     estProfit: 'പ്രതീക്ഷിക്കുന്ന ലാഭം',
-    updatedSample: 'മാതൃകാ മാർക്കറ്റ് നിരക്ക്',
+    updatedSample: 'ഓഫ്‌ലൈൻ റഫറൻസ് നിരക്ക്',
+    updatedLive: 'ഔദ്യോഗിക അഗ്മാർക്ക്‌നെറ്റ് ലൈവ്',
     farmerLabel: 'കർഷകൻ',
     offlineCached: 'ഓഫ്‌ലൈൻ കാഷ്',
     sourceOpenMeteo: 'ഓപ്പൺ-മെറ്റിയോ തത്സമയ കാലാവസ്ഥ',
     sourceAgmarknet: 'അഗ്മാർക്ക്‌നെറ്റ് പോർട്ടൽ',
+    sourceAgmarknetLive: 'data.gov.in • ഔദ്യോഗിക അഗ്മാർക്ക്‌നെറ്റ് ലൈവ്',
     sourceNearbyApmc: 'അഗ്മാർക്ക്‌നെറ്റ് / സമീപ മാർക്കറ്റ് നിരക്കുകൾ',
   },
   'hi-IN': {
@@ -195,11 +209,13 @@ const UNITS_BY_LANG: Record<VaaniLang, LocalizedUnitLabels> = {
     afternoon: 'दोपहर',
     evening: 'शाम',
     estProfit: 'अनुमानित लाभ',
-    updatedSample: 'नमूना मंडी भाव',
+    updatedSample: 'ऑफ़लाइन संदर्भ भाव',
+    updatedLive: 'आधिकारिक एगमार्कनेट लाइव',
     farmerLabel: 'किसान',
     offlineCached: 'ऑफ़लाइन कैश',
     sourceOpenMeteo: 'ओपन-मेटियो लाइव मौसम',
     sourceAgmarknet: 'एगमार्कनेट पोर्टल',
+    sourceAgmarknetLive: 'data.gov.in • आधिकारिक एगमार्कनेट लाइव',
     sourceNearbyApmc: 'एगमार्कनेट / नजदीकी मंडी भाव',
   },
 };
@@ -671,11 +687,17 @@ export function localizeCropByNameOrId(nameOrId: string, lang: VaaniLang): strin
 
 export function localizeMarketByIdOrName(idOrName: string, lang: VaaniLang): string {
   const key = idOrName.trim().toLowerCase();
+  if (!key) return idOrName;
   if (LOCALIZED_MARKETS[key]) {
     return LOCALIZED_MARKETS[key][lang] || LOCALIZED_MARKETS[key]['en-IN'];
   }
-  for (const map of Object.values(LOCALIZED_MARKETS)) {
-    if (map['en-IN'].toLowerCase() === key) {
+  const stripped = key.replace(/\s*(?:apmc|market|mandi|yard|committee)\s*$/i, '').trim();
+  if (stripped && LOCALIZED_MARKETS[stripped]) {
+    return LOCALIZED_MARKETS[stripped][lang] || LOCALIZED_MARKETS[stripped]['en-IN'];
+  }
+  for (const [id, map] of Object.entries(LOCALIZED_MARKETS)) {
+    const enLower = map['en-IN'].toLowerCase();
+    if (enLower === key || (stripped && (id === stripped || enLower.includes(stripped)))) {
       return map[lang] || map['en-IN'];
     }
   }

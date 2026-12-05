@@ -15,15 +15,27 @@ import {
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import * as SQLite from 'expo-sqlite';
+import QRCode from 'react-native-qrcode-svg';
 import { BsVaaniLogo } from '../components/BsVaaniLogo';
+import { DairyShieldModal } from '../components/DairyShieldModal';
 import { NegotiationBridgeModal } from '../components/NegotiationBridgeModal';
 import { SafeHarvestPassportModal } from '../components/SafeHarvestPassportModal';
+import { ShopUpiSetupCard } from '../components/ShopUpiSetupCard';
 import { subscribeDataChanged } from '../db/dataChangeBus';
 import { addFinanceEntry } from '../db/financeRepo';
 import type { Crop, FarmProfile } from '../db/schema';
 import { copy, Language } from '../i18n/copy';
 import { useActiveLanguage } from '../i18n/LanguageContext';
 import { scheduleVaaniSprayReminder } from '../services/notifications';
+import {
+  buildUpiPayUri,
+  getCachedUpiSettings,
+  getUpiSettings,
+  getUpiUiStrings,
+  resolveEffectiveUpiSettings,
+  subscribeUpiSettings,
+  type UpiSettings,
+} from '../services/upiService';
 import { DANGER, GREEN, INK, LIGHT_GREEN, MUTED } from '../theme';
 import { formatINR } from '../utils/format';
 import { shareTextMessage } from '../utils/share';
@@ -37,8 +49,13 @@ import {
   saveConfirmedCrateEntry,
 } from '../vaani/crateCustodyEngine';
 import { exportBankKccCreditPassportPdf } from '../vaani/creditPassportEngine';
+import {
+  saveConfirmedCowAlert,
+  saveConfirmedMilkPour,
+} from '../vaani/dairyShieldEngine';
+import { getDairyUiStrings } from '../vaani/dairyShieldI18n';
 import { saveConfirmedGlutIntent } from '../vaani/glutRadarEngine';
-import { saveConfirmedKhataEntry } from '../vaani/khataWitness';
+import { buildKhataSlipWithUpi, saveConfirmedKhataEntry } from '../vaani/khataWitness';
 import {
   detectExplicitLanguageSwitch,
   detectUserLanguage,
@@ -62,10 +79,12 @@ import {
   PattiAuditStatus,
   SuggestedCrateEntry,
   SuggestedCreditPassportCard,
+  SuggestedCowAlert,
   SuggestedFarmLogBundle,
   SuggestedFinanceEntry,
   SuggestedGlutCard,
   SuggestedKhataEntry,
+  SuggestedMilkPour,
   SuggestedReminder,
   TrustBadge,
   VaaniLang,
@@ -262,6 +281,8 @@ const TRUST_BADGE_STYLES: Record<
   govt_source: { bg: '#EDE7F6', border: '#B39DDB', fg: '#4527A0', icon: 'shield-checkmark-outline' },
   calculator: { bg: '#FFF3E0', border: '#FFCC80', fg: '#E65100', icon: 'calculator-outline' },
   sample_rate: { bg: '#FFF8E1', border: '#FFE082', fg: '#8D6E00', icon: 'pricetag-outline' },
+  agmarknet_live: { bg: '#DCFCE7', border: '#86EFAC', fg: '#15803D', icon: 'radio-outline' },
+  mandi_reference: { bg: '#FFF8E1', border: '#FFE082', fg: '#8D6E00', icon: 'pricetag-outline' },
   offline_cache: { bg: '#ECEFF1', border: '#B0BEC5', fg: '#37474F', icon: 'cloud-offline-outline' },
   gemini_ai: { bg: '#E8F0FE', border: '#90CAF9', fg: '#1565C0', icon: 'sparkles' },
   guardrail: { bg: '#F3F6F4', border: '#CFDCD2', fg: '#455A4B', icon: 'information-circle-outline' },
@@ -398,12 +419,18 @@ const BASE_EN_UI: VaaniUiStrings = {
     govt_source: 'Govt / ICAR Source',
     calculator: 'Exact Calculator',
     sample_rate: 'Nearby APMC Rates',
+    agmarknet_live: 'Official Agmarknet Live',
+    mandi_reference: 'Offline Reference',
     offline_cache: 'Offline Cached',
     gemini_ai: 'BS Vaani AI',
     guardrail: 'Scope Guardrail',
   },
   roleChips: {
     farmer: [
+      { id: 'f-dairy-pour', label: 'Log Milk Pour', query: 'Morning 12.5 litre milk, fat 3.6, SNF 8.5, CLR 29, rate 34', icon: 'water-outline' },
+      { id: 'f-dairy-fat', label: 'Milk FAT Doctor', query: 'Why is my milk fat low?', icon: 'medkit-outline' },
+      { id: 'f-dairy-profit', label: 'Dairy Profit & Subsidy', query: 'Monthly milk bill and dairy profit', icon: 'cash-outline' },
+      { id: 'f-dairy-cow', label: 'Cow Heat & Withdrawal', query: 'Check cow heat dates', icon: 'calendar-outline' },
       { id: 'f-weather', label: 'Live Weather & Spray', query: 'What is today’s live weather and spray window?', icon: 'partly-sunny-outline' },
       { id: 'f-glut', label: 'Village Glut Radar', query: 'Check tomato glut tomorrow', icon: 'pulse-outline' },
       { id: 'f-grade', label: 'Grade-Split Profit', query: '40 crates tomato: 25 Grade A, 10 Grade B, 5 small, 3-hour trip', icon: 'layers-outline' },
@@ -555,12 +582,18 @@ const UI_STRINGS: Record<VaaniLang, VaaniUiStrings> = {
       govt_source: 'ಸರ್ಕಾರಿ / ಕೃಷಿ ಮೂಲ',
       calculator: 'ನಿಖರ ಕ್ಯಾಲ್ಕುಲೇಟರ್',
       sample_rate: 'ಹತ್ತಿರದ ಎಪಿಎಂಸಿ ದರ',
+      agmarknet_live: 'ಅಧಿಕೃತ ಅಗ್ಮಾರ್ಕ್‌ನೆಟ್ ಲೈವ್',
+      mandi_reference: 'ಆಫ್‌ಲೈನ್ ಉಲ್ಲೇಖ ದರ',
       offline_cache: 'ಆಫ್‌ಲೈನ್ ಸಂಗ್ರಹ',
       gemini_ai: 'ಬಿಎಸ್ ವಾಣಿ ಎಐ',
       guardrail: 'ವ್ಯಾಪ್ತಿ ಮಾರ್ಗದರ್ಶಿ',
     },
     roleChips: {
       farmer: [
+        { id: 'f-dairy-pour', label: 'ಹಾಲು ದಾಖಲಿಸಿ', query: 'Morning 12.5 litre milk, fat 3.6, SNF 8.5, CLR 29, rate 34', icon: 'water-outline' },
+        { id: 'f-dairy-fat', label: 'ಹಾಲಿನ ಫ್ಯಾಟ್ ಡಾಕ್ಟರ್', query: 'Why is my milk fat low?', icon: 'medkit-outline' },
+        { id: 'f-dairy-profit', label: 'ಡೈರಿ ಲಾಭ & ಸಹಾಯಧನ', query: 'Monthly milk bill and dairy profit', icon: 'cash-outline' },
+        { id: 'f-dairy-cow', label: 'ಹಸು ಬೆದೆ & ಔಷಧಿ ಲಾಕ್', query: 'Check cow heat dates', icon: 'calendar-outline' },
         { id: 'f-weather', label: 'ಹವಾಮಾನ & ಸಿಂಪಡಣೆ', query: 'ಇಂದಿನ ಹವಾಮಾನ ಮತ್ತು ಔಷಧಿ ಸಿಂಪಡಣೆ ಸಮಯ ಹೇಗಿದೆ?', icon: 'partly-sunny-outline' },
         { id: 'f-glut', label: 'ಗ್ರಾಮ ಆವಕ ರಾಡಾರ್', query: 'Check tomato glut tomorrow', icon: 'pulse-outline' },
         { id: 'f-grade', label: 'ಗ್ರೇಡ್-ವಿಭಜನೆ ಲಾಭ', query: '40 crates tomato: 25 Grade A, 10 Grade B, 5 small, 3-hour trip', icon: 'layers-outline' },
@@ -599,9 +632,15 @@ const UI_STRINGS: Record<VaaniLang, VaaniUiStrings> = {
     trustLabels: {
       ...BASE_EN_UI.trustLabels,
       ready: 'BS VAANI · ವಾಣಿ Ready',
+      agmarknet_live: 'Official Agmarknet Live',
+      mandi_reference: 'Offline Reference Rate',
     },
     roleChips: {
       farmer: [
+        { id: 'f-dairy-pour', label: 'Haalu Pour Log', query: 'Morning 12.5 litre milk, fat 3.6, SNF 8.5, CLR 29, rate 34', icon: 'water-outline' },
+        { id: 'f-dairy-fat', label: 'Haalu FAT Doctor', query: 'Why is my milk fat low?', icon: 'medkit-outline' },
+        { id: 'f-dairy-profit', label: 'Dairy Laabha & Subsidy', query: 'Monthly milk bill and dairy profit', icon: 'cash-outline' },
+        { id: 'f-dairy-cow', label: 'Hasu Bede & Lock', query: 'Check cow heat dates', icon: 'calendar-outline' },
         { id: 'f-weather', label: 'Live Havamana & Spray', query: 'Indina havamana mattu spray window hege ide?', icon: 'partly-sunny-outline' },
         { id: 'f-glut', label: 'Village Glut Radar', query: 'Check tomato glut tomorrow', icon: 'pulse-outline' },
         { id: 'f-grade', label: 'Grade-Split Profit', query: '40 crates tomato: 25 Grade A, 10 Grade B, 5 small, 3-hour trip', icon: 'layers-outline' },
@@ -737,12 +776,18 @@ const UI_STRINGS: Record<VaaniLang, VaaniUiStrings> = {
       govt_source: 'ప్రభుత్వ / వ్యవసాయ ఆధారం',
       calculator: 'ఖచ్చితమైన క్యాలిక్యులేటర్',
       sample_rate: 'సమీప ఏపీఎంసీ ధరలు',
+      agmarknet_live: 'అధికారిక అగ్మార్క్‌నెట్ లైవ్',
+      mandi_reference: 'ఆఫ్‌లైన్ రిఫరెన్స్ ధర',
       offline_cache: 'ఆఫ్‌లైన్ క్యాష్',
       gemini_ai: 'బిఎస్ వాణి ఏఐ',
       guardrail: 'పరిధి మార్గదర్శి',
     },
     roleChips: {
       farmer: [
+        { id: 'f-dairy-pour', label: 'పాలు నమోదు చేయండి', query: 'Morning 12.5 litre milk, fat 3.6, SNF 8.5, CLR 29, rate 34', icon: 'water-outline' },
+        { id: 'f-dairy-fat', label: 'పాల ఫ్యాట్ డాక్టర్', query: 'Why is my milk fat low?', icon: 'medkit-outline' },
+        { id: 'f-dairy-profit', label: 'డైరీ లాభం & సబ్సిడీ', query: 'Monthly milk bill and dairy profit', icon: 'cash-outline' },
+        { id: 'f-dairy-cow', label: 'ఆవు ఎద & ఔషధ లాక్', query: 'Check cow heat dates', icon: 'calendar-outline' },
         { id: 'f-weather', label: 'లైవ్ వాతావరణం & స్ప్రే', query: 'ఈరోజు వాతావరణం మరియు పిచికారీ సమయం ఎలా ఉంది?', icon: 'partly-sunny-outline' },
         { id: 'f-glut', label: 'గ్రామ గ్లట్ రాడార్', query: 'Check tomato glut tomorrow', icon: 'pulse-outline' },
         { id: 'f-grade', label: 'గ్రేడ్-విభజన లాభం', query: '40 crates tomato: 25 Grade A, 10 Grade B, 5 small, 3-hour trip', icon: 'layers-outline' },
@@ -890,12 +935,18 @@ const UI_STRINGS: Record<VaaniLang, VaaniUiStrings> = {
       govt_source: 'அரசு / வேளாண் ஆதாரம்',
       calculator: 'துல்லிய கணிப்பான்',
       sample_rate: 'அருகிலுள்ள சந்தை விலை',
+      agmarknet_live: 'அதிகாரப்பூர்வ அக்மார்க்நெட் நேரலை',
+      mandi_reference: 'ஆஃப்லைன் குறிப்பு விலை',
       offline_cache: 'ஆஃப்லைன் தரவு',
       gemini_ai: 'பிஎஸ் வாணி ஏஐ',
       guardrail: 'எல்லை வழிகாட்டி',
     },
     roleChips: {
       farmer: [
+        { id: 'f-dairy-pour', label: 'பால் பதிவு செய்க', query: 'Morning 12.5 litre milk, fat 3.6, SNF 8.5, CLR 29, rate 34', icon: 'water-outline' },
+        { id: 'f-dairy-fat', label: 'பால் கொழுப்பு மருத்துவர்', query: 'Why is my milk fat low?', icon: 'medkit-outline' },
+        { id: 'f-dairy-profit', label: 'பால் லாபம் & மானியம்', query: 'Monthly milk bill and dairy profit', icon: 'cash-outline' },
+        { id: 'f-dairy-cow', label: 'பசு சினை & மருந்து தடை', query: 'Check cow heat dates', icon: 'calendar-outline' },
         { id: 'f-weather', label: 'வானிலை & தெளிப்பு', query: 'இன்றைய வானிலை மற்றும் மருந்து தெளிப்பு நேரம் எப்படி உள்ளது?', icon: 'partly-sunny-outline' },
         { id: 'f-glut', label: 'கிராம வரத்து ரேடார்', query: 'Check tomato glut tomorrow', icon: 'pulse-outline' },
         { id: 'f-grade', label: 'தரம் பிரிப்பு லாபம்', query: '40 crates tomato: 25 Grade A, 10 Grade B, 5 small, 3-hour trip', icon: 'layers-outline' },
@@ -1043,12 +1094,18 @@ const UI_STRINGS: Record<VaaniLang, VaaniUiStrings> = {
       govt_source: 'സർക്കാർ / കാർഷിക ഉറവിടം',
       calculator: 'കൃത്യമായ കാൽക്കുലേറ്റർ',
       sample_rate: 'സമീപ എപിഎംസി നിരക്കുകൾ',
+      agmarknet_live: 'ഔദ്യോഗിക അഗ്മാർക്ക്‌നെറ്റ് ലൈവ്',
+      mandi_reference: 'ഓഫ്‌ലൈൻ റഫറൻസ് നിരക്ക്',
       offline_cache: 'ഓഫ്‌ലൈൻ കാഷ്',
       gemini_ai: 'ബിഎസ് വാണി എഐ',
       guardrail: 'പരിധി മാർഗ്ഗനിർദ്ദേശം',
     },
     roleChips: {
       farmer: [
+        { id: 'f-dairy-pour', label: 'പാൽ രേഖപ്പെടുത്തുക', query: 'Morning 12.5 litre milk, fat 3.6, SNF 8.5, CLR 29, rate 34', icon: 'water-outline' },
+        { id: 'f-dairy-fat', label: 'പാൽ ഫാറ്റ് ഡോക്ടർ', query: 'Why is my milk fat low?', icon: 'medkit-outline' },
+        { id: 'f-dairy-profit', label: 'ഡയറി ലാഭം & സബ്സിഡി', query: 'Monthly milk bill and dairy profit', icon: 'cash-outline' },
+        { id: 'f-dairy-cow', label: 'പശു ചൂട് & മരുന്ന് ലോക്ക്', query: 'Check cow heat dates', icon: 'calendar-outline' },
         { id: 'f-weather', label: 'കാലാവസ്ഥ & സ്പ്രേ', query: 'ഇന്നത്തെ കാലാവസ്ഥയും സ്പ്രേ സമയവും എങ്ങനെയാണ്?', icon: 'partly-sunny-outline' },
         { id: 'f-glut', label: 'ഗ്രാമ ഗ്ലട്ട് റഡാർ', query: 'Check tomato glut tomorrow', icon: 'pulse-outline' },
         { id: 'f-grade', label: 'ഗ്രേഡ്-വിഭജന ലാഭം', query: '40 crates tomato: 25 Grade A, 10 Grade B, 5 small, 3-hour trip', icon: 'layers-outline' },
@@ -1196,12 +1253,18 @@ const UI_STRINGS: Record<VaaniLang, VaaniUiStrings> = {
       govt_source: 'सरकारी / कृषि स्रोत',
       calculator: 'सटीक कैलकुलेटर',
       sample_rate: 'नजदीकी एपीएमसी भाव',
+      agmarknet_live: 'आधिकारिक एगमार्कनेट लाइव',
+      mandi_reference: 'ऑफ़लाइन संदर्भ भाव',
       offline_cache: 'ऑफ़लाइन कैश',
       gemini_ai: 'बीएस वाणी एआई',
       guardrail: 'सीमा गाइड',
     },
     roleChips: {
       farmer: [
+        { id: 'f-dairy-pour', label: 'दूध दर्ज करें', query: 'Morning 12.5 litre milk, fat 3.6, SNF 8.5, CLR 29, rate 34', icon: 'water-outline' },
+        { id: 'f-dairy-fat', label: 'दूध फैट डॉक्टर', query: 'Why is my milk fat low?', icon: 'medkit-outline' },
+        { id: 'f-dairy-profit', label: 'डेयरी लाभ व सब्सिडी', query: 'Monthly milk bill and dairy profit', icon: 'cash-outline' },
+        { id: 'f-dairy-cow', label: 'गाय हीट व दवा रोक', query: 'Check cow heat dates', icon: 'calendar-outline' },
         { id: 'f-weather', label: 'लाइव मौसम व छिड़काव', query: 'आज का मौसम और छिड़काव का समय कैसा है?', icon: 'partly-sunny-outline' },
         { id: 'f-glut', label: 'गाँव आवक रडार', query: 'Check tomato glut tomorrow', icon: 'pulse-outline' },
         { id: 'f-grade', label: 'ग्रेड-छंटाई लाभ', query: '40 crates tomato: 25 Grade A, 10 Grade B, 5 small, 3-hour trip', icon: 'layers-outline' },
@@ -1346,14 +1409,21 @@ export function VaaniAssistantScreen({
   const [savingFinanceId, setSavingFinanceId] = useState<string | null>(null);
   const [savedKhataIds, setSavedKhataIds] = useState<Record<string, boolean>>({});
   const [savingKhataId, setSavingKhataId] = useState<string | null>(null);
+  const [expandedKhataQrIds, setExpandedKhataQrIds] = useState<Record<string, boolean>>({});
+  const [storedUpiSettings, setStoredUpiSettings] = useState<UpiSettings>(() => getCachedUpiSettings());
   const [savedFarmLogIds, setSavedFarmLogIds] = useState<Record<string, boolean>>({});
   const [savingFarmLogId, setSavingFarmLogId] = useState<string | null>(null);
   const [savedCrateIds, setSavedCrateIds] = useState<Record<string, boolean>>({});
   const [savingCrateId, setSavingCrateId] = useState<string | null>(null);
   const [savedGlutIds, setSavedGlutIds] = useState<Record<string, boolean>>({});
   const [savingGlutId, setSavingGlutId] = useState<string | null>(null);
+  const [savedMilkPourIds, setSavedMilkPourIds] = useState<Record<string, boolean>>({});
+  const [savingMilkPourId, setSavingMilkPourId] = useState<string | null>(null);
+  const [savedCowAlertIds, setSavedCowAlertIds] = useState<Record<string, boolean>>({});
+  const [savingCowAlertId, setSavingCowAlertId] = useState<string | null>(null);
   const [exportingCreditId, setExportingCreditId] = useState<string | null>(null);
   const [showTradeBridge, setShowTradeBridge] = useState(false);
+  const [showDairyShield, setShowDairyShield] = useState(false);
   const [bridgeInitialBuyerLang, setBridgeInitialBuyerLang] = useState<VaaniLang | null>(null);
   const [showPassportModal, setShowPassportModal] = useState(false);
   const [passportInitialCrop, setPassportInitialCrop] = useState<string | undefined>(undefined);
@@ -1376,6 +1446,8 @@ export function VaaniAssistantScreen({
   const savedFarmLogIdsRef = useRef(savedFarmLogIds);
   const savedCrateIdsRef = useRef(savedCrateIds);
   const savedGlutIdsRef = useRef(savedGlutIds);
+  const savedMilkPourIdsRef = useRef(savedMilkPourIds);
+  const savedCowAlertIdsRef = useRef(savedCowAlertIds);
   const scheduledReminderIdsRef = useRef(scheduledReminderIds);
   const hasManualLangRef = useRef(langCtx.manualLanguageOverride);
   const applyAutoLangRef = useRef(langCtx.applyAutoDetectedLanguage);
@@ -1390,6 +1462,27 @@ export function VaaniAssistantScreen({
     applyAutoLangRef.current = langCtx.applyAutoDetectedLanguage;
     setVaaniLangRef.current = langCtx.setVaaniLang;
   }, [langCtx.applyAutoDetectedLanguage, langCtx.manualLanguageOverride, langCtx.setVaaniLang]);
+
+  useEffect(() => {
+    let alive = true;
+    void getUpiSettings().then((s) => {
+      if (alive) setStoredUpiSettings(s);
+    });
+    const unsub = subscribeUpiSettings((s) => {
+      if (alive) setStoredUpiSettings(s);
+    });
+    return () => {
+      alive = false;
+      unsub();
+    };
+  }, []);
+
+  const effectiveUpiSettings = useMemo(
+    () => resolveEffectiveUpiSettings(storedUpiSettings, farmProfile, workspaceName),
+    [farmProfile, storedUpiSettings, workspaceName]
+  );
+  const upiUi = getUpiUiStrings(selectedLang);
+  const dairyUi = getDairyUiStrings(selectedLang);
 
   const refreshSavedStrip = useCallback(async () => {
     const snap = await getVaaniSavedSnapshot({ db, ownerId, workspaceId });
@@ -1513,6 +1606,14 @@ export function VaaniAssistantScreen({
   }, [savedGlutIds]);
 
   useEffect(() => {
+    savedMilkPourIdsRef.current = savedMilkPourIds;
+  }, [savedMilkPourIds]);
+
+  useEffect(() => {
+    savedCowAlertIdsRef.current = savedCowAlertIds;
+  }, [savedCowAlertIds]);
+
+  useEffect(() => {
     scheduledReminderIdsRef.current = scheduledReminderIds;
   }, [scheduledReminderIds]);
 
@@ -1628,6 +1729,12 @@ export function VaaniAssistantScreen({
   >(async () => {});
   const handleConfirmGlutRef = useRef<
     (messageId: string, card: SuggestedGlutCard) => Promise<void>
+  >(async () => {});
+  const handleConfirmMilkPourRef = useRef<
+    (messageId: string, pour: SuggestedMilkPour) => Promise<void>
+  >(async () => {});
+  const handleConfirmCowAlertRef = useRef<
+    (messageId: string, alert: SuggestedCowAlert) => Promise<void>
   >(async () => {});
   const handleScheduleReminderRef = useRef<
     (messageId: string, reminder: SuggestedReminder) => Promise<void>
@@ -1771,6 +1878,12 @@ export function VaaniAssistantScreen({
                 (latestAssistant.suggestedGlutCard.mode === 'log_intent' ||
                   latestAssistant.suggestedGlutCard.mode === 'import_code')
             ) && !savedGlutIdsRef.current[latestAssistant.id];
+          const hasPendingMilkPour =
+            Boolean(latestAssistant.suggestedMilkPour) &&
+            !savedMilkPourIdsRef.current[latestAssistant.id];
+          const hasPendingCowAlert =
+            Boolean(latestAssistant.suggestedCowAlert) &&
+            !savedCowAlertIdsRef.current[latestAssistant.id];
           const hasPendingReminder =
             Boolean(latestAssistant.suggestedReminder) &&
             !scheduledReminderIdsRef.current[latestAssistant.id];
@@ -1791,6 +1904,8 @@ export function VaaniAssistantScreen({
               hasPendingFarmLog ||
               hasPendingCrate ||
               hasPendingGlut ||
+              hasPendingMilkPour ||
+              hasPendingCowAlert ||
               hasPendingReminder)
           ) {
             awaitingConfirmationRef.current = false;
@@ -1804,6 +1919,22 @@ export function VaaniAssistantScreen({
             setMessages((prev) => [...prev, userMsg]);
             scrollToBottom();
 
+            if (hasPendingMilkPour && latestAssistant.suggestedMilkPour) {
+              clearPendingSlot();
+              await handleConfirmMilkPourRef.current(
+                latestAssistant.id,
+                latestAssistant.suggestedMilkPour
+              );
+              return;
+            }
+            if (hasPendingCowAlert && latestAssistant.suggestedCowAlert) {
+              clearPendingSlot();
+              await handleConfirmCowAlertRef.current(
+                latestAssistant.id,
+                latestAssistant.suggestedCowAlert
+              );
+              return;
+            }
             if (hasPendingGlut && latestAssistant.suggestedGlutCard) {
               clearPendingSlot();
               await handleConfirmGlutRef.current(
@@ -1856,7 +1987,13 @@ export function VaaniAssistantScreen({
 
           if (
             voiceCmd === 'cancel' &&
-            (hasPendingKhata || hasPendingFinance || hasPendingFarmLog || hasPendingCrate || hasPendingGlut)
+            (hasPendingKhata ||
+              hasPendingFinance ||
+              hasPendingFarmLog ||
+              hasPendingCrate ||
+              hasPendingGlut ||
+              hasPendingMilkPour ||
+              hasPendingCowAlert)
           ) {
             awaitingConfirmationRef.current = false;
             setAwaitingConfirmation(false);
@@ -1954,6 +2091,8 @@ export function VaaniAssistantScreen({
           suggestedGradeSplit: reply.suggestedGradeSplit,
           suggestedCreditPassport: reply.suggestedCreditPassport,
           suggestedGlutCard: reply.suggestedGlutCard,
+          suggestedMilkPour: reply.suggestedMilkPour,
+          suggestedCowAlert: reply.suggestedCowAlert,
           auditStatus: reply.auditStatus,
           pattiAudit: reply.pattiAudit,
           shareText: reply.shareText,
@@ -1969,6 +2108,9 @@ export function VaaniAssistantScreen({
         if (reply.openNegotiationBridge) {
           setBridgeInitialBuyerLang(reply.openNegotiationBridge.buyerLang ?? null);
           setShowTradeBridge(true);
+        }
+        if (reply.openDairyShield) {
+          setShowDairyShield(true);
         }
 
         const shouldAutoResumeListening = liveTalkRef.current || needsFollowUp;
@@ -2075,6 +2217,8 @@ export function VaaniAssistantScreen({
             suggestedGradeSplit: updated.suggestedGradeSplit ?? m.suggestedGradeSplit,
             suggestedCreditPassport: updated.suggestedCreditPassport ?? m.suggestedCreditPassport,
             suggestedGlutCard: updated.suggestedGlutCard ?? m.suggestedGlutCard,
+            suggestedMilkPour: updated.suggestedMilkPour ?? m.suggestedMilkPour,
+            suggestedCowAlert: updated.suggestedCowAlert ?? m.suggestedCowAlert,
             auditStatus: updated.auditStatus,
             pattiAudit: updated.pattiAudit,
             shareText: updated.shareText,
@@ -2473,6 +2617,110 @@ export function VaaniAssistantScreen({
     [exportingCreditId, showBanner]
   );
 
+  const handleConfirmMilkPour = useCallback(
+    async (messageId: string, pour: SuggestedMilkPour) => {
+      const lang = selectedLangRef.current;
+      const ui = UI_STRINGS[lang];
+      const dUi = getDairyUiStrings(lang);
+      if (!db) {
+        showBanner('error', ui.financeDbUnavailable);
+        onShowAlert?.(ui.assistantTitle, ui.financeDbUnavailable);
+        return;
+      }
+      if (savedMilkPourIds[messageId] || savingMilkPourId === messageId) return;
+
+      setSavingMilkPourId(messageId);
+      try {
+        await saveConfirmedMilkPour(db, pour, ownerId, workspaceId);
+        setSavedMilkPourIds((prev) => ({ ...prev, [messageId]: true }));
+        awaitingConfirmationRef.current = false;
+        setAwaitingConfirmation(false);
+        onFinanceSaved?.();
+        void refreshSavedStrip();
+        const confirmLine = `${dUi.vaaniPourSavedToast} (${pour.litres} L · ${formatINR(pour.totalAmount)})`;
+        showBanner('success', confirmLine);
+        if (autoSpeakRef.current) {
+          voice.speakMessage(
+            `milk-pour-saved-${messageId}`,
+            confirmLine,
+            lang,
+            speechRateRef.current,
+            undefined,
+            liveTalkRef.current
+          );
+        }
+      } catch {
+        showBanner('error', ui.financeDbUnavailable);
+      } finally {
+        setSavingMilkPourId(null);
+      }
+    },
+    [
+      db,
+      onFinanceSaved,
+      onShowAlert,
+      ownerId,
+      refreshSavedStrip,
+      savedMilkPourIds,
+      savingMilkPourId,
+      showBanner,
+      voice,
+      workspaceId,
+    ]
+  );
+
+  const handleConfirmCowAlert = useCallback(
+    async (messageId: string, alert: SuggestedCowAlert) => {
+      const lang = selectedLangRef.current;
+      const ui = UI_STRINGS[lang];
+      const dUi = getDairyUiStrings(lang);
+      if (!db) {
+        showBanner('error', ui.financeDbUnavailable);
+        onShowAlert?.(ui.assistantTitle, ui.financeDbUnavailable);
+        return;
+      }
+      if (savedCowAlertIds[messageId] || savingCowAlertId === messageId) return;
+
+      setSavingCowAlertId(messageId);
+      try {
+        await saveConfirmedCowAlert(db, alert, ownerId, workspaceId);
+        setSavedCowAlertIds((prev) => ({ ...prev, [messageId]: true }));
+        awaitingConfirmationRef.current = false;
+        setAwaitingConfirmation(false);
+        onFinanceSaved?.();
+        void refreshSavedStrip();
+        const confirmLine = `${dUi.vaaniCowSavedToast} (${alert.cowName})`;
+        showBanner('success', confirmLine);
+        if (autoSpeakRef.current) {
+          voice.speakMessage(
+            `cow-alert-saved-${messageId}`,
+            confirmLine,
+            lang,
+            speechRateRef.current,
+            undefined,
+            liveTalkRef.current
+          );
+        }
+      } catch {
+        showBanner('error', ui.financeDbUnavailable);
+      } finally {
+        setSavingCowAlertId(null);
+      }
+    },
+    [
+      db,
+      onFinanceSaved,
+      onShowAlert,
+      ownerId,
+      refreshSavedStrip,
+      savedCowAlertIds,
+      savingCowAlertId,
+      showBanner,
+      voice,
+      workspaceId,
+    ]
+  );
+
   useEffect(() => {
     handleConfirmKhataRef.current = handleConfirmKhataEntry;
   }, [handleConfirmKhataEntry]);
@@ -2492,6 +2740,14 @@ export function VaaniAssistantScreen({
   useEffect(() => {
     handleConfirmGlutRef.current = handleConfirmGlutIntent;
   }, [handleConfirmGlutIntent]);
+
+  useEffect(() => {
+    handleConfirmMilkPourRef.current = handleConfirmMilkPour;
+  }, [handleConfirmMilkPour]);
+
+  useEffect(() => {
+    handleConfirmCowAlertRef.current = handleConfirmCowAlert;
+  }, [handleConfirmCowAlert]);
 
   useEffect(() => {
     handleScheduleReminderRef.current = handleScheduleReminder;
@@ -2658,6 +2914,22 @@ export function VaaniAssistantScreen({
               <Ionicons name="swap-horizontal" size={14} color="#FFFFFF" />
               <Text style={[styles.controlPillText, styles.controlPillTextActive]}>
                 {ui.tradeBridgeBtn}
+              </Text>
+            </TouchableOpacity>
+
+            <TouchableOpacity
+              style={[styles.controlPill, styles.dairyShieldPill]}
+              onPress={() => {
+                unlockWebAudio();
+                voice.stopAudio();
+                setShowDairyShield(true);
+              }}
+              accessibilityRole="button"
+              accessibilityLabel={dairyUi.vaaniHeaderBtn}
+            >
+              <Ionicons name="water-outline" size={14} color="#FFFFFF" />
+              <Text style={[styles.controlPillText, styles.controlPillTextActive]}>
+                {dairyUi.vaaniHeaderBtn}
               </Text>
             </TouchableOpacity>
 
@@ -3003,6 +3275,10 @@ export function VaaniAssistantScreen({
             const crateSaving = savingCrateId === msg.id;
             const glutSaved = Boolean(savedGlutIds[msg.id]);
             const glutSaving = savingGlutId === msg.id;
+            const milkPourSaved = Boolean(savedMilkPourIds[msg.id]);
+            const milkPourSaving = savingMilkPourId === msg.id;
+            const cowAlertSaved = Boolean(savedCowAlertIds[msg.id]);
+            const cowAlertSaving = savingCowAlertId === msg.id;
             const creditExporting = exportingCreditId === msg.id;
 
             if (isUser) {
@@ -3429,6 +3705,184 @@ export function VaaniAssistantScreen({
                     </View>
                   )}
 
+                  {/* Dairy Shield: Confirm-First Milk Pour Card */}
+                  {msg.suggestedMilkPour && (
+                    <View style={styles.khataWitnessCard}>
+                      <View style={styles.reminderHeader}>
+                        <Ionicons name="water-outline" size={19} color="#0E7490" />
+                        <Text style={styles.reminderTitle}>{dairyUi.vaaniPourCardTitle}</Text>
+                      </View>
+                      {msg.suggestedMilkPour.activeWithdrawalWarning ? (
+                        <View style={styles.dairyWarnBanner}>
+                          <Ionicons name="warning-outline" size={16} color="#B91C1C" />
+                          <Text style={styles.dairyWarnBannerText}>
+                            {msg.suggestedMilkPour.activeWithdrawalWarning}
+                          </Text>
+                        </View>
+                      ) : null}
+                      <View style={styles.financeMetaRow}>
+                        <Text style={[styles.financeAmountText, { color: '#0E7490' }, largeText && { fontSize: 22 }]}>
+                          {msg.suggestedMilkPour.litres} L • {formatINR(msg.suggestedMilkPour.totalAmount)}
+                        </Text>
+                        <View style={styles.financeCatPill}>
+                          <Text style={styles.financeCatText}>
+                            {msg.suggestedMilkPour.shift === 'morning'
+                              ? dairyUi.shiftMorning
+                              : dairyUi.shiftEvening}{' '}
+                            ·{' '}
+                            {msg.suggestedMilkPour.animalType === 'buffalo'
+                              ? dairyUi.speciesBuffalo
+                              : dairyUi.speciesCow}
+                          </Text>
+                        </View>
+                      </View>
+                      <Text style={styles.reminderDetail}>
+                        {dairyUi.fatLabel}: {msg.suggestedMilkPour.fat || '-'}% • {dairyUi.snfLabel}:{' '}
+                        {msg.suggestedMilkPour.snf || '-'}% • {dairyUi.clrLabel}:{' '}
+                        {msg.suggestedMilkPour.clr || '-'} • {dairyUi.rateLabel}:{' '}
+                        {formatINR(msg.suggestedMilkPour.ratePerLitre)}
+                      </Text>
+                      <Text
+                        style={[
+                          styles.reminderDetail,
+                          {
+                            fontWeight: '700',
+                            color:
+                              msg.suggestedMilkPour.diagnosisSeverity === 'alert'
+                                ? '#B91C1C'
+                                : msg.suggestedMilkPour.diagnosisSeverity === 'caution'
+                                  ? '#B45309'
+                                  : PRIMARY_GREEN,
+                          },
+                        ]}
+                      >
+                        {msg.suggestedMilkPour.diagnosisHeadline}
+                      </Text>
+                      <View style={styles.khataActionsRow}>
+                        <TouchableOpacity
+                          style={[
+                            styles.reminderActionBtn,
+                            { flex: 1 },
+                            milkPourSaved && styles.reminderActionBtnDone,
+                          ]}
+                          onPress={() => {
+                            unlockWebAudio();
+                            void handleConfirmMilkPour(msg.id, msg.suggestedMilkPour!);
+                          }}
+                          disabled={milkPourSaved || milkPourSaving}
+                          accessibilityRole="button"
+                          accessibilityLabel={dairyUi.vaaniPourConfirmBtn}
+                        >
+                          {milkPourSaving ? (
+                            <ActivityIndicator size="small" color="#FFFFFF" />
+                          ) : (
+                            <Ionicons
+                              name={milkPourSaved ? 'checkmark-circle' : 'save-outline'}
+                              size={16}
+                              color="#FFFFFF"
+                            />
+                          )}
+                          <Text style={[styles.reminderActionText, largeText && { fontSize: 14 }]}>
+                            {milkPourSaved
+                              ? dairyUi.vaaniPourSavedBtn
+                              : dairyUi.vaaniPourConfirmBtn}
+                          </Text>
+                        </TouchableOpacity>
+                        <TouchableOpacity
+                          style={styles.khataWhatsappBtn}
+                          onPress={() => {
+                            unlockWebAudio();
+                            setShowDairyShield(true);
+                          }}
+                          accessibilityRole="button"
+                          accessibilityLabel={dairyUi.vaaniOpenShieldBtn}
+                        >
+                          <Ionicons name="shield-checkmark-outline" size={16} color="#0E7490" />
+                          <Text style={[styles.khataWhatsappBtnText, { color: '#0E7490' }]}>
+                            {dairyUi.vaaniOpenShieldBtn}
+                          </Text>
+                        </TouchableOpacity>
+                      </View>
+                    </View>
+                  )}
+
+                  {/* Dairy Shield: Confirm-First Cow Health / Breeding / Withdrawal Card */}
+                  {msg.suggestedCowAlert && (
+                    <View
+                      style={[
+                        styles.khataWitnessCard,
+                        msg.suggestedCowAlert.action === 'withdrawal' && {
+                          borderColor: '#FCA5A5',
+                          backgroundColor: '#FFF5F5',
+                        },
+                      ]}
+                    >
+                      <View style={styles.reminderHeader}>
+                        <Ionicons
+                          name={
+                            msg.suggestedCowAlert.action === 'withdrawal'
+                              ? 'medkit-outline'
+                              : 'calendar-outline'
+                          }
+                          size={19}
+                          color={msg.suggestedCowAlert.action === 'withdrawal' ? '#B91C1C' : '#0E7490'}
+                        />
+                        <Text style={styles.reminderTitle}>
+                          {dairyUi.vaaniCowCardTitle} · {msg.suggestedCowAlert.cowName}
+                        </Text>
+                      </View>
+                      <Text style={styles.reminderDetail}>{msg.suggestedCowAlert.summaryText}</Text>
+                      <View style={styles.khataActionsRow}>
+                        <TouchableOpacity
+                          style={[
+                            styles.reminderActionBtn,
+                            { flex: 1 },
+                            msg.suggestedCowAlert.action === 'withdrawal' && {
+                              backgroundColor: '#B91C1C',
+                            },
+                            cowAlertSaved && styles.reminderActionBtnDone,
+                          ]}
+                          onPress={() => {
+                            unlockWebAudio();
+                            void handleConfirmCowAlert(msg.id, msg.suggestedCowAlert!);
+                          }}
+                          disabled={cowAlertSaved || cowAlertSaving}
+                          accessibilityRole="button"
+                          accessibilityLabel={dairyUi.vaaniCowConfirmBtn}
+                        >
+                          {cowAlertSaving ? (
+                            <ActivityIndicator size="small" color="#FFFFFF" />
+                          ) : (
+                            <Ionicons
+                              name={cowAlertSaved ? 'checkmark-circle' : 'save-outline'}
+                              size={16}
+                              color="#FFFFFF"
+                            />
+                          )}
+                          <Text style={[styles.reminderActionText, largeText && { fontSize: 14 }]}>
+                            {cowAlertSaved
+                              ? dairyUi.vaaniCowSavedBtn
+                              : dairyUi.vaaniCowConfirmBtn}
+                          </Text>
+                        </TouchableOpacity>
+                        <TouchableOpacity
+                          style={styles.khataWhatsappBtn}
+                          onPress={() => {
+                            unlockWebAudio();
+                            setShowDairyShield(true);
+                          }}
+                          accessibilityRole="button"
+                          accessibilityLabel={dairyUi.vaaniOpenShieldBtn}
+                        >
+                          <Ionicons name="shield-checkmark-outline" size={16} color="#0E7490" />
+                          <Text style={[styles.khataWhatsappBtnText, { color: '#0E7490' }]}>
+                            {dairyUi.vaaniOpenShieldBtn}
+                          </Text>
+                        </TouchableOpacity>
+                      </View>
+                    </View>
+                  )}
+
                   {/* Ghost Crate & Bardana Custody Confirm Card */}
                   {msg.suggestedCrateEntry && (
                     <View style={styles.khataWitnessCard}>
@@ -3685,7 +4139,11 @@ export function VaaniAssistantScreen({
                           onPress={() =>
                             void handleShareRawText(
                               ui.khataSlipBtn,
-                              msg.suggestedKhataEntry!.witnessSlipText
+                              buildKhataSlipWithUpi(
+                                msg.suggestedKhataEntry!,
+                                selectedLang,
+                                effectiveUpiSettings
+                              )
                             )
                           }
                           accessibilityRole="button"
@@ -3695,6 +4153,71 @@ export function VaaniAssistantScreen({
                           <Text style={styles.khataWhatsappBtnText}>{ui.khataSlipBtn}</Text>
                         </TouchableOpacity>
                       </View>
+
+                      {/* Dynamic UPI QR Settlement Preview / 1-Tap Inline UPI Setup */}
+                      {effectiveUpiSettings.upiId && msg.suggestedKhataEntry.amount > 0 ? (
+                        <View style={styles.khataUpiWrap}>
+                          <TouchableOpacity
+                            style={styles.khataUpiToggleBtn}
+                            onPress={() =>
+                              setExpandedKhataQrIds((prev) => ({
+                                ...prev,
+                                [msg.id]: !prev[msg.id],
+                              }))
+                            }
+                            activeOpacity={0.85}
+                            accessibilityRole="button"
+                            accessibilityLabel={
+                              expandedKhataQrIds[msg.id] ? upiUi.hideUpiQrBtn : upiUi.showUpiQrBtn
+                            }
+                          >
+                            <Ionicons name="qr-code-outline" size={15} color={PRIMARY_GREEN} />
+                            <Text style={styles.khataUpiToggleText}>
+                              {expandedKhataQrIds[msg.id] ? upiUi.hideUpiQrBtn : upiUi.showUpiQrBtn}
+                            </Text>
+                            <View style={styles.khataZeroFeePill}>
+                              <Text style={styles.khataZeroFeePillText}>{upiUi.zeroFeeBadge}</Text>
+                            </View>
+                          </TouchableOpacity>
+
+                          {expandedKhataQrIds[msg.id] && (
+                            <View style={styles.khataUpiQrBox}>
+                              <QRCode
+                                value={buildUpiPayUri({
+                                  upiId: effectiveUpiSettings.upiId,
+                                  payeeName: effectiveUpiSettings.payeeName,
+                                  amount: msg.suggestedKhataEntry.amount,
+                                  note: [
+                                    effectiveUpiSettings.defaultNote,
+                                    `Khata ${msg.suggestedKhataEntry.customerName}`,
+                                  ]
+                                    .filter(Boolean)
+                                    .join(' - '),
+                                })}
+                                size={156}
+                                backgroundColor="#FFFFFF"
+                                color="#111827"
+                                ecl="M"
+                              />
+                              <Text style={styles.khataUpiIdText}>
+                                {effectiveUpiSettings.upiId} · {formatINR(msg.suggestedKhataEntry.amount)}
+                              </Text>
+                              <Text style={styles.khataUpiHintText}>{upiUi.khataSettleHint}</Text>
+                            </View>
+                          )}
+                        </View>
+                      ) : (
+                        <View style={styles.khataUpiWrap}>
+                          <ShopUpiSetupCard
+                            variant="inline"
+                            langOverride={selectedLang}
+                            defaultPayeeName={effectiveUpiSettings.payeeName}
+                            onSaved={() =>
+                              setExpandedKhataQrIds((prev) => ({ ...prev, [msg.id]: true }))
+                            }
+                          />
+                        </View>
+                      )}
                     </View>
                   )}
 
@@ -4137,6 +4660,21 @@ export function VaaniAssistantScreen({
         onClose={() => setShowPassportModal(false)}
         onError={(msg) => showBanner('error', msg)}
       />
+
+      <DairyShieldModal
+        visible={showDairyShield}
+        isMobile={isMobile}
+        db={db}
+        ownerId={ownerId}
+        workspaceId={workspaceId}
+        farmProfile={farmProfile}
+        userLocation={userLocation}
+        onClose={() => setShowDairyShield(false)}
+        onDataChanged={() => {
+          onFinanceSaved?.();
+          void refreshSavedStrip();
+        }}
+      />
     </KeyboardAvoidingView>
   );
 }
@@ -4266,6 +4804,27 @@ const styles = StyleSheet.create({
   tradeBridgePill: {
     backgroundColor: '#0D47A1',
     borderColor: '#0D47A1',
+  },
+  dairyShieldPill: {
+    backgroundColor: '#0E7490',
+    borderColor: '#0E7490',
+  },
+  dairyWarnBanner: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: 6,
+    backgroundColor: '#FEE2E2',
+    borderColor: '#FCA5A5',
+    borderWidth: 1,
+    borderRadius: 10,
+    padding: 8,
+  },
+  dairyWarnBannerText: {
+    flex: 1,
+    fontSize: 12,
+    lineHeight: 17,
+    fontWeight: '700',
+    color: '#991B1B',
   },
   safeHarvestCard: {
     marginTop: 10,
@@ -5021,5 +5580,58 @@ const styles = StyleSheet.create({
   },
   micFabActive: {
     backgroundColor: '#C62828',
+  },
+  khataUpiWrap: {
+    marginTop: 8,
+    gap: 8,
+  },
+  khataUpiToggleBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    flexWrap: 'wrap',
+    gap: 6,
+    backgroundColor: '#FFFFFF',
+    borderWidth: 1,
+    borderColor: '#A5D6A7',
+    borderRadius: 10,
+    paddingHorizontal: 10,
+    paddingVertical: 8,
+  },
+  khataUpiToggleText: {
+    fontSize: 12,
+    fontWeight: '800',
+    color: PRIMARY_GREEN,
+  },
+  khataZeroFeePill: {
+    backgroundColor: '#DCFCE7',
+    borderRadius: 999,
+    paddingHorizontal: 7,
+    paddingVertical: 2,
+  },
+  khataZeroFeePillText: {
+    fontSize: 10,
+    fontWeight: '800',
+    color: '#15803D',
+  },
+  khataUpiQrBox: {
+    alignItems: 'center',
+    backgroundColor: '#FFFFFF',
+    borderWidth: 1,
+    borderColor: '#CBE0CF',
+    borderRadius: 14,
+    padding: 12,
+    gap: 6,
+  },
+  khataUpiIdText: {
+    fontSize: 12,
+    fontWeight: '800',
+    color: INK,
+  },
+  khataUpiHintText: {
+    fontSize: 11,
+    color: MUTED,
+    textAlign: 'center',
+    lineHeight: 15,
   },
 });

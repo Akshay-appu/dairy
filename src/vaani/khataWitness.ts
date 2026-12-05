@@ -3,6 +3,11 @@ import { createCustomerBill } from '../db/customerBillsRepo';
 import { creditCustomerWallet, listCustomerWallets } from '../db/customerWalletsRepo';
 import { addFinanceEntry } from '../db/financeRepo';
 import { formatINR, todayDateString } from '../utils/format';
+import {
+  formatUpiPaymentSection,
+  getCachedUpiSettings,
+  type UpiSettings,
+} from '../services/upiService';
 import { SuggestedKhataEntry, VaaniLang, VaaniReply } from './types';
 
 const KHATA_WITNESS_CREDIT_RE =
@@ -36,7 +41,8 @@ function cleanCustomerName(rawName: string): string {
 
 export function parseKhataWitnessQuery(
   rawQuery: string,
-  lang: VaaniLang
+  lang: VaaniLang,
+  upiSettings?: Partial<UpiSettings> | null
 ): SuggestedKhataEntry | null {
   const raw = rawQuery.trim();
   if (!raw) return null;
@@ -125,7 +131,14 @@ export function parseKhataWitnessQuery(
   }
 
   const date = todayDateString();
-  const witnessSlipText = buildWhatsAppCreditSlip(customerName, amount, itemNote, date, lang);
+  const witnessSlipText = buildWhatsAppCreditSlip(
+    customerName,
+    amount,
+    itemNote,
+    date,
+    lang,
+    upiSettings
+  );
 
   return {
     customerName,
@@ -142,55 +155,110 @@ export function buildWhatsAppCreditSlip(
   amount: number,
   itemNote: string,
   date: string,
-  lang: VaaniLang
+  lang: VaaniLang,
+  upiSettings?: Partial<UpiSettings> | null
 ): string {
   const amt = formatINR(amount);
+  let baseSlip = '';
   switch (lang) {
     case 'kn-IN':
-      return `ಬಿಎಸ್ ವಾಣಿ — ಖಾತಾ ಕ್ರೆಡಿಟ್ ರಸೀದಿ\n• ಗ್ರಾಹಕ: ${customerName}\n• ವಿವರ: ${itemNote}\n• ಬಾಕಿ ಮೊತ್ತ: ${amt}\n• ದಿನಾಂಕ: ${date}\nಕೌಂಟರ್ ಸಾಕ್ಷಿಯೊಂದಿಗೆ ದಾಖಲಿಸಲಾಗಿದೆ.`;
+      baseSlip = `ಬಿಎಸ್ ವಾಣಿ — ಖಾತಾ ಕ್ರೆಡಿಟ್ ರಸೀದಿ\n• ಗ್ರಾಹಕ: ${customerName}\n• ವಿವರ: ${itemNote}\n• ಬಾಕಿ ಮೊತ್ತ: ${amt}\n• ದಿನಾಂಕ: ${date}\nಕೌಂಟರ್ ಸಾಕ್ಷಿಯೊಂದಿಗೆ ದಾಖಲಿಸಲಾಗಿದೆ.`;
+      break;
     case 'kn-en':
-      return `BS VAANI — Khata Credit Slip\n• Customer: ${customerName}\n• Item: ${itemNote}\n• Credit Due: ${amt}\n• Date: ${date}\nRecorded with Voice Khata Witness.`;
+      baseSlip = `BS VAANI — Khata Credit Slip\n• Customer: ${customerName}\n• Item: ${itemNote}\n• Credit Due: ${amt}\n• Date: ${date}\nRecorded with Voice Khata Witness.`;
+      break;
     case 'te-IN':
-      return `బిఎస్ వాణి — ఖాతా క్రెడిట్ స్లిప్\n• కస్టమర్: ${customerName}\n• వివరాలు: ${itemNote}\n• బాకీ మొత్తం: ${amt}\n• తేదీ: ${date}\nవాయిస్ సాక్షితో నమోదు చేయబడింది.`;
+      baseSlip = `బిఎస్ వాణి — ఖాతా క్రెడిట్ స్లిప్\n• కస్టమర్: ${customerName}\n• వివరాలు: ${itemNote}\n• బాకీ మొత్తం: ${amt}\n• తేదీ: ${date}\nవాయిస్ సాక్షితో నమోదు చేయబడింది.`;
+      break;
     case 'ta-IN':
-      return `பிஎஸ் வாணி — கணக்கு கடன் சீட்டு\n• வாடிக்கையாளர்: ${customerName}\n• விவரம்: ${itemNote}\n• பாக்கி தொகை: ${amt}\n• தேதி: ${date}\nகுரல் சாட்சியுடன் பதிவு செய்யப்பட்டது.`;
+      baseSlip = `பிஎஸ் வாணி — கணக்கு கடன் சீட்டு\n• வாடிக்கையாளர்: ${customerName}\n• விவரம்: ${itemNote}\n• பாக்கி தொகை: ${amt}\n• தேதி: ${date}\nகுரல் சாட்சியுடன் பதிவு செய்யப்பட்டது.`;
+      break;
     case 'ml-IN':
-      return `ബിഎസ് വാണി — ഖാത ക്രെഡിറ്റ് സ്ലിപ്പ്\n• ഉപഭോക്താവ്: ${customerName}\n• വിവരം: ${itemNote}\n• ബാക്കി തുക: ${amt}\n• തീയതി: ${date}\nവോയ്സ് സാക്ഷ്യത്തോടെ രേഖപ്പെടുത്തി.`;
+      baseSlip = `ബിഎസ് വാണി — ഖാത ക്രെഡിറ്റ് സ്ലിപ്പ്\n• ഉപഭോക്താവ്: ${customerName}\n• വിവരം: ${itemNote}\n• ബാക്കി തുക: ${amt}\n• തീയതി: ${date}\nവോയ്സ് സാക്ഷ്യത്തോടെ രേഖപ്പെടുത്തി.`;
+      break;
     case 'hi-IN':
-      return `बीएस वाणी — खाता उधार पर्ची\n• ग्राहक: ${customerName}\n• विवरण: ${itemNote}\n• उधार राशि: ${amt}\n• दिनांक: ${date}\nकाउंटर वॉइस साक्षी के साथ दर्ज।`;
+      baseSlip = `बीएस वाणी — खाता उधार पर्ची\n• ग्राहक: ${customerName}\n• विवरण: ${itemNote}\n• उधार राशि: ${amt}\n• दिनांक: ${date}\nकाउंटर वॉइस साक्षी के साथ दर्ज।`;
+      break;
     default:
-      return `BS VAANI — Voice Khata Credit Slip\n• Customer: ${customerName}\n• Items: ${itemNote}\n• Credit Balance Added: ${amt}\n• Date: ${date}\nRecorded with counter voice witness confirmation.`;
+      baseSlip = `BS VAANI — Voice Khata Credit Slip\n• Customer: ${customerName}\n• Items: ${itemNote}\n• Credit Balance Added: ${amt}\n• Date: ${date}\nRecorded with counter voice witness confirmation.`;
+      break;
   }
+
+  const effectiveUpi = upiSettings?.upiId?.trim()
+    ? upiSettings
+    : getCachedUpiSettings();
+  const cleanUpi = effectiveUpi?.upiId?.trim() || '';
+  if (!cleanUpi || amount <= 0) {
+    return baseSlip;
+  }
+
+  const notePrefix = effectiveUpi?.defaultNote?.trim();
+  const note = [notePrefix, `Khata ${customerName}`].filter(Boolean).join(' - ');
+  const upiSection = formatUpiPaymentSection(
+    {
+      upiId: cleanUpi,
+      payeeName: effectiveUpi?.payeeName?.trim() || 'BS Vaani Shop',
+      amount,
+      note,
+    },
+    lang
+  );
+
+  return upiSection ? `${baseSlip}\n\n${upiSection}` : baseSlip;
+}
+
+export function buildKhataSlipWithUpi(
+  entry: Pick<SuggestedKhataEntry, 'customerName' | 'amount' | 'itemNote' | 'date'>,
+  lang: VaaniLang,
+  upiSettings?: Partial<UpiSettings> | null
+): string {
+  return buildWhatsAppCreditSlip(
+    entry.customerName,
+    entry.amount,
+    entry.itemNote,
+    entry.date,
+    lang,
+    upiSettings
+  );
 }
 
 export function buildKhataWitnessReply(
   entry: SuggestedKhataEntry,
-  lang: VaaniLang
+  lang: VaaniLang,
+  upiSettings?: Partial<UpiSettings> | null
 ): VaaniReply {
-  const amt = formatINR(entry.amount);
+  const slipText =
+    entry.witnessSlipText?.trim()
+      ? entry.witnessSlipText
+      : buildKhataSlipWithUpi(entry, lang, upiSettings);
+  const enrichedEntry: SuggestedKhataEntry = {
+    ...entry,
+    witnessSlipText: slipText,
+  };
+  const amt = formatINR(enrichedEntry.amount);
   let text = '';
 
   switch (lang) {
     case 'kn-IN':
-      text = `ದೃಢೀಕರಣಕ್ಕಾಗಿ ಸಾಕ್ಷಿ ದಾಖಲಾಗಿದೆ: ${entry.customerName}, ${entry.itemNote} ಗಾಗಿ ${amt} ಉದ್ರಿ / ಕ್ರೆಡಿಟ್. ಉಳಿಸಲು "ಹೌದು" ಎಂದು ಹೇಳಿ ಅಥವಾ ಕೆಳಗಿನ Confirm ಒತ್ತಿ.`;
+      text = `ದೃಢೀಕರಣಕ್ಕಾಗಿ ಸಾಕ್ಷಿ ದಾಖಲಾಗಿದೆ: ${enrichedEntry.customerName}, ${enrichedEntry.itemNote} ಗಾಗಿ ${amt} ಉದ್ರಿ / ಕ್ರೆಡಿಟ್. ಉಳಿಸಲು "ಹೌದು" ಎಂದು ಹೇಳಿ ಅಥವಾ ಕೆಳಗಿನ Confirm ಒತ್ತಿ.`;
       break;
     case 'kn-en':
-      text = `Confirmation ge witness record aagide: ${entry.customerName}, ${entry.itemNote} ge ${amt} credit. Save maadakke "Yes" heli athava Confirm otti.`;
+      text = `Confirmation ge witness record aagide: ${enrichedEntry.customerName}, ${enrichedEntry.itemNote} ge ${amt} credit. Save maadakke "Yes" heli athava Confirm otti.`;
       break;
     case 'te-IN':
-      text = `నిర్ధారణ కోసం సాక్షి నమోదైంది: ${entry.customerName}, ${entry.itemNote} కోసం ${amt} క్రెడిట్. సేవ్ చేయడానికి "అవును" అని చెప్పండి లేదా Confirm నొక్కండి.`;
+      text = `నిర్ధారణ కోసం సాక్షి నమోదైంది: ${enrichedEntry.customerName}, ${enrichedEntry.itemNote} కోసం ${amt} క్రెడిట్. సేవ్ చేయడానికి "అవును" అని చెప్పండి లేదా Confirm నొక్కండి.`;
       break;
     case 'ta-IN':
-      text = `உறுதிப்படுத்தலுக்காக சாட்சி பதிவு செய்யப்பட்டது: ${entry.customerName}, ${entry.itemNote} க்கு ${amt} கடன். சேமிக்க "ஆம்" என்று சொல்லுங்கள் அல்லது Confirm அழுத்தவும்.`;
+      text = `உறுதிப்படுத்தலுக்காக சாட்சி பதிவு செய்யப்பட்டது: ${enrichedEntry.customerName}, ${enrichedEntry.itemNote} க்கு ${amt} கடன். சேமிக்க "ஆம்" என்று சொல்லுங்கள் அல்லது Confirm அழுத்தவும்.`;
       break;
     case 'ml-IN':
-      text = `സ്ഥിരീകരണത്തിനായി സാക്ഷ്യം രേഖപ്പെടുത്തി: ${entry.customerName}, ${entry.itemNote} എന്നതിന് ${amt} ക്രെഡിറ്റ്. സേവ് ചെയ്യാൻ "അതെ" എന്ന് പറയുക അല്ലെങ്കിൽ Confirm അമർത്തുക.`;
+      text = `സ്ഥിരീകരണത്തിനായി സാക്ഷ്യം രേഖപ്പെടുത്തി: ${enrichedEntry.customerName}, ${enrichedEntry.itemNote} എന്നതിന് ${amt} ക്രെഡിറ്റ്. സേവ് ചെയ്യാൻ "അതെ" എന്ന് പറയുക അല്ലെങ്കിൽ Confirm അമർത്തുക.`;
       break;
     case 'hi-IN':
-      text = `पुष्टि के लिए काउंटर साक्षी दर्ज: ${entry.customerName}, ${entry.itemNote} के लिए ${amt} उधार। सेव करने के लिए "हाँ" बोलें या नीचे Confirm दबाएं।`;
+      text = `पुष्टि के लिए काउंटर साक्षी दर्ज: ${enrichedEntry.customerName}, ${enrichedEntry.itemNote} के लिए ${amt} उधार। सेव करने के लिए "हाँ" बोलें या नीचे Confirm दबाएं।`;
       break;
     default:
-      text = `Witness recorded for confirmation: ${entry.customerName}, ${amt} credit for ${entry.itemNote}. Say "Yes" to save or tap Confirm below.`;
+      text = `Witness recorded for confirmation: ${enrichedEntry.customerName}, ${amt} credit for ${enrichedEntry.itemNote}. Say "Yes" to save or tap Confirm below.`;
       break;
   }
 
@@ -200,8 +268,8 @@ export function buildKhataWitnessReply(
     spokenText: text,
     sources: [],
     trustBadge: 'local_ledger',
-    suggestedKhataEntry: entry,
-    shareText: entry.witnessSlipText,
+    suggestedKhataEntry: enrichedEntry,
+    shareText: enrichedEntry.witnessSlipText,
     shareLabel: getKhataShareLabel(lang),
     expectsFollowUp: true,
   };

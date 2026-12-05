@@ -25,6 +25,12 @@ import {
   normalizeHarvestIntentSource,
   type HarvestIntentRecord,
 } from './glutRadarRepo';
+import {
+  ensureDairyShieldTables,
+  listDairyCows,
+  type DairyCowRecord,
+  type MilkPourRecord,
+} from './dairyShieldRepo';
 import { listCropSchedules } from './cropSchedulesRepo';
 import {
   listCustomerBills,
@@ -120,6 +126,8 @@ export type BackupData = {
   safeHarvestPassports?: SafeHarvestPassport[];
   crateCustody?: CrateCustodyRecord[];
   harvestIntents?: HarvestIntentRecord[];
+  milkPours?: MilkPourRecord[];
+  dairyCows?: DairyCowRecord[];
   vaaniPreferences?: VaaniPreferences | null;
 };
 
@@ -147,7 +155,81 @@ export type BackupCounts = {
   safeHarvestPassports: number;
   crateCustody: number;
   harvestIntents: number;
+  milkPours: number;
+  dairyCows: number;
 };
+
+type MilkPourDbRow = {
+  id: string;
+  owner_id: string | null;
+  workspace_id: string | null;
+  pour_date: string | null;
+  shift: string | null;
+  animal_type: string | null;
+  litres: number | null;
+  fat: number | null;
+  snf: number | null;
+  clr: number | null;
+  rate_per_litre: number | null;
+  total_amount: number | null;
+  amcs_synced: number | null;
+  subsidy_paid: number | null;
+  society_name: string | null;
+  notes: string | null;
+  created_at: string | null;
+  updated_at: string | null;
+};
+
+function round2(n: number): number {
+  return Math.round(n * 100) / 100;
+}
+
+function safeNonNeg(raw: unknown): number {
+  const n = Number(raw);
+  return Number.isFinite(n) && n > 0 ? round2(n) : 0;
+}
+
+async function listAllMilkPoursForBackup(
+  db: SQLite.SQLiteDatabase,
+  ownerId: string | null,
+  workspaceId: string
+): Promise<MilkPourRecord[]> {
+  await ensureDairyShieldTables(db);
+  const safeWs = workspaceId?.trim() || 'default';
+  const rows = await db.getAllAsync<MilkPourDbRow>(
+    `SELECT * FROM milk_pours
+     WHERE workspace_id = ? AND (owner_id IS ? OR owner_id IS NULL)
+     ORDER BY pour_date DESC, created_at DESC`,
+    safeWs,
+    ownerId
+  );
+  const now = new Date().toISOString();
+  return rows.map(row => {
+    const litres = safeNonNeg(row.litres);
+    const rate = safeNonNeg(row.rate_per_litre);
+    const storedTotal = safeNonNeg(row.total_amount);
+    return {
+      id: row.id,
+      ownerId: row.owner_id ?? null,
+      workspaceId: row.workspace_id || 'default',
+      pourDate: (row.pour_date || '').trim() || now.slice(0, 10),
+      shift: row.shift === 'evening' ? 'evening' : 'morning',
+      animalType: row.animal_type === 'buffalo' ? 'buffalo' : 'cow',
+      litres,
+      fat: safeNonNeg(row.fat),
+      snf: safeNonNeg(row.snf),
+      clr: safeNonNeg(row.clr),
+      ratePerLitre: rate,
+      totalAmount: storedTotal > 0 ? storedTotal : round2(litres * rate),
+      amcsSynced: Number(row.amcs_synced) === 1,
+      subsidyPaid: Number(row.subsidy_paid) === 1,
+      societyName: (row.society_name || '').trim(),
+      notes: (row.notes || '').trim(),
+      createdAt: row.created_at || now,
+      updatedAt: row.updated_at || row.created_at || now,
+    };
+  });
+}
 
 export function countBackup(data: BackupData): BackupCounts {
   return {
@@ -174,6 +256,8 @@ export function countBackup(data: BackupData): BackupCounts {
     safeHarvestPassports: (data.safeHarvestPassports ?? []).length,
     crateCustody: (data.crateCustody ?? []).length,
     harvestIntents: (data.harvestIntents ?? []).length,
+    milkPours: (data.milkPours ?? []).length,
+    dairyCows: (data.dairyCows ?? []).length,
   };
 }
 
@@ -206,6 +290,8 @@ export async function buildBackup(db: SQLite.SQLiteDatabase, ownerId: string | n
     safeHarvestPassports,
     crateCustody,
     harvestIntents,
+    milkPours,
+    dairyCows,
     vaaniPreferences,
   ] = await Promise.all([
     getProfile(db, ownerId, workspaceId),
@@ -233,6 +319,8 @@ export async function buildBackup(db: SQLite.SQLiteDatabase, ownerId: string | n
     listSafeHarvestPassports(db, workspaceId),
     listCrateCustody(db, ownerId, workspaceId),
     listHarvestIntents(db, ownerId, workspaceId),
+    listAllMilkPoursForBackup(db, ownerId, workspaceId),
+    listDairyCows(db, ownerId, workspaceId),
     loadVaaniPreferences(),
   ]);
   return {
@@ -264,6 +352,8 @@ export async function buildBackup(db: SQLite.SQLiteDatabase, ownerId: string | n
     safeHarvestPassports,
     crateCustody,
     harvestIntents,
+    milkPours,
+    dairyCows,
     vaaniPreferences,
   };
 }
@@ -304,7 +394,9 @@ export function parseBackup(text: string): BackupData {
     (obj.coldStorageLots !== undefined && !Array.isArray(obj.coldStorageLots)) ||
     (obj.safeHarvestPassports !== undefined && !Array.isArray(obj.safeHarvestPassports)) ||
     (obj.crateCustody !== undefined && !Array.isArray(obj.crateCustody)) ||
-    (obj.harvestIntents !== undefined && !Array.isArray(obj.harvestIntents))
+    (obj.harvestIntents !== undefined && !Array.isArray(obj.harvestIntents)) ||
+    (obj.milkPours !== undefined && !Array.isArray(obj.milkPours)) ||
+    (obj.dairyCows !== undefined && !Array.isArray(obj.dairyCows))
   ) {
     throw new Error('invalid-shape');
   }
@@ -335,6 +427,12 @@ export function parseBackup(text: string): BackupData {
     harvestIntents: Array.isArray(obj.harvestIntents)
       ? (obj.harvestIntents as HarvestIntentRecord[])
       : [],
+    milkPours: Array.isArray(obj.milkPours)
+      ? (obj.milkPours as MilkPourRecord[])
+      : [],
+    dairyCows: Array.isArray(obj.dairyCows)
+      ? (obj.dairyCows as DairyCowRecord[])
+      : [],
     vaaniPreferences:
       obj.vaaniPreferences && typeof obj.vaaniPreferences === 'object'
         ? sanitizeVaaniPreferences(obj.vaaniPreferences)
@@ -347,6 +445,7 @@ export function parseBackup(text: string): BackupData {
 export async function restoreBackup(db: SQLite.SQLiteDatabase, data: BackupData, ownerId: string | null, workspaceId: string = 'default'): Promise<void> {
   await ensureCrateCustodyTable(db);
   await ensureHarvestIntentsTable(db);
+  await ensureDairyShieldTables(db);
   await db.withTransactionAsync(async () => {
     await db.runAsync(
       'DELETE FROM market_vegetable_items WHERE recordId IN (SELECT id FROM market_records WHERE (userId IS ?) AND workspaceId = ?)',
@@ -384,6 +483,16 @@ export async function restoreBackup(db: SQLite.SQLiteDatabase, data: BackupData,
     );
     await db.runAsync(
       'DELETE FROM harvest_intents WHERE workspace_id = ? AND (owner_id IS ? OR owner_id IS NULL)',
+      workspaceId,
+      ownerId
+    );
+    await db.runAsync(
+      'DELETE FROM milk_pours WHERE workspace_id = ? AND (owner_id IS ? OR owner_id IS NULL)',
+      workspaceId,
+      ownerId
+    );
+    await db.runAsync(
+      'DELETE FROM dairy_cows WHERE workspace_id = ? AND (owner_id IS ? OR owner_id IS NULL)',
       workspaceId,
       ownerId
     );
@@ -1066,10 +1175,84 @@ export async function restoreBackup(db: SQLite.SQLiteDatabase, data: BackupData,
         hi.createdAt || now
       );
     }
+
+    for (const pour of data.milkPours ?? []) {
+      if (!pour || typeof pour !== 'object') continue;
+      const litres = safeNonNeg(pour.litres);
+      if (litres <= 0) continue;
+      const fat = safeNonNeg(pour.fat);
+      const clr = safeNonNeg(pour.clr);
+      const rawSnf = safeNonNeg(pour.snf);
+      const snf =
+        rawSnf > 0 ? rawSnf : clr > 0 && fat > 0 ? round2(clr / 4 + 0.21 * fat + 0.36) : 0;
+      const ratePerLitre = safeNonNeg(pour.ratePerLitre);
+      const rawTotal = safeNonNeg(pour.totalAmount);
+      const totalAmount = rawTotal > 0 ? rawTotal : round2(litres * ratePerLitre);
+      const effectiveRate =
+        ratePerLitre > 0
+          ? ratePerLitre
+          : litres > 0 && totalAmount > 0
+            ? round2(totalAmount / litres)
+            : 0;
+      const createdAt = pour.createdAt || now;
+      await db.runAsync(
+        `INSERT OR REPLACE INTO milk_pours (
+           id, owner_id, workspace_id, pour_date, shift, animal_type,
+           litres, fat, snf, clr, rate_per_litre, total_amount,
+           amcs_synced, subsidy_paid, society_name, notes, created_at, updated_at
+         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        pour.id || uuidv4(),
+        ownerId,
+        workspaceId,
+        String(pour.pourDate ?? '').trim() || now.slice(0, 10),
+        pour.shift === 'evening' ? 'evening' : 'morning',
+        pour.animalType === 'buffalo' ? 'buffalo' : 'cow',
+        litres,
+        fat,
+        snf,
+        clr,
+        effectiveRate,
+        totalAmount,
+        pour.amcsSynced ? 1 : 0,
+        pour.subsidyPaid ? 1 : 0,
+        String(pour.societyName ?? '').trim(),
+        String(pour.notes ?? '').trim(),
+        createdAt,
+        pour.updatedAt || createdAt
+      );
+    }
+
+    for (const cow of data.dairyCows ?? []) {
+      const name = String(cow?.name ?? '').trim();
+      if (!name) continue;
+      const createdAt = cow.createdAt || now;
+      await db.runAsync(
+        `INSERT OR REPLACE INTO dairy_cows (
+           id, owner_id, workspace_id, name, species, breed, tag_no,
+           last_ai_date, last_heat_date, withdrawal_until_date, withdrawal_medicine,
+           notes, created_at, updated_at
+         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        cow.id || uuidv4(),
+        ownerId,
+        workspaceId,
+        name,
+        cow.species === 'buffalo' ? 'buffalo' : 'cow',
+        String(cow.breed ?? '').trim(),
+        String(cow.tagNo ?? '').trim(),
+        cow.lastAiDate ? String(cow.lastAiDate).trim() || null : null,
+        cow.lastHeatDate ? String(cow.lastHeatDate).trim() || null : null,
+        cow.withdrawalUntilDate ? String(cow.withdrawalUntilDate).trim() || null : null,
+        String(cow.withdrawalMedicine ?? '').trim(),
+        String(cow.notes ?? '').trim(),
+        createdAt,
+        cow.updatedAt || createdAt
+      );
+    }
   });
 
   if (data.vaaniPreferences) {
     await restoreVaaniPreferences(data.vaaniPreferences);
   }
+  notifyDataChanged('dairy');
   notifyDataChanged('backup');
 }

@@ -11,6 +11,7 @@ export type DataChangeScope =
   | 'crates'
   | 'phi'
   | 'glut'
+  | 'dairy'
   | 'profile'
   | 'backup'
   | 'all';

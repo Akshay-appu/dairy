@@ -1,4 +1,5 @@
 import { defaultDepositForContainer } from '../db/crateCustodyRepo';
+import { getUpiSettings } from '../services/upiService';
 import { todayDateString } from '../utils/format';
 import { parseAuctionQuery, runAuctionCopilot } from './auctionCopilot';
 import {
@@ -15,6 +16,7 @@ import {
   buildCrateReminderSlip,
 } from './crateCustodyEngine';
 import { buildCreditPassportReply } from './creditPassportEngine';
+import { handleDairyShieldQuery } from './dairyShieldEngine';
 import {
   askScopedGemini,
   type GeminiBrainResult,
@@ -41,6 +43,9 @@ import {
   localizePlaceLabel,
 } from './locationService';
 import {
+  fetchLiveAgmarknetPrices,
+  formatLiveAgmarknetReply,
+  formatLiveNearbyMarketsOverview,
   formatMandiReply,
   formatMultipleMandiReplies,
   formatNearbyMarketsOverview,
@@ -779,15 +784,38 @@ async function processVaaniQueryInLanguage(
     return buildCreditPassportReply(lang, ledgerContext, resolvedBaseLocation);
   }
 
+  // 0g. Dairy Shield (Milk Pour Passbook, FAT/SNF Slip-Doctor, AMCS Check, Cow Radar & Withdrawal Guard)
+  if (intent === 'dairy_shield') {
+    if (!skipSlotMutation) sessionMemory.lastIntent = 'dairy_shield';
+    const dairyReply = await handleDairyShieldQuery(
+      query,
+      normalized,
+      lang,
+      ledgerContext,
+      resolvedBaseLocation
+    );
+    if (!skipSlotMutation && (dairyReply.suggestedMilkPour || dairyReply.suggestedCowAlert)) {
+      setPendingSlot('finance_confirm', {}, 2);
+    }
+    if (skipSlotMutation && dairyReply.openDairyShield) {
+      return {
+        ...dairyReply,
+        openDairyShield: undefined,
+      };
+    }
+    return dairyReply;
+  }
+
   // 1. Voice Khata Witness (Zero-Dispute Counter Credit)
   if (intent === 'khata_witness') {
-    const parsedKhata = parseKhataWitnessQuery(query, lang);
+    const upiSettings = await getUpiSettings();
+    const parsedKhata = parseKhataWitnessQuery(query, lang, upiSettings);
     if (parsedKhata) {
       if (!skipSlotMutation) {
         sessionMemory.lastIntent = 'khata_witness';
         setPendingSlot('khata_confirm', { amount: parsedKhata.amount }, 2);
       }
-      return buildKhataWitnessReply(parsedKhata, lang);
+      return buildKhataWitnessReply(parsedKhata, lang, upiSettings);
     }
   }
 
@@ -1027,7 +1055,7 @@ async function processVaaniQueryInLanguage(
     }
   }
 
-  // 10. General Nearby Markets / Compare 3 Nearby Markets
+  // 10. General Nearby Markets / Compare 3 Nearby Markets (Live Agmarknet + Seamless Offline Fallback)
   if (intent === 'nearby_markets') {
     const targetLoc = askedPlace
       ? (await geocodePlaceName(askedPlace)) ?? resolvedBaseLocation
@@ -1037,6 +1065,17 @@ async function processVaaniQueryInLanguage(
 
     const u = getLocalizedUnits(lang);
     if (/compare/i.test(lowerRaw) && sessionMemory.lastCrop) {
+      const liveCompare = await fetchLiveAgmarknetPrices(targetLoc, sessionMemory.lastCrop);
+      if (liveCompare.isLive && liveCompare.records.length > 0) {
+        const text = formatLiveAgmarknetReply(liveCompare.records, lang, targetLoc);
+        return {
+          intent: 'mandi',
+          text,
+          spokenText: text,
+          sources: [{ name: u.sourceAgmarknetLive, url: 'https://data.gov.in' }],
+          trustBadge: 'agmarknet_live',
+        };
+      }
       const remembered = lookupMandiPrice(sessionMemory.lastCrop);
       if (remembered) {
         const text = formatMandiReply(remembered, lang, targetLoc);
@@ -1045,9 +1084,21 @@ async function processVaaniQueryInLanguage(
           text,
           spokenText: text,
           sources: [{ name: u.sourceNearbyApmc, url: 'https://agmarknet.gov.in' }],
-          trustBadge: 'sample_rate',
+          trustBadge: 'mandi_reference',
         };
       }
+    }
+
+    const liveOverview = await fetchLiveAgmarknetPrices(targetLoc);
+    if (liveOverview.isLive && liveOverview.records.length > 0) {
+      const text = formatLiveNearbyMarketsOverview(liveOverview.records, lang, targetLoc);
+      return {
+        intent: 'nearby_markets',
+        text,
+        spokenText: text,
+        sources: [{ name: u.sourceAgmarknetLive, url: 'https://data.gov.in' }],
+        trustBadge: 'agmarknet_live',
+      };
     }
 
     const text = formatNearbyMarketsOverview(lang, targetLoc);
@@ -1056,17 +1107,33 @@ async function processVaaniQueryInLanguage(
       text,
       spokenText: text,
       sources: [{ name: u.sourceNearbyApmc, url: 'https://agmarknet.gov.in' }],
-      trustBadge: 'sample_rate',
+      trustBadge: 'mandi_reference',
     };
   }
 
-  // 11. Crop-Specific Nearby APMC Mandi Rates + Best Net Return Highlight
+  // 11. Crop-Specific Nationwide Live Agmarknet + Nearby APMC Offline Fallback
   if (intent === 'mandi') {
     const u = getLocalizedUnits(lang);
     const targetLoc = askedPlace
       ? (await geocodePlaceName(askedPlace)) ?? resolvedBaseLocation
       : resolvedBaseLocation;
     const matches = lookupMandiPrices(`${normalized} ${query}`);
+    const cropQueryForLive = matches[0]?.crop ?? `${normalized} ${query}`;
+    const liveResult = await fetchLiveAgmarknetPrices(targetLoc, cropQueryForLive);
+    if (liveResult.isLive && liveResult.records.length > 0) {
+      sessionMemory.lastIntent = 'mandi';
+      sessionMemory.lastCrop = liveResult.records[0].crop;
+      if (askedPlace) sessionMemory.lastPlace = askedPlace;
+      const text = formatLiveAgmarknetReply(liveResult.records, lang, targetLoc);
+      return {
+        intent: 'mandi',
+        text,
+        spokenText: text,
+        sources: [{ name: u.sourceAgmarknetLive, url: 'https://data.gov.in' }],
+        trustBadge: 'agmarknet_live',
+      };
+    }
+
     if (matches.length > 0) {
       sessionMemory.lastIntent = 'mandi';
       sessionMemory.lastCrop = matches[0].crop;
@@ -1077,7 +1144,7 @@ async function processVaaniQueryInLanguage(
         text,
         spokenText: text,
         sources: [{ name: u.sourceNearbyApmc, url: 'https://agmarknet.gov.in' }],
-        trustBadge: 'sample_rate',
+        trustBadge: 'mandi_reference',
       };
     }
     const text = formatMandiPrompt(lang);
@@ -1137,6 +1204,7 @@ async function processVaaniQueryInLanguage(
   }
 
   // 14. Scoped Gemini AI Brain for open-ended agriculture/market questions & complex natural-language saves
+  await getUpiSettings();
   const geminiResult = await askScopedGemini({
     query,
     lang,

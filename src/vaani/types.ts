@@ -18,6 +18,8 @@ export type TrustBadge =
   | 'govt_source'
   | 'calculator'
   | 'sample_rate'
+  | 'agmarknet_live'
+  | 'mandi_reference'
   | 'offline_cache'
   | 'gemini_ai'
   | 'guardrail';
@@ -44,6 +46,7 @@ export type VaaniIntent =
   | 'grade_split'
   | 'credit_passport'
   | 'glut_radar'
+  | 'dairy_shield'
   | 'ambiguous'
   | 'out_of_scope';
 
@@ -89,6 +92,16 @@ export interface MandiMarketQuote {
   maxPrice: number;
 }
 
+export interface LiveAgmarknetMarketQuote {
+  market: string;
+  district: string;
+  state: string;
+  minPrice: number;
+  modalPrice: number;
+  maxPrice: number;
+  arrivalDate: string;
+}
+
 export interface MandiRecord {
   id: string;
   crop: string;
@@ -99,13 +112,20 @@ export interface MandiRecord {
   updatedAt: string;
   /** Default primary market fields kept for backward compatibility */
   market: string;
+  district?: string;
   state: string;
+  arrivalDate?: string;
   minPrice: number;
   modalPrice: number;
   maxPrice: number;
+  sourceType?: 'agmarknet_live' | 'mandi_reference';
   /** Per-APMC quotes across South Indian markets */
   quotes: MandiMarketQuote[];
+  /** Optional live Agmarknet nationwide quotes */
+  liveMarkets?: LiveAgmarknetMarketQuote[];
 }
+
+export type MandiPriceRecord = MandiRecord;
 
 export interface SuggestedReminder {
   title: string;
@@ -237,6 +257,37 @@ export interface VaaniLocation {
   updatedAtIso: string;
 }
 
+export interface SuggestedMilkPour {
+  pourDate: string;
+  shift: 'morning' | 'evening';
+  animalType: 'cow' | 'buffalo';
+  litres: number;
+  fat: number;
+  snf: number;
+  clr: number;
+  ratePerLitre: number;
+  totalAmount: number;
+  diagnosisHeadline: string;
+  diagnosisSeverity: 'good' | 'caution' | 'alert';
+  activeWithdrawalWarning?: string;
+  notes: string;
+}
+
+export interface SuggestedCowAlert {
+  action: 'withdrawal' | 'ai_heat';
+  cowName: string;
+  species: 'cow' | 'buffalo';
+  eventDate: string;
+  withdrawalDays?: number;
+  withdrawalUntilDate?: string;
+  medicineName?: string;
+  repeatHeatDate?: string;
+  pregnancyCheckDate?: string;
+  dryOffDate?: string;
+  calvingDate?: string;
+  summaryText: string;
+}
+
 export interface VaaniReply {
   intent: VaaniIntent;
   text: string;
@@ -253,7 +304,10 @@ export interface VaaniReply {
   suggestedGradeSplit?: SuggestedGradeSplitCard;
   suggestedCreditPassport?: SuggestedCreditPassportCard;
   suggestedGlutCard?: SuggestedGlutCard;
+  suggestedMilkPour?: SuggestedMilkPour;
+  suggestedCowAlert?: SuggestedCowAlert;
   openNegotiationBridge?: { buyerLang?: VaaniLang | null };
+  openDairyShield?: boolean;
   auditStatus?: PattiAuditStatus;
   pattiAudit?: PattiAuditInfo;
   shareText?: string;
@@ -283,6 +337,8 @@ export interface ChatMessage {
   suggestedGradeSplit?: SuggestedGradeSplitCard;
   suggestedCreditPassport?: SuggestedCreditPassportCard;
   suggestedGlutCard?: SuggestedGlutCard;
+  suggestedMilkPour?: SuggestedMilkPour;
+  suggestedCowAlert?: SuggestedCowAlert;
   auditStatus?: PattiAuditStatus;
   pattiAudit?: PattiAuditInfo;
   shareText?: string;

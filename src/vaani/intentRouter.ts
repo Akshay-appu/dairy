@@ -1,6 +1,7 @@
 import { hasAuctionCopilotSignal } from './auctionCopilot';
 import { hasCrateCustodySignal } from './crateCustodyEngine';
 import { hasCreditPassportSignal } from './creditPassportEngine';
+import { hasDairyShieldSignal } from './dairyShieldEngine';
 import { hasGlutRadarSignal } from './glutRadarEngine';
 import { hasGradeSplitSignal } from './gradeSplitSimulator';
 import { hasKhataWitnessSignal } from './khataWitness';
@@ -110,6 +111,11 @@ export function detectIntent(query: string): VaaniIntent {
   // 0f. Phase 2: Voice-Built Bank & KCC 6-Month Credit Passport
   if (hasCreditPassportSignal(normalized, raw)) {
     return 'credit_passport';
+  }
+
+  // 0g. Dairy Shield (Milk Pour Passbook, FAT/SNF Slip-Doctor, AMCS Check, Cow Radar & Withdrawal Guard)
+  if (hasDairyShieldSignal(normalized, raw)) {
+    return 'dairy_shield';
   }
 
   // 1. Voice Khata Witness (counter credit entry with customer + amount)

@@ -3,6 +3,7 @@ import { Platform, StyleSheet, Text, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { PrimaryButton, SecondaryButton } from '../components/Buttons';
 import { AppLanguageDropdown } from '../components/LanguageDropdown';
+import { ShopUpiSetupCard } from '../components/ShopUpiSetupCard';
 import { BackupCounts, BackupData } from '../db/backupRepo';
 import { Workspace } from '../db/workspacesRepo';
 import { Copy, Language } from '../i18n/copy';
@@ -89,6 +90,9 @@ export function MoreScreen({
         variant="field"
         label={t.language}
       />
+
+      <ShopUpiSetupCard variant="card" />
+
       <View style={shared.tipCard}>
         <Text style={shared.tipTitle}>{t.privacyTitle}</Text>
         <Text style={shared.tipText}>{t.privacyText}</Text>

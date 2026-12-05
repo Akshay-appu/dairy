@@ -15,6 +15,13 @@ import {
   type SafeHarvestPassport,
 } from '../db/passportRepo';
 import type { Copy, Language } from '../i18n/copy';
+import { languageToVaaniLang } from '../i18n/LanguageContext';
+import {
+  buildUpiPayUri,
+  formatUpiPaymentSection,
+  getUpiUiStrings,
+} from './upiService';
+import type { VaaniLang } from '../vaani/types';
 import {
   formatReturnDeadlineDisplay,
   type ResolvedShopIdentity,
@@ -104,12 +111,59 @@ export function printHtmlOnWeb(html: string): void {
   }
 }
 
+function resolveVaaniLangFromLocale(locale: string, fallback: Language = 'en'): VaaniLang {
+  const lower = (locale || '').toLowerCase();
+  if (lower.startsWith('kn')) return 'kn-IN';
+  if (lower.startsWith('te')) return 'te-IN';
+  if (lower.startsWith('ta')) return 'ta-IN';
+  if (lower.startsWith('ml')) return 'ml-IN';
+  if (lower.startsWith('hi')) return 'hi-IN';
+  return languageToVaaniLang(fallback);
+}
+
+function resolveBillUpiPayAmount(bill: SharedCustomerBillPayload): number {
+  if (bill.paymentMode === 'partial' && (bill.paidAmount ?? 0) > 0) {
+    return bill.paidAmount ?? 0;
+  }
+  if (bill.paymentMode === 'udhaar' && (bill.balanceDue ?? 0) > 0) {
+    return bill.balanceDue ?? 0;
+  }
+  return bill.totalAmount;
+}
+
 export function buildCustomerBillHtml(
   bill: SharedCustomerBillPayload,
   locale: string,
   t: Copy,
-  language: Language = 'en'
+  language: Language = 'en',
+  vaaniLang?: VaaniLang
 ): string {
+  const activeVaaniLang = vaaniLang ?? languageToVaaniLang(language);
+  const upiUi = getUpiUiStrings(activeVaaniLang);
+  const upiPayAmount = resolveBillUpiPayAmount(bill);
+  const upiPayUri =
+    bill.upiId?.trim() && upiPayAmount > 0
+      ? buildUpiPayUri({
+          upiId: bill.upiId,
+          payeeName: bill.shopName,
+          amount: upiPayAmount,
+          note: bill.billCode,
+        })
+      : '';
+  const upiPaymentBoxHtml = upiPayUri
+    ? `<div style="margin-top:14px;padding:12px 14px;border-radius:10px;background:#F0FDF4;border:1.5px solid #86EFAC;color:#14532D;">
+         <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:6px;">
+           <span style="font-size:12px;font-weight:800;text-transform:uppercase;color:#15803D;">${escapeHtml(upiUi.payDirectHeading)}</span>
+           <span style="display:inline-block;background:#DCFCE7;color:#15803D;border:1px solid #86EFAC;border-radius:999px;padding:2px 8px;font-size:10px;font-weight:800;">${escapeHtml(upiUi.zeroFeeBadge)}</span>
+         </div>
+         <div style="font-size:13px;font-weight:700;">${escapeHtml(upiUi.upiIdShortLabel)}: ${escapeHtml(bill.upiId)}</div>
+         <div style="font-size:11px;color:#166534;margin-top:2px;">${escapeHtml(upiUi.zeroFeeNote)}</div>
+         <div style="margin-top:8px;">
+           <a href="${escapeHtml(upiPayUri)}" style="display:inline-block;background:#1B5E20;color:#FFFFFF;text-decoration:none;font-size:12px;font-weight:800;padding:7px 12px;border-radius:8px;">${escapeHtml(upiUi.payNowLinkLabel)} (${escapeHtml(formatINR(upiPayAmount))})</a>
+         </div>
+         <div style="font-size:10px;color:#475569;margin-top:5px;word-break:break-all;">${escapeHtml(upiPayUri)}</div>
+       </div>`
+    : '';
   const rowsHtml = bill.items
     .map(
       (it, idx) => `
@@ -268,6 +322,7 @@ export function buildCustomerBillHtml(
       </div>
       ${paymentSummaryHtml}
       ${walletSummaryHtml}
+      ${upiPaymentBoxHtml}
     </div>
     <div class="ftr">${escapeHtml(t.webReceiptPoweredBy)}</div>
   </div>
@@ -279,9 +334,10 @@ export async function shareCustomerBillPdf(
   bill: SharedCustomerBillPayload,
   locale: string,
   t: Copy,
-  language: Language = 'en'
+  language: Language = 'en',
+  vaaniLang?: VaaniLang
 ): Promise<void> {
-  const html = buildCustomerBillHtml(bill, locale, t, language);
+  const html = buildCustomerBillHtml(bill, locale, t, language, vaaniLang);
 
   if (Platform.OS === 'web') {
     printHtmlOnWeb(html);
@@ -330,8 +386,10 @@ export function buildCustomerBillWhatsAppUrl(params: {
   billQrUrl: string;
   locale: string;
   t: Copy;
+  vaaniLang?: VaaniLang;
 }): string {
-  const { phone, bill, billQrUrl, locale, t } = params;
+  const { phone, bill, billQrUrl, locale, t, vaaniLang } = params;
+  const activeVaaniLang = vaaniLang ?? resolveVaaniLangFromLocale(locale);
   const lines: string[] = [
     bill.shopName,
     `${t.billNumberLabel}: ${bill.billCode}`,
@@ -388,6 +446,23 @@ export function buildCustomerBillWhatsAppUrl(params: {
     ((bill.walletUsed ?? 0) > 0 || (bill.walletCredited ?? 0) > 0)
   ) {
     lines.push(`${t.walletUpdatedBalanceLabel}: ${formatINR(bill.walletBalanceAfter)}`);
+  }
+
+  const upiPayAmount = resolveBillUpiPayAmount(bill);
+  if (bill.upiId?.trim() && upiPayAmount > 0) {
+    const upiSection = formatUpiPaymentSection(
+      {
+        upiId: bill.upiId,
+        payeeName: bill.shopName,
+        amount: upiPayAmount,
+        note: bill.billCode,
+      },
+      activeVaaniLang
+    );
+    if (upiSection) {
+      lines.push('');
+      lines.push(upiSection);
+    }
   }
 
   if (billQrUrl) {

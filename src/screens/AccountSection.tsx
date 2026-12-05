@@ -24,7 +24,14 @@ import { useSync } from '../hooks/useSync';
 import { useFarmProfile } from '../hooks/useFarmProfile';
 import { FormField, VoiceTextInput } from '../components/FormField';
 import { OwnerLockModal, type OwnerLockModalMode } from '../components/OwnerLockModal';
+import { ShopUpiSetupCard } from '../components/ShopUpiSetupCard';
 import { Copy, Language } from '../i18n/copy';
+import { useActiveLanguage } from '../i18n/LanguageContext';
+import {
+  getUpiUiStrings,
+  saveUpiSettings,
+  validateUpiId,
+} from '../services/upiService';
 import {
   getBiometricAvailabilityStatus,
   getOwnerLockConfig,
@@ -158,6 +165,9 @@ export function AccountSection({
   const [scanner3Uri, setScanner3Uri] = useState<string | null>(null);
   const [savingPayment, setSavingPayment] = useState(false);
   const [paymentSavedMsg, setPaymentSavedMsg] = useState('');
+  const [paymentErrorMsg, setPaymentErrorMsg] = useState('');
+  const { vaaniLang } = useActiveLanguage();
+  const upiUi = getUpiUiStrings(vaaniLang);
   const [syncedPaymentProfile, setSyncedPaymentProfile] = useState<typeof profile extends undefined ? null : (NonNullable<typeof profile>['profile'] | undefined)>(undefined);
 
   // Owner Security & Lock state
@@ -270,8 +280,18 @@ export function AccountSection({
   };
 
   const handleSavePaymentSetup = async () => {
+    setPaymentErrorMsg('');
+    const cleanUpi = upiIdDraft.trim();
+    if (cleanUpi && !validateUpiId(cleanUpi)) {
+      setPaymentErrorMsg(upiUi.invalidUpiError);
+      return;
+    }
+    await saveUpiSettings({
+      upiId: cleanUpi,
+      payeeName: shopNameDraft.trim() || ownerNameDraft.trim() || loadedProfile?.farmName || '',
+    });
     await commitPaymentSettings({
-      upiId: upiIdDraft.trim() || null,
+      upiId: cleanUpi || null,
       paymentScanner1Uri: scanner1Uri,
       paymentScanner2Uri: scanner2Uri,
       paymentScanner3Uri: scanner3Uri,
@@ -994,6 +1014,29 @@ export function AccountSection({
         )}
       </View>
 
+      {/* 2b. Shop UPI Payment Setup Card (0% Fee Direct UPI) */}
+      <ShopUpiSetupCard
+        variant="card"
+        defaultPayeeName={shopNameDraft || loadedProfile?.shopName || loadedProfile?.farmName || ''}
+        onSaved={async (saved) => {
+          setUpiIdDraft(saved.upiId);
+          if (saved.payeeName && !shopNameDraft.trim()) {
+            setShopNameDraft(saved.payeeName);
+          }
+          if (profile) {
+            await profile.savePaymentSettings({
+              upiId: saved.upiId || null,
+              paymentScanner1Uri: scanner1Uri,
+              paymentScanner2Uri: scanner2Uri,
+              paymentScanner3Uri: scanner3Uri,
+              shopName: saved.payeeName || shopNameDraft.trim() || null,
+              ownerName: ownerNameDraft.trim() || null,
+              shopPhone: shopPhoneDraft.trim() || null,
+            });
+          }
+        }}
+      />
+
       {/* 3. Owner Payment & 3 Scanner Setup Card */}
       {profile && (
         <View style={[styles.card, { marginTop: 14 }]}>
@@ -1121,6 +1164,7 @@ export function AccountSection({
               onChangeText={v => {
                 setUpiIdDraft(v);
                 if (paymentSavedMsg) setPaymentSavedMsg('');
+                if (paymentErrorMsg) setPaymentErrorMsg('');
               }}
               autoCapitalize="none"
               autoCorrect={false}
@@ -1147,6 +1191,13 @@ export function AccountSection({
               </>
             )}
           </TouchableOpacity>
+
+          {!!paymentErrorMsg && (
+            <View style={[styles.errorBox, { marginTop: 10 }]}>
+              <Ionicons name="alert-circle" size={15} color={DANGER} style={{ marginRight: 6 }} />
+              <Text style={styles.errorBoxText}>{paymentErrorMsg}</Text>
+            </View>
+          )}
 
           {!!paymentSavedMsg && (
             <View style={[styles.infoBox, { marginTop: 10 }]}>

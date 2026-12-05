@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   ActivityIndicator,
   Image,
@@ -18,21 +18,32 @@ import type { CustomerBill } from '../db/customerBillsRepo';
 import type { FarmProfile } from '../db/schema';
 import { useStopVoiceOnHide } from '../hooks/useVoiceInput';
 import type { Copy, Language } from '../i18n/copy';
+import { useActiveLanguage } from '../i18n/LanguageContext';
+import { getSpeechLocale } from '../i18n/languageUtils';
 import {
   buildCustomerBillWhatsAppUrl,
   normalizeWhatsAppPhone,
   shareCustomerBillPdf,
 } from '../services/billPdf';
+import {
+  buildUpiPayUri,
+  getCachedUpiSettings,
+  getUpiSettings,
+  getUpiUiStrings,
+  resolveEffectiveUpiSettings,
+  subscribeUpiSettings,
+  type UpiSettings,
+} from '../services/upiService';
 import { DANGER, GREEN, INK, LIGHT_GREEN, MUTED } from '../theme';
 import {
   buildCustomerBillQrUrl,
-  buildUpiPaymentUri,
   formatReturnDeadlineDisplay,
   resolveShopIdentity,
   type SharedCustomerBillPayload,
 } from '../utils/billing';
 import { formatINR, formatShortDate } from '../utils/format';
 import { VoiceTextInput } from './FormField';
+import { ShopUpiSetupCard } from './ShopUpiSetupCard';
 
 type QrTab = 'pay' | 'pdf';
 type PaySource = 'upi' | 'scanner1' | 'scanner2' | 'scanner3';
@@ -62,10 +73,32 @@ export function BillQrModal({
   onPaymentDone: (bill: CustomerBill) => void | Promise<void>;
   onCancelBill: (bill: CustomerBill) => void | Promise<void>;
 }) {
-  const locale = language === 'kn' ? 'kn-IN' : language === 'hi' ? 'hi-IN' : 'en-IN';
+  const { vaaniLang } = useActiveLanguage();
+  const upiUi = getUpiUiStrings(vaaniLang);
+  const locale = getSpeechLocale(language);
   useStopVoiceOnHide(visible);
-  const upiId = farmProfile?.upiId?.trim() || '';
+  const [storedUpi, setStoredUpi] = useState<UpiSettings>(() => getCachedUpiSettings());
+
+  useEffect(() => {
+    let alive = true;
+    void getUpiSettings().then((s) => {
+      if (alive) setStoredUpi(s);
+    });
+    const unsub = subscribeUpiSettings((s) => {
+      if (alive) setStoredUpi(s);
+    });
+    return () => {
+      alive = false;
+      unsub();
+    };
+  }, [visible]);
+
   const { shopName, ownerName, shopPhone } = resolveShopIdentity(farmProfile, workspaceName);
+  const effectiveUpi = useMemo(
+    () => resolveEffectiveUpiSettings(storedUpi, farmProfile, shopName),
+    [farmProfile, shopName, storedUpi]
+  );
+  const upiId = effectiveUpi.upiId;
 
   const scanner1Uri = farmProfile?.paymentScanner1Uri ?? null;
   const scanner2Uri = farmProfile?.paymentScanner2Uri ?? null;
@@ -126,13 +159,16 @@ export function BillQrModal({
 
   const upiUri = useMemo(() => {
     if (!bill || !upiId || upiCollectAmount <= 0) return '';
-    return buildUpiPaymentUri({
+    const note = effectiveUpi.defaultNote
+      ? `${effectiveUpi.defaultNote} ${bill.billCode}`.trim()
+      : bill.billCode;
+    return buildUpiPayUri({
       upiId,
-      payeeName: shopName,
+      payeeName: effectiveUpi.payeeName || shopName,
       amount: upiCollectAmount,
-      note: bill.billCode,
+      note,
     });
-  }, [bill, shopName, upiCollectAmount, upiId]);
+  }, [bill, effectiveUpi.defaultNote, effectiveUpi.payeeName, shopName, upiCollectAmount, upiId]);
 
   const billPayload = useMemo<SharedCustomerBillPayload | null>(() => {
     if (!bill) return null;
@@ -189,7 +225,7 @@ export function BillQrModal({
     setShareFeedback('');
     setSharingPdf(true);
     try {
-      await shareCustomerBillPdf(billPayload, locale, t, language);
+      await shareCustomerBillPdf(billPayload, locale, t, language, vaaniLang);
       setShareFeedback(t.billWhatsappShareSuccess);
     } catch (err) {
       setShareError(err instanceof Error && err.message ? err.message : t.exportErrorGeneric);
@@ -208,6 +244,7 @@ export function BillQrModal({
         billQrUrl,
         locale,
         t,
+        vaaniLang,
       });
       if (Platform.OS === 'web' && typeof window !== 'undefined') {
         window.open(waUrl, '_blank', 'noopener,noreferrer');
@@ -442,9 +479,13 @@ export function BillQrModal({
 
                 {effectivePaySource === 'upi' && upiUri ? (
                   <View style={styles.qrFrame}>
+                    <View style={styles.zeroFeeBadge}>
+                      <Ionicons name="shield-checkmark" size={13} color="#15803D" />
+                      <Text style={styles.zeroFeeBadgeText}>{upiUi.zeroFeeBadge}</Text>
+                    </View>
                     <QRCode
                       value={upiUri}
-                      size={216}
+                      size={212}
                       backgroundColor="#FFFFFF"
                       color="#111827"
                       ecl="M"
@@ -453,6 +494,7 @@ export function BillQrModal({
                       <Ionicons name="at-outline" size={14} color={GREEN} />
                       <Text style={styles.upiPillText}>{upiId}</Text>
                     </View>
+                    <Text style={styles.zeroFeeSubText}>{upiUi.zeroFeeNote}</Text>
                   </View>
                 ) : activeScanner ? (
                   <View style={styles.qrFrame}>
@@ -468,33 +510,91 @@ export function BillQrModal({
                         {upiId ? ` · ${upiId}` : ''}
                       </Text>
                     </View>
+                    {!upiId && (
+                      <ShopUpiSetupCard
+                        variant="inline"
+                        langOverride={vaaniLang}
+                        defaultPayeeName={shopName}
+                        onSaved={() => setPaySource('upi')}
+                      />
+                    )}
                   </View>
                 ) : (
                   <View style={styles.emptySetupBox}>
-                    <Ionicons name="alert-circle-outline" size={30} color="#B45309" />
+                    <Ionicons name="qr-code-outline" size={28} color={GREEN} />
                     <Text style={styles.emptySetupText}>{t.billQrUpiNotConfigured}</Text>
+                    <ShopUpiSetupCard
+                      variant="inline"
+                      langOverride={vaaniLang}
+                      defaultPayeeName={shopName}
+                      onSaved={() => setPaySource('upi')}
+                    />
                   </View>
                 )}
 
-                <Text style={styles.hintText}>{t.billQrScanToPayHint}</Text>
+                <Text style={styles.hintText}>
+                  {effectivePaySource === 'upi' && upiUri ? upiUi.scanAnyUpiAppHint : t.billQrScanToPayHint}
+                </Text>
               </>
             ) : (
               <>
-                <View style={styles.qrFrame}>
-                  {billQrUrl ? (
-                    <QRCode
-                      value={billQrUrl}
-                      size={216}
-                      backgroundColor="#FFFFFF"
-                      color="#111827"
-                      ecl="L"
-                    />
-                  ) : null}
-                  <View style={styles.upiPill}>
-                    <Ionicons name="globe-outline" size={14} color={GREEN} />
-                    <Text style={styles.upiPillText}>app.bhoomishakti.in</Text>
+                {upiUri ? (
+                  <View style={styles.pairedQrRow}>
+                    <View style={styles.pairedQrCard}>
+                      <View style={styles.zeroFeeBadge}>
+                        <Ionicons name="flash" size={11} color="#15803D" />
+                        <Text style={styles.zeroFeeBadgeText}>{upiUi.zeroFeeBadge}</Text>
+                      </View>
+                      <Text style={styles.pairedQrHeading}>{upiUi.dynamicQrPairedTitle}</Text>
+                      <QRCode
+                        value={upiUri}
+                        size={140}
+                        backgroundColor="#FFFFFF"
+                        color="#111827"
+                        ecl="M"
+                      />
+                      <Text style={styles.pairedQrMeta} numberOfLines={1}>
+                        {formattedCollect} · {upiId}
+                      </Text>
+                    </View>
+
+                    <View style={styles.pairedQrCard}>
+                      <View style={styles.pdfBadge}>
+                        <Ionicons name="document-text-outline" size={11} color={GREEN} />
+                        <Text style={styles.pdfBadgeText}>{upiUi.pdfBillQrTitle}</Text>
+                      </View>
+                      <Text style={styles.pairedQrHeading}>{bill.billCode}</Text>
+                      {billQrUrl ? (
+                        <QRCode
+                          value={billQrUrl}
+                          size={140}
+                          backgroundColor="#FFFFFF"
+                          color="#111827"
+                          ecl="L"
+                        />
+                      ) : null}
+                      <Text style={styles.pairedQrMeta} numberOfLines={1}>
+                        app.bhoomishakti.in
+                      </Text>
+                    </View>
                   </View>
-                </View>
+                ) : (
+                  <View style={styles.qrFrame}>
+                    {billQrUrl ? (
+                      <QRCode
+                        value={billQrUrl}
+                        size={216}
+                        backgroundColor="#FFFFFF"
+                        color="#111827"
+                        ecl="L"
+                      />
+                    ) : null}
+                    <View style={styles.upiPill}>
+                      <Ionicons name="globe-outline" size={14} color={GREEN} />
+                      <Text style={styles.upiPillText}>app.bhoomishakti.in</Text>
+                    </View>
+                  </View>
+                )}
 
                 <Text style={styles.hintText}>{t.billQrPdfHint}</Text>
 
@@ -1230,5 +1330,72 @@ const styles = StyleSheet.create({
     fontSize: 11,
     fontWeight: '800',
     color: '#0F766E',
+  },
+  zeroFeeBadge: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    backgroundColor: '#DCFCE7',
+    borderWidth: 1,
+    borderColor: '#86EFAC',
+    borderRadius: 999,
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+  },
+  zeroFeeBadgeText: {
+    fontSize: 11,
+    fontWeight: '800',
+    color: '#15803D',
+  },
+  zeroFeeSubText: {
+    fontSize: 11,
+    fontWeight: '600',
+    color: '#166534',
+    textAlign: 'center',
+  },
+  pairedQrRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    justifyContent: 'center',
+    gap: 10,
+    width: '100%',
+  },
+  pairedQrCard: {
+    flex: 1,
+    minWidth: 165,
+    alignItems: 'center',
+    gap: 7,
+    backgroundColor: '#FFFFFF',
+    borderWidth: 1.5,
+    borderColor: '#CBE0CF',
+    borderRadius: 16,
+    padding: 12,
+  },
+  pairedQrHeading: {
+    fontSize: 12,
+    fontWeight: '800',
+    color: INK,
+  },
+  pairedQrMeta: {
+    fontSize: 10,
+    fontWeight: '700',
+    color: MUTED,
+    textAlign: 'center',
+  },
+  pdfBadge: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    backgroundColor: LIGHT_GREEN,
+    borderWidth: 1,
+    borderColor: '#A5D6A7',
+    borderRadius: 999,
+    paddingHorizontal: 9,
+    paddingVertical: 3,
+  },
+  pdfBadgeText: {
+    fontSize: 10,
+    fontWeight: '800',
+    color: GREEN,
   },
 });

@@ -300,6 +300,66 @@ export async function scheduleVaaniSprayReminder(
   }
 }
 
+/**
+ * Schedules a one-shot local Dairy Shield cow milestone alarm (Repeat Heat Day 19-21,
+ * Pregnancy Check Day 60, Dry-Off Day 210, Calving Prep Day 275) at 6:30 AM.
+ */
+export async function scheduleDairyCowReminder(params: {
+  identifier: string;
+  title: string;
+  body: string;
+  targetDateYmd: string;
+}): Promise<VaaniReminderScheduleResult> {
+  const target = parseLocalDate(params.targetDateYmd);
+  target.setHours(6, 30, 0, 0);
+
+  // If the target morning has already passed today, schedule 1 minute from now only if same day, else tomorrow 6:30 AM
+  if (target.getTime() <= Date.now()) {
+    const tomorrow = new Date();
+    tomorrow.setDate(tomorrow.getDate() + 1);
+    tomorrow.setHours(6, 30, 0, 0);
+    target.setTime(tomorrow.getTime());
+  }
+
+  if (Platform.OS === 'web') {
+    return { scheduled: false, isWebFallback: true, scheduledFor: target };
+  }
+
+  try {
+    const granted = await requestNotificationPermissions();
+    if (!granted) {
+      return { scheduled: false, permissionDenied: true };
+    }
+
+    await setupNotificationChannels();
+    await Notifications.cancelScheduledNotificationAsync(params.identifier).catch(() => {});
+
+    await Notifications.scheduleNotificationAsync({
+      identifier: params.identifier,
+      content: {
+        title: params.title,
+        body: params.body,
+        sound: FARM_ALARM_SOUND,
+        priority: Notifications.AndroidNotificationPriority.MAX,
+        vibrate: ALARM_VIBRATION_PATTERN,
+        interruptionLevel: 'timeSensitive',
+        color: '#1B5E20',
+        data: { type: 'dairy_cow_milestone', targetDate: params.targetDateYmd },
+      },
+      trigger: {
+        type: Notifications.SchedulableTriggerInputTypes.DATE,
+        date: target,
+        channelId: FARM_ALARMS_CHANNEL_ID,
+      },
+    });
+
+    return { scheduled: true, scheduledFor: target };
+  } catch (err) {
+    console.warn('Failed to schedule Dairy Shield cow milestone reminder:', err);
+    return { scheduled: false };
+  }
+}
+
 export async function isMandiAlarmEnabled(): Promise<boolean> {
   try {
     const value = await AsyncStorage.getItem(MANDI_ALARM_ENABLED_KEY);
