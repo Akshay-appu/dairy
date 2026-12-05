@@ -389,3 +389,135 @@ export async function translateTradeUtteranceWithGemini(params: {
     clearTimeout(timer);
   }
 }
+
+export interface CowDungVisionResult {
+  score: 1 | 2 | 3 | 4 | 5;
+  undigestedGrain: boolean;
+  summary: string;
+  actionTip: string;
+}
+
+const DUNG_VISION_TIMEOUT_MS = 9000;
+
+/**
+ * Multimodal Gemini Vision cow-dung consistency scorer (1-5) & undigested-grain detector.
+ * Uses a strict 9-second AbortController timeout and returns `null` whenever unconfigured,
+ * offline, timed out, rate-limited, or malformed so callers fall back seamlessly to the
+ * 100% offline 1-5 visual selector.
+ */
+export async function analyzeCowDungPhotoWithGemini(
+  base64Image: string,
+  mimeType: string,
+  lang: VaaniLang
+): Promise<CowDungVisionResult | null> {
+  const { apiKey, proxyUrl, model } = getGeminiConfig();
+  if (!apiKey && !proxyUrl) return null;
+
+  const cleanBase64 = base64Image.replace(/^data:[^;]+;base64,/, '').trim();
+  if (!cleanBase64) return null;
+  const safeMime = mimeType && mimeType.startsWith('image/') ? mimeType : 'image/jpeg';
+  const langRule = LANG_INSTRUCTIONS[lang] || LANG_INSTRUCTIONS['en-IN'];
+
+  const systemInstruction = [
+    'You are an Indian rural dairy cattle nutritionist scoring fresh cow/buffalo dung (manure) photos on the standard 1-to-5 dairy manure scoring scale.',
+    'STRICT SCOPE: Analyze ONLY cattle/buffalo dung consistency and visible undigested grain/fiber particles. If the image is clearly not cattle manure, still pick the closest conservative score (3) and politely advise retaking a clear close-up photo of fresh dung in daylight.',
+    'SCORING SCALE: 1 = watery/liquid diarrhea (urgent vet check), 2 = loose/runny splashy pat (<1.5 cm, lush green excess or early rumen acidosis/SARA), 3 = ideal soft dome (~2 cm pad with concentric rings, optimal digestion), 4 = thick/stiff stacked (>3 cm, low water or protein/green fodder), 5 = hard firm stacked balls (dehydration/dry-straw imbalance).',
+    `LANGUAGE RULE: ${langRule}`,
+    'VOICE-FRIENDLY STYLE: Keep "summary" (1-2 short sentences) and "actionTip" (1-2 short practical village dairy steps) smooth to read aloud with ZERO emojis and ZERO markdown symbols.',
+    'RETURN STRICT JSON ONLY matching this exact schema:',
+    '{"score":1,"undigestedGrain":false,"summary":"...","actionTip":"..."}',
+  ].join('\n');
+
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), DUNG_VISION_TIMEOUT_MS);
+
+  try {
+    let response: Response;
+    if (proxyUrl) {
+      response = await fetch(proxyUrl, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          mode: 'dung_vision',
+          lang,
+          mimeType: safeMime,
+          base64Image: cleanBase64,
+          systemInstruction,
+          model,
+        }),
+        signal: controller.signal,
+      });
+    } else {
+      const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`;
+      response = await fetch(endpoint, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'x-goog-api-key': apiKey,
+        },
+        body: JSON.stringify({
+          systemInstruction: {
+            parts: [{ text: systemInstruction }],
+          },
+          contents: [
+            {
+              role: 'user',
+              parts: [
+                {
+                  inlineData: {
+                    mimeType: safeMime,
+                    data: cleanBase64,
+                  },
+                },
+                {
+                  text: 'Score this cattle dung photo from 1 to 5, check for undigested grain, and return strict JSON.',
+                },
+              ],
+            },
+          ],
+          generationConfig: {
+            temperature: 0.15,
+            maxOutputTokens: 320,
+            responseMimeType: 'application/json',
+          },
+        }),
+        signal: controller.signal,
+      });
+    }
+
+    if (!response.ok) return null;
+    const data = (await response.json()) as Record<string, unknown>;
+
+    let rawJsonText = '';
+    if (typeof data.score === 'number' && typeof data.summary === 'string') {
+      rawJsonText = JSON.stringify(data);
+    } else {
+      const candidates = Array.isArray(data.candidates)
+        ? (data.candidates as { content?: { parts?: { text?: string }[] } }[])
+        : [];
+      rawJsonText =
+        candidates[0]?.content?.parts?.find((part) => typeof part?.text === 'string')?.text || '';
+    }
+    if (!rawJsonText) return null;
+
+    const parsed = JSON.parse(extractJsonString(rawJsonText)) as Record<string, unknown>;
+    const rawScore = Math.round(Number(parsed.score));
+    if (!Number.isFinite(rawScore) || rawScore < 1 || rawScore > 5) return null;
+    const score = rawScore as 1 | 2 | 3 | 4 | 5;
+    const undigestedGrain = Boolean(parsed.undigestedGrain);
+    const summary = typeof parsed.summary === 'string' ? parsed.summary.trim() : '';
+    const actionTip = typeof parsed.actionTip === 'string' ? parsed.actionTip.trim() : '';
+    if (!summary || !actionTip) return null;
+
+    return {
+      score,
+      undigestedGrain,
+      summary,
+      actionTip,
+    };
+  } catch {
+    return null;
+  } finally {
+    clearTimeout(timer);
+  }
+}

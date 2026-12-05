@@ -15,22 +15,36 @@ import {
   View,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
+import * as ImagePicker from 'expo-image-picker';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import * as SQLite from 'expo-sqlite';
 import {
+  addDairyDungCheck,
+  addDairyWeightLog,
   addMilkPour,
   DEFAULT_GOVT_SUBSIDY_PER_LITRE,
   deleteDairyCow,
+  deleteDairyDungCheck,
+  deleteDairyWeightLog,
   deleteMilkPour,
+  getActiveChillSession,
   listDairyCows,
+  listDairyDungChecks,
+  listDairyWeightLogs,
   listMilkPours,
   loadDairyPrefs,
   saveDairyPrefs,
+  startDairyChillSession,
   toggleMilkPourAmcsSynced,
+  updateDairyChillSession,
   upsertDairyCow,
+  type DairyChillSessionRecord,
   type DairyCowRecord,
+  type DairyDungCheckRecord,
   type DairyPrefs,
   type DairySpecies,
+  type DairyWeightLogRecord,
+  type DungScore,
   type MilkPourRecord,
   type MilkShift,
 } from '../db/dairyShieldRepo';
@@ -42,6 +56,24 @@ import { DANGER, GREEN, INK, LIGHT_GREEN, MUTED } from '../theme';
 import { sanitizeTypedPrice } from '../utils/billing';
 import { formatINR, todayDateString } from '../utils/format';
 import { shareTextMessage } from '../utils/share';
+import {
+  clearColostrumTimer,
+  computeChillCountdownState,
+  computeColostrumRemaining,
+  computeLactationStaggerForecast,
+  computeSafeChillMinutes,
+  computeSchaefferWeight,
+  evaluateDungScore,
+  evaluateGreenGuardFodder,
+  evaluateTransition42Cows,
+  fetchRecentRainfallContext,
+  loadColostrumTimer,
+  scheduleChillClockWarning,
+  startColostrumTimer,
+  type ColostrumTimerState,
+  type GreenGuardFodderType,
+  type RecentRainfallContext,
+} from '../vaani/dairyCareSuite';
 import {
   addDaysToYmd,
   buildAmcsDisputeSlip,
@@ -55,9 +87,10 @@ import {
   getActiveWithdrawalCows,
   parseDairyVoiceCommand,
 } from '../vaani/dairyShieldEngine';
-import { getDairyUiStrings } from '../vaani/dairyShieldI18n';
+import { getDairyCareStrings, getDairyUiStrings } from '../vaani/dairyShieldI18n';
+import { analyzeCowDungPhotoWithGemini, type CowDungVisionResult } from '../vaani/geminiBrain';
 import { formatTextForSpeech } from '../vaani/ttsFormatter';
-import type { VaaniLocation } from '../vaani/types';
+import type { DairyShieldTab, VaaniLocation } from '../vaani/types';
 import {
   speakText,
   startVoiceListening,
@@ -67,7 +100,7 @@ import {
 } from '../vaani/voiceService';
 import { fetchLiveWeather, type WeatherSummary } from '../vaani/weatherService';
 
-type DairyTab = 'today' | 'monthly' | 'cows' | 'doctor';
+type DairyTab = DairyShieldTab;
 
 export interface DairyShieldModalProps {
   visible: boolean;
@@ -77,6 +110,7 @@ export interface DairyShieldModalProps {
   workspaceId: string;
   farmProfile?: FarmProfile | null;
   userLocation?: VaaniLocation | null;
+  initialTab?: DairyShieldTab;
   onClose: () => void;
   onDataChanged?: () => void;
 }
@@ -97,6 +131,7 @@ export function DairyShieldModal({
   workspaceId,
   farmProfile,
   userLocation,
+  initialTab,
   onClose,
   onDataChanged,
 }: DairyShieldModalProps) {
@@ -107,13 +142,20 @@ export function DairyShieldModal({
   );
   const { vaaniLang } = useActiveLanguage();
   const ui = getDairyUiStrings(vaaniLang);
+  const cs = getDairyCareStrings(vaaniLang);
   const today = todayDateString();
 
-  const [activeTab, setActiveTab] = useState<DairyTab>('today');
+  const [activeTab, setActiveTab] = useState<DairyTab>(initialTab || 'today');
   const [loading, setLoading] = useState(false);
   const [pours, setPours] = useState<MilkPourRecord[]>([]);
   const [cows, setCows] = useState<DairyCowRecord[]>([]);
   const [financeEntries, setFinanceEntries] = useState<FinanceEntry[]>([]);
+  const [weightLogs, setWeightLogs] = useState<DairyWeightLogRecord[]>([]);
+  const [dungChecks, setDungChecks] = useState<DairyDungCheckRecord[]>([]);
+  const [activeChill, setActiveChill] = useState<DairyChillSessionRecord | null>(null);
+  const [colostrumTimer, setColostrumTimer] = useState<ColostrumTimerState | null>(null);
+  const [rainfallCtx, setRainfallCtx] = useState<RecentRainfallContext | null>(null);
+  const [clockTickMs, setClockTickMs] = useState(() => Date.now());
   const [prefs, setPrefs] = useState<DairyPrefs>({
     subsidyPerLitre: DEFAULT_GOVT_SUBSIDY_PER_LITRE,
     societyName: '',
@@ -152,6 +194,8 @@ export function DairyShieldModal({
   const [cowSpecies, setCowSpecies] = useState<DairySpecies>('cow');
   const [cowBreedText, setCowBreedText] = useState('');
   const [cowAiDateText, setCowAiDateText] = useState('');
+  const [cowAvgLitresText, setCowAvgLitresText] = useState('');
+  const [cowCalvingDateText, setCowCalvingDateText] = useState('');
   const [cowWithdrawalDaysText, setCowWithdrawalDaysText] = useState('');
   const [cowMedText, setCowMedText] = useState('');
   const [savingCow, setSavingCow] = useState(false);
@@ -159,15 +203,61 @@ export function DairyShieldModal({
   // Tab 4: Slip-Doctor TTS
   const [speakingDoctor, setSpeakingDoctor] = useState(false);
 
+  // Tab 5: Care & Safety (Green-Guard + Gobar-Score AI)
+  const [selectedFodder, setSelectedFodder] = useState<GreenGuardFodderType>('young_jowar');
+  const [selectedDungScore, setSelectedDungScore] = useState<DungScore>(3);
+  const [dungGrainVisible, setDungGrainVisible] = useState(false);
+  const [dungCowNameText, setDungCowNameText] = useState('');
+  const [analyzingDung, setAnalyzingDung] = useState(false);
+  const [savingDung, setSavingDung] = useState(false);
+  const [latestVisionResult, setLatestVisionResult] = useState<CowDungVisionResult | null>(null);
+
+  // Tab 6: Forecast & Weight (Lactation-Stagger + Transition-42 + Schaeffer Weight)
+  const [weightCowNameText, setWeightCowNameText] = useState('');
+  const [weightSpecies, setWeightSpecies] = useState<DairySpecies>('cow');
+  const [weightUnit, setWeightUnit] = useState<'in' | 'cm'>('in');
+  const [girthText, setGirthText] = useState('68');
+  const [lengthText, setLengthText] = useState('56');
+  const [savingWeight, setSavingWeight] = useState(false);
+  const [speakingCardId, setSpeakingCardId] = useState<string | null>(null);
+
   const fetchSnapshot = useCallback(async () => {
-    const [loadedPours, loadedCows, loadedFin, loadedPrefs, loadedWeather] = await Promise.all([
+    const [
+      loadedPours,
+      loadedCows,
+      loadedFin,
+      loadedPrefs,
+      loadedWeather,
+      loadedWeights,
+      loadedDungs,
+      loadedChill,
+      loadedColostrum,
+      loadedRain,
+    ] = await Promise.all([
       db ? listMilkPours(db, ownerId, workspaceId, 250).catch(() => []) : Promise.resolve([]),
       db ? listDairyCows(db, ownerId, workspaceId).catch(() => []) : Promise.resolve([]),
       db ? listFinanceEntries(db, ownerId, workspaceId).catch(() => []) : Promise.resolve([]),
       loadDairyPrefs(),
       fetchLiveWeather({ userLocation }).catch(() => null),
+      db ? listDairyWeightLogs(db, ownerId, workspaceId, 30).catch(() => []) : Promise.resolve([]),
+      db ? listDairyDungChecks(db, ownerId, workspaceId, 20).catch(() => []) : Promise.resolve([]),
+      db ? getActiveChillSession(db, ownerId, workspaceId).catch(() => null) : Promise.resolve(null),
+      loadColostrumTimer(),
+      fetchRecentRainfallContext(userLocation).catch(() => null),
     ]);
-    return { loadedPours, loadedCows, loadedFin, loadedPrefs, loadedWeather };
+    return {
+      loadedPours,
+      loadedCows,
+      loadedFin,
+      loadedPrefs,
+      loadedWeather,
+      loadedWeights,
+      loadedDungs,
+      loadedChill,
+      loadedColostrum,
+      loadedRain,
+      loadedAtMs: Date.now(),
+    };
   }, [db, ownerId, userLocation, workspaceId]);
 
   const loadAll = useCallback(async () => {
@@ -179,6 +269,11 @@ export function DairyShieldModal({
       setFinanceEntries(snap.loadedFin);
       setPrefs(snap.loadedPrefs);
       setSubsidyRateText(String(snap.loadedPrefs.subsidyPerLitre));
+      setWeightLogs(snap.loadedWeights);
+      setDungChecks(snap.loadedDungs);
+      setActiveChill(snap.loadedChill);
+      setColostrumTimer(snap.loadedColostrum);
+      if (snap.loadedRain) setRainfallCtx(snap.loadedRain);
       if (snap.loadedWeather) setWeather(snap.loadedWeather);
     } finally {
       setLoading(false);
@@ -194,18 +289,35 @@ export function DairyShieldModal({
     let alive = true;
     void fetchSnapshot().then((snap) => {
       if (!alive) return;
+      if (initialTab) setActiveTab(initialTab);
+      setSpeakingCardId(null);
+      setClockTickMs(snap.loadedAtMs);
       setPours(snap.loadedPours);
       setCows(snap.loadedCows);
       setFinanceEntries(snap.loadedFin);
       setPrefs(snap.loadedPrefs);
       setSubsidyRateText(String(snap.loadedPrefs.subsidyPerLitre));
+      setWeightLogs(snap.loadedWeights);
+      setDungChecks(snap.loadedDungs);
+      setActiveChill(snap.loadedChill);
+      setColostrumTimer(snap.loadedColostrum);
+      if (snap.loadedRain) setRainfallCtx(snap.loadedRain);
       if (snap.loadedWeather) setWeather(snap.loadedWeather);
       setLoading(false);
     });
     return () => {
       alive = false;
     };
-  }, [visible, fetchSnapshot]);
+  }, [visible, initialTab, fetchSnapshot]);
+
+  // Tick Chill-Clock & 2-Hour Colostrum Timer live every 30s while modal is visible
+  useEffect(() => {
+    if (!visible || (!activeChill && !colostrumTimer)) return;
+    const id = setInterval(() => {
+      setClockTickMs(Date.now());
+    }, 30_000);
+    return () => clearInterval(id);
+  }, [visible, activeChill, colostrumTimer]);
 
   useEffect(() => {
     return () => {
@@ -264,6 +376,308 @@ export function DairyShieldModal({
   );
 
   const isSelectedMonthSubsidyPaid = Boolean(prefs.paidIncentiveMonths[selectedMonth]);
+
+  // Cow-Care Suite computed memos
+  const chillCountdown = useMemo(
+    () => (activeChill ? computeChillCountdownState(activeChill, vaaniLang, clockTickMs) : null),
+    [activeChill, vaaniLang, clockTickMs]
+  );
+
+  const greenGuardEval = useMemo(
+    () =>
+      evaluateGreenGuardFodder({
+        fodderType: selectedFodder,
+        weather,
+        rainfall: rainfallCtx,
+        lang: vaaniLang,
+      }),
+    [rainfallCtx, selectedFodder, vaaniLang, weather]
+  );
+
+  const dungEval = useMemo(
+    () =>
+      evaluateDungScore({
+        score: selectedDungScore,
+        undigestedGrain: dungGrainVisible,
+        lang: vaaniLang,
+        visionResult: latestVisionResult,
+      }),
+    [dungGrainVisible, latestVisionResult, selectedDungScore, vaaniLang]
+  );
+
+  const lactationForecast = useMemo(
+    () =>
+      computeLactationStaggerForecast({
+        cows,
+        pours,
+        lang: vaaniLang,
+        todayYmd: today,
+      }),
+    [cows, pours, today, vaaniLang]
+  );
+
+  const transitionAlerts = useMemo(
+    () => evaluateTransition42Cows(cows, vaaniLang, today),
+    [cows, today, vaaniLang]
+  );
+
+  const colostrumRemaining = useMemo(
+    () => (colostrumTimer ? computeColostrumRemaining(colostrumTimer, clockTickMs) : null),
+    [clockTickMs, colostrumTimer]
+  );
+
+  const schaefferPreview = useMemo(
+    () =>
+      computeSchaefferWeight({
+        girthValue: Number(girthText) || 0,
+        lengthValue: Number(lengthText) || 0,
+        unit: weightUnit,
+        animalType: weightSpecies,
+        cowName: weightCowNameText,
+        lang: vaaniLang,
+      }),
+    [girthText, lengthText, vaaniLang, weightCowNameText, weightSpecies, weightUnit]
+  );
+
+  const speakSuitably = (cardId: string, text: string) => {
+    unlockWebAudio();
+    if (speakingCardId === cardId) {
+      stopSpeaking();
+      setSpeakingCardId(null);
+      return;
+    }
+    setSpeakingDoctor(false);
+    setSpeakingCardId(cardId);
+    speakText(formatTextForSpeech(text, vaaniLang), vaaniLang, () => {
+      setSpeakingCardId((cur) => (cur === cardId ? null : cur));
+    });
+  };
+
+  // --- Chill-Clock Handlers ---
+  const handleStartChillClock = async () => {
+    if (!db) return;
+    unlockWebAudio();
+    const tempC = weather?.tempC ?? 30;
+    const humidityPct = weather?.humidity ?? 65;
+    const safeMinutes = computeSafeChillMinutes({
+      tempC,
+      humidityPct,
+      waterBathApplied: false,
+    });
+    const session = await startDairyChillSession(
+      db,
+      {
+        shift,
+        ambientTempC: tempC,
+        humidityPct,
+        safeMinutes,
+        waterBathApplied: false,
+      },
+      ownerId,
+      workspaceId
+    );
+    setActiveChill(session);
+    setClockTickMs(new Date(session.milkingDoneAt).getTime());
+    void scheduleChillClockWarning(session, vaaniLang).catch(() => {});
+    const state = computeChillCountdownState(session, vaaniLang);
+    showTempToast(cs.chillStartedToast);
+    speakText(formatTextForSpeech(state.spokenSummary, vaaniLang), vaaniLang);
+    onDataChanged?.();
+  };
+
+  const handleToggleChillWaterBath = async (applied: boolean) => {
+    if (!db || !activeChill) return;
+    const newSafeMinutes = computeSafeChillMinutes({
+      tempC: activeChill.ambientTempC,
+      humidityPct: activeChill.humidityPct,
+      waterBathApplied: applied,
+    });
+    const updated = await updateDairyChillSession(
+      db,
+      activeChill.id,
+      { waterBathApplied: applied, safeMinutes: newSafeMinutes },
+      workspaceId
+    );
+    if (updated) {
+      setActiveChill(updated);
+      void scheduleChillClockWarning(updated, vaaniLang).catch(() => {});
+    }
+    onDataChanged?.();
+  };
+
+  const handleMarkChillPoured = async () => {
+    if (!db || !activeChill) return;
+    await updateDairyChillSession(db, activeChill.id, { status: 'poured' }, workspaceId);
+    setActiveChill(null);
+    showTempToast(cs.chillPouredToast);
+    onDataChanged?.();
+  };
+
+  // --- Gobar-Score Photo & Manual Handlers ---
+  const handlePickDungPhoto = async (source: 'camera' | 'gallery') => {
+    unlockWebAudio();
+    setErrorMsg('');
+    try {
+      let result: ImagePicker.ImagePickerResult;
+      if (source === 'camera' && Platform.OS !== 'web') {
+        const perm = await ImagePicker.requestCameraPermissionsAsync();
+        if (!perm.granted) {
+          showTempToast(cs.gobarOfflineFallbackToast);
+          return;
+        }
+        result = await ImagePicker.launchCameraAsync({
+          mediaTypes: ['images'],
+          quality: 0.55,
+          base64: true,
+        });
+      } else {
+        if (Platform.OS !== 'web') {
+          const perm = await ImagePicker.requestMediaLibraryPermissionsAsync();
+          if (!perm.granted) {
+            showTempToast(cs.gobarOfflineFallbackToast);
+            return;
+          }
+        }
+        result = await ImagePicker.launchImageLibraryAsync({
+          mediaTypes: ['images'],
+          quality: 0.55,
+          base64: true,
+        });
+      }
+
+      if (result.canceled || !result.assets?.[0]) return;
+      const asset = result.assets[0];
+      const base64Data = asset.base64 || '';
+      if (!base64Data) {
+        showTempToast(cs.gobarOfflineFallbackToast);
+        return;
+      }
+
+      setAnalyzingDung(true);
+      const vision = await analyzeCowDungPhotoWithGemini(
+        base64Data,
+        asset.mimeType || 'image/jpeg',
+        vaaniLang
+      );
+      setAnalyzingDung(false);
+
+      if (!vision) {
+        setLatestVisionResult(null);
+        showTempToast(cs.gobarOfflineFallbackToast);
+        return;
+      }
+
+      setSelectedDungScore(vision.score);
+      setDungGrainVisible(vision.undigestedGrain);
+      setLatestVisionResult(vision);
+
+      const evaluated = evaluateDungScore({
+        score: vision.score,
+        undigestedGrain: vision.undigestedGrain,
+        lang: vaaniLang,
+        visionResult: vision,
+      });
+
+      if (db) {
+        await addDairyDungCheck(
+          db,
+          {
+            cowName: dungCowNameText.trim(),
+            score: vision.score,
+            undigestedGrain: vision.undigestedGrain,
+            source: 'gemini_vision',
+            advisoryText: `${evaluated.headline}. ${evaluated.advice}`,
+          },
+          ownerId,
+          workspaceId
+        );
+        onDataChanged?.();
+        await loadAll();
+      }
+      showTempToast(cs.gobarVisionSuccessToast);
+      speakText(formatTextForSpeech(evaluated.spokenSummary, vaaniLang), vaaniLang);
+    } catch {
+      setAnalyzingDung(false);
+      showTempToast(cs.gobarOfflineFallbackToast);
+    }
+  };
+
+  const handleSaveManualDungCheck = async () => {
+    if (!db) return;
+    unlockWebAudio();
+    setSavingDung(true);
+    try {
+      const evaluated = evaluateDungScore({
+        score: selectedDungScore,
+        undigestedGrain: dungGrainVisible,
+        lang: vaaniLang,
+        visionResult: null,
+      });
+      await addDairyDungCheck(
+        db,
+        {
+          cowName: dungCowNameText.trim(),
+          score: selectedDungScore,
+          undigestedGrain: dungGrainVisible,
+          source: 'manual_visual',
+          advisoryText: `${evaluated.headline}. ${evaluated.advice}`,
+        },
+        ownerId,
+        workspaceId
+      );
+      setLatestVisionResult(null);
+      showTempToast(cs.gobarManualSavedToast);
+      speakText(formatTextForSpeech(evaluated.spokenSummary, vaaniLang), vaaniLang);
+      onDataChanged?.();
+      await loadAll();
+    } finally {
+      setSavingDung(false);
+    }
+  };
+
+  // --- Colostrum 2-Hour Timer & Schaeffer Weight Handlers ---
+  const handleStartColostrum = async (cowName: string) => {
+    unlockWebAudio();
+    const started = await startColostrumTimer(cowName, vaaniLang);
+    setColostrumTimer(started);
+    setClockTickMs(new Date(started.startedAtIso).getTime());
+    showTempToast(cs.colostrumStartedToast);
+    speakText(formatTextForSpeech(`${cs.colostrumActiveTitle}. ${cs.colostrumRuleHint}`, vaaniLang), vaaniLang);
+  };
+
+  const handleClearColostrum = async () => {
+    await clearColostrumTimer();
+    setColostrumTimer(null);
+  };
+
+  const handleSaveWeightLog = async () => {
+    if (!db || !schaefferPreview) return;
+    unlockWebAudio();
+    setSavingWeight(true);
+    try {
+      await addDairyWeightLog(
+        db,
+        {
+          cowName: weightCowNameText.trim() || (weightSpecies === 'buffalo' ? ui.speciesBuffalo : ui.speciesCow),
+          animalType: weightSpecies,
+          girthIn: schaefferPreview.girthIn,
+          lengthIn: schaefferPreview.lengthIn,
+          estimatedKg: schaefferPreview.estimatedKg,
+          dailyDmKg: schaefferPreview.dailyDmKg,
+          heiferAiReady: schaefferPreview.heiferAiReady,
+          measuredDate: today,
+        },
+        ownerId,
+        workspaceId
+      );
+      showTempToast(cs.weightSavedToast);
+      speakText(formatTextForSpeech(schaefferPreview.spokenSummary, vaaniLang), vaaniLang);
+      onDataChanged?.();
+      await loadAll();
+    } finally {
+      setSavingWeight(false);
+    }
+  };
 
   const showTempToast = (msg: string) => {
     setErrorMsg('');
@@ -484,6 +898,7 @@ export function DairyShieldModal({
     try {
       const wDays = Math.max(0, Math.floor(Number(cowWithdrawalDaysText) || 0));
       const withdrawalUntil = wDays > 0 ? addDaysToYmd(today, wDays) : null;
+      const avgL = Number(cowAvgLitresText);
       await upsertDairyCow(
         db,
         {
@@ -492,6 +907,8 @@ export function DairyShieldModal({
           breed: cowBreedText.trim(),
           lastAiDate: cowAiDateText.trim() || null,
           lastHeatDate: cowAiDateText.trim() || null,
+          avgDailyLitres: Number.isFinite(avgL) && avgL > 0 ? avgL : null,
+          calvingDate: cowCalvingDateText.trim() || null,
           ...(wDays > 0
             ? {
                 withdrawalUntilDate: withdrawalUntil,
@@ -505,6 +922,8 @@ export function DairyShieldModal({
       setCowNameText('');
       setCowBreedText('');
       setCowAiDateText('');
+      setCowAvgLitresText('');
+      setCowCalvingDateText('');
       setCowWithdrawalDaysText('');
       setCowMedText('');
       showTempToast(ui.cowSavedToast);
@@ -581,6 +1000,7 @@ export function DairyShieldModal({
     stopSpeaking();
     setListeningPour(false);
     setSpeakingDoctor(false);
+    setSpeakingCardId(null);
     onClose();
   };
 
@@ -651,7 +1071,7 @@ export function DairyShieldModal({
             </TouchableOpacity>
           </View>
 
-          {/* 4 Sub-Tab Switcher */}
+          {/* Sub-Tab Switcher */}
           <ScrollView
             horizontal
             showsHorizontalScrollIndicator={false}
@@ -661,6 +1081,8 @@ export function DairyShieldModal({
             {(
               [
                 { id: 'today', label: ui.tabToday, icon: 'water-outline' },
+                { id: 'care', label: cs.tabCare, icon: 'leaf-outline' },
+                { id: 'forecast', label: cs.tabForecast, icon: 'bar-chart-outline' },
                 { id: 'monthly', label: ui.tabMonthly, icon: 'cash-outline' },
                 { id: 'cows', label: ui.tabCows, icon: 'heart-outline' },
                 { id: 'doctor', label: ui.tabDoctor, icon: 'medkit-outline' },
@@ -739,6 +1161,167 @@ export function DairyShieldModal({
             {/* TAB 1: TODAY & PASSBOOK */}
             {activeTab === 'today' && (
               <>
+                {/* Live Chill-Clock Banner (1-Tap Milking Done / COB Rejection Shield) */}
+                <View
+                  style={[
+                    styles.card,
+                    chillCountdown?.urgency === 'expired'
+                      ? styles.chillCardDanger
+                      : chillCountdown?.urgency === 'urgent'
+                        ? styles.chillCardWarn
+                        : styles.chillCardNormal,
+                  ]}
+                >
+                  <View style={styles.cardHeaderRow}>
+                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, flex: 1 }}>
+                      <Ionicons
+                        name="timer-outline"
+                        size={18}
+                        color={
+                          chillCountdown?.urgency === 'expired'
+                            ? '#B91C1C'
+                            : chillCountdown?.urgency === 'urgent'
+                              ? '#B45309'
+                              : '#0E7490'
+                        }
+                      />
+                      <View style={{ flex: 1 }}>
+                        <Text style={styles.sectionTitle}>{cs.chillTitle}</Text>
+                        <Text style={styles.sectionSub}>{cs.chillSubtitle}</Text>
+                      </View>
+                    </View>
+                    {chillCountdown && (
+                      <View
+                        style={[
+                          styles.thiBadge,
+                          {
+                            borderColor:
+                              chillCountdown.urgency === 'expired'
+                                ? '#B91C1C'
+                                : chillCountdown.urgency === 'urgent'
+                                  ? '#B45309'
+                                  : '#0E7490',
+                            backgroundColor:
+                              chillCountdown.urgency === 'expired'
+                                ? '#FEE2E2'
+                                : chillCountdown.urgency === 'urgent'
+                                  ? '#FEF3C7'
+                                  : '#ECFEFF',
+                          },
+                        ]}
+                      >
+                        <Text
+                          style={[
+                            styles.thiBadgeText,
+                            {
+                              color:
+                                chillCountdown.urgency === 'expired'
+                                  ? '#B91C1C'
+                                  : chillCountdown.urgency === 'urgent'
+                                    ? '#B45309'
+                                    : '#0E7490',
+                            },
+                          ]}
+                        >
+                          {chillCountdown.badgeLabel}
+                        </Text>
+                      </View>
+                    )}
+                  </View>
+
+                  {activeChill && chillCountdown ? (
+                    <>
+                      <View style={styles.chillHeroRow}>
+                        <Text
+                          style={[
+                            styles.chillBigCountdown,
+                            chillCountdown.urgency === 'expired' && { color: '#B91C1C' },
+                            chillCountdown.urgency === 'urgent' && { color: '#B45309' },
+                          ]}
+                        >
+                          {chillCountdown.remainingMinutes} {cs.chillMinsLeftLabel}
+                        </Text>
+                        <Text style={styles.pourMeta}>
+                          {activeChill.ambientTempC}°C · {activeChill.humidityPct}% · {cs.chillSafeWindowLabel}: {activeChill.safeMinutes}m
+                        </Text>
+                      </View>
+
+                      <View style={styles.thiTrack}>
+                        <View
+                          style={[
+                            styles.thiFill,
+                            {
+                              width: `${chillCountdown.progressPct}%`,
+                              backgroundColor:
+                                chillCountdown.urgency === 'expired'
+                                  ? '#B91C1C'
+                                  : chillCountdown.urgency === 'urgent'
+                                    ? '#D97706'
+                                    : '#0E7490',
+                            },
+                          ]}
+                        />
+                      </View>
+
+                      <View style={styles.chillToggleRow}>
+                        <View style={{ flex: 1 }}>
+                          <Text style={styles.milestoneLabel}>{cs.chillWaterBathToggle}</Text>
+                          <Text style={styles.sectionSub}>{cs.chillWaterBathBonusHint}</Text>
+                        </View>
+                        <Switch
+                          value={activeChill.waterBathApplied}
+                          onValueChange={(v) => void handleToggleChillWaterBath(v)}
+                          trackColor={{ false: '#CBD5E1', true: '#67E8F9' }}
+                          thumbColor={activeChill.waterBathApplied ? '#0E7490' : '#F8FAFC'}
+                        />
+                      </View>
+
+                      <Text style={styles.diagDetail}>{chillCountdown.tip}</Text>
+
+                      <View style={styles.rowWrap}>
+                        <TouchableOpacity
+                          onPress={() => void handleMarkChillPoured()}
+                          style={[styles.primaryBtn, { flex: 1 }]}
+                        >
+                          <Ionicons name="checkmark-done-outline" size={16} color="#FFFFFF" />
+                          <Text style={styles.primaryBtnText}>{cs.chillMarkPouredBtn}</Text>
+                        </TouchableOpacity>
+                        <TouchableOpacity
+                          onPress={() => void handleStartChillClock()}
+                          style={styles.secondaryBtn}
+                        >
+                          <Ionicons name="refresh-outline" size={15} color={GREEN} />
+                          <Text style={styles.secondaryBtnText}>{cs.chillRestartBtn}</Text>
+                        </TouchableOpacity>
+                        <TouchableOpacity
+                          onPress={() => speakSuitably('chill', chillCountdown.spokenSummary)}
+                          style={[
+                            styles.listenBtn,
+                            speakingCardId === 'chill' && styles.micBtnActive,
+                          ]}
+                        >
+                          <Ionicons
+                            name={speakingCardId === 'chill' ? 'stop-circle-outline' : 'volume-high-outline'}
+                            size={15}
+                            color="#FFFFFF"
+                          />
+                          <Text style={styles.micBtnText}>
+                            {speakingCardId === 'chill' ? ui.stopAudioBtn : ui.listenAloudBtn}
+                          </Text>
+                        </TouchableOpacity>
+                      </View>
+                    </>
+                  ) : (
+                    <TouchableOpacity
+                      onPress={() => void handleStartChillClock()}
+                      style={[styles.primaryBtn, { backgroundColor: '#0E7490' }]}
+                    >
+                      <Ionicons name="play-circle-outline" size={17} color="#FFFFFF" />
+                      <Text style={styles.primaryBtnText}>{cs.chillStartBtn}</Text>
+                    </TouchableOpacity>
+                  )}
+                </View>
+
                 <View style={styles.card}>
                   {/* Shift + Species + Speak Pour Mic */}
                   <View style={styles.rowWrap}>
@@ -1232,6 +1815,30 @@ export function DairyShieldModal({
 
                   <View style={styles.twoCol}>
                     <View style={{ flex: 1 }}>
+                      <Text style={styles.fieldLabel}>{cs.cowAvgLitresLabel}</Text>
+                      <TextInput
+                        value={cowAvgLitresText}
+                        onChangeText={(v) => setCowAvgLitresText(sanitizeTypedPrice(v))}
+                        placeholder={cs.cowAvgLitresPlaceholder}
+                        placeholderTextColor="#94A3B8"
+                        keyboardType="decimal-pad"
+                        style={styles.numInput}
+                      />
+                    </View>
+                    <View style={{ flex: 1.4 }}>
+                      <Text style={styles.fieldLabel}>{cs.cowCalvingDateLabel}</Text>
+                      <TextInput
+                        value={cowCalvingDateText}
+                        onChangeText={setCowCalvingDateText}
+                        placeholder={ui.aiDatePlaceholder}
+                        placeholderTextColor="#94A3B8"
+                        style={styles.textField}
+                      />
+                    </View>
+                  </View>
+
+                  <View style={styles.twoCol}>
+                    <View style={{ flex: 1 }}>
                       <Text style={styles.fieldLabel}>{ui.withdrawalDaysLabel}</Text>
                       <TextInput
                         value={cowWithdrawalDaysText}
@@ -1454,6 +2061,743 @@ export function DairyShieldModal({
                       <Text style={styles.diagDetail}>{tip}</Text>
                     </View>
                   ))}
+                </View>
+              </>
+            )}
+
+            {/* TAB 5: CARE & SAFETY (GREEN-GUARD FODDER + GOBAR-SCORE AI) */}
+            {activeTab === 'care' && (
+              <>
+                {/* Tool 2: Green-Guard Fodder Poisoning & Bloat Radar */}
+                <View style={styles.card}>
+                  <View style={styles.cardHeaderRow}>
+                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, flex: 1 }}>
+                      <Ionicons name="leaf-outline" size={18} color={GREEN} />
+                      <View style={{ flex: 1 }}>
+                        <Text style={styles.sectionTitle}>{cs.greenGuardTitle}</Text>
+                        <Text style={styles.sectionSub}>{cs.greenGuardSubtitle}</Text>
+                      </View>
+                    </View>
+                    <TouchableOpacity
+                      onPress={() => speakSuitably('greenguard', greenGuardEval.spokenSummary)}
+                      style={[
+                        styles.listenBtn,
+                        speakingCardId === 'greenguard' && styles.micBtnActive,
+                      ]}
+                    >
+                      <Ionicons
+                        name={speakingCardId === 'greenguard' ? 'stop-circle-outline' : 'volume-high-outline'}
+                        size={15}
+                        color="#FFFFFF"
+                      />
+                      <Text style={styles.micBtnText}>
+                        {speakingCardId === 'greenguard' ? ui.stopAudioBtn : ui.listenAloudBtn}
+                      </Text>
+                    </TouchableOpacity>
+                  </View>
+
+                  <View style={styles.weatherContextStrip}>
+                    <Ionicons name="partly-sunny-outline" size={15} color="#0E7490" />
+                    <Text style={styles.weatherContextText}>
+                      {greenGuardEval.tempC}°C · {greenGuardEval.humidityPct}% — {greenGuardEval.weatherBanner}
+                    </Text>
+                  </View>
+
+                  <View style={styles.rowWrap}>
+                    {(
+                      [
+                        { id: 'young_jowar', label: cs.fodderYoungJowar, icon: 'warning-outline' },
+                        { id: 'dawn_legumes', label: cs.fodderDawnLegumes, icon: 'water-outline' },
+                        { id: 'damp_cake', label: cs.fodderDampCake, icon: 'cloudy-outline' },
+                        { id: 'safe_balanced', label: cs.fodderSafeBalanced, icon: 'checkmark-circle-outline' },
+                      ] as const
+                    ).map((item) => {
+                      const active = selectedFodder === item.id;
+                      return (
+                        <TouchableOpacity
+                          key={item.id}
+                          onPress={() => setSelectedFodder(item.id)}
+                          style={[styles.chip, active && styles.chipActive]}
+                        >
+                          <Ionicons
+                            name={item.icon}
+                            size={13}
+                            color={active ? '#FFFFFF' : GREEN}
+                          />
+                          <Text style={[styles.chipText, active && styles.chipTextActive]}>
+                            {item.label}
+                          </Text>
+                        </TouchableOpacity>
+                      );
+                    })}
+                  </View>
+
+                  <View
+                    style={[
+                      styles.diagnosisBanner,
+                      greenGuardEval.severity === 'danger'
+                        ? styles.diagAlert
+                        : greenGuardEval.severity === 'caution'
+                          ? styles.diagCaution
+                          : styles.diagGood,
+                    ]}
+                  >
+                    <Ionicons
+                      name={
+                        greenGuardEval.severity === 'danger'
+                          ? 'alert-circle'
+                          : greenGuardEval.severity === 'caution'
+                            ? 'warning-outline'
+                            : 'shield-checkmark-outline'
+                      }
+                      size={18}
+                      color={
+                        greenGuardEval.severity === 'danger'
+                          ? '#B91C1C'
+                          : greenGuardEval.severity === 'caution'
+                            ? '#B45309'
+                            : GREEN
+                      }
+                    />
+                    <View style={{ flex: 1, gap: 4 }}>
+                      <Text
+                        style={[
+                          styles.diagTitle,
+                          {
+                            color:
+                              greenGuardEval.severity === 'danger'
+                                ? '#B91C1C'
+                                : greenGuardEval.severity === 'caution'
+                                  ? '#B45309'
+                                  : GREEN,
+                          },
+                        ]}
+                      >
+                        {greenGuardEval.badgeLabel} · {greenGuardEval.headline}
+                      </Text>
+                      <Text style={styles.diagDetail}>{greenGuardEval.advice}</Text>
+                    </View>
+                  </View>
+                </View>
+
+                {/* Tool 3: Gobar-Score AI + 100% Offline 1-5 Visual Selector */}
+                <View style={styles.card}>
+                  <View style={styles.cardHeaderRow}>
+                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, flex: 1 }}>
+                      <Ionicons name="camera-outline" size={18} color={GREEN} />
+                      <View style={{ flex: 1 }}>
+                        <Text style={styles.sectionTitle}>{cs.gobarTitle}</Text>
+                        <Text style={styles.sectionSub}>{cs.gobarSubtitle}</Text>
+                      </View>
+                    </View>
+                    <TouchableOpacity
+                      onPress={() => speakSuitably('gobar', dungEval.spokenSummary)}
+                      style={[
+                        styles.listenBtn,
+                        speakingCardId === 'gobar' && styles.micBtnActive,
+                      ]}
+                    >
+                      <Ionicons
+                        name={speakingCardId === 'gobar' ? 'stop-circle-outline' : 'volume-high-outline'}
+                        size={15}
+                        color="#FFFFFF"
+                      />
+                      <Text style={styles.micBtnText}>
+                        {speakingCardId === 'gobar' ? ui.stopAudioBtn : ui.listenAloudBtn}
+                      </Text>
+                    </TouchableOpacity>
+                  </View>
+
+                  <TextInput
+                    value={dungCowNameText}
+                    onChangeText={setDungCowNameText}
+                    placeholder={ui.cowNamePlaceholder}
+                    placeholderTextColor="#94A3B8"
+                    style={styles.textField}
+                  />
+
+                  <View style={styles.rowWrap}>
+                    <TouchableOpacity
+                      onPress={() => void handlePickDungPhoto('camera')}
+                      disabled={analyzingDung}
+                      style={[styles.primaryBtn, { flex: 1 }, analyzingDung && { opacity: 0.7 }]}
+                    >
+                      {analyzingDung ? (
+                        <ActivityIndicator size="small" color="#FFFFFF" />
+                      ) : (
+                        <Ionicons name="camera-outline" size={16} color="#FFFFFF" />
+                      )}
+                      <Text style={styles.primaryBtnText}>
+                        {analyzingDung ? cs.gobarAnalyzingLabel : cs.gobarSnapPhotoBtn}
+                      </Text>
+                    </TouchableOpacity>
+                    <TouchableOpacity
+                      onPress={() => void handlePickDungPhoto('gallery')}
+                      disabled={analyzingDung}
+                      style={styles.secondaryBtn}
+                    >
+                      <Ionicons name="images-outline" size={16} color={GREEN} />
+                      <Text style={styles.secondaryBtnText}>{cs.gobarPickGalleryBtn}</Text>
+                    </TouchableOpacity>
+                  </View>
+
+                  <Text style={styles.fieldLabel}>{cs.gobarOfflineHeading}</Text>
+                  <View style={{ gap: 6 }}>
+                    {(
+                      [
+                        { s: 1 as DungScore, label: cs.gobarScore1Label, tone: '#B91C1C' },
+                        { s: 2 as DungScore, label: cs.gobarScore2Label, tone: '#B45309' },
+                        { s: 3 as DungScore, label: cs.gobarScore3Label, tone: GREEN },
+                        { s: 4 as DungScore, label: cs.gobarScore4Label, tone: '#B45309' },
+                        { s: 5 as DungScore, label: cs.gobarScore5Label, tone: '#B91C1C' },
+                      ] as const
+                    ).map((opt) => {
+                      const active = selectedDungScore === opt.s;
+                      return (
+                        <TouchableOpacity
+                          key={opt.s}
+                          onPress={() => {
+                            setSelectedDungScore(opt.s);
+                            setLatestVisionResult(null);
+                          }}
+                          style={[
+                            styles.dungScoreOption,
+                            active && { borderColor: opt.tone, backgroundColor: `${opt.tone}12` },
+                          ]}
+                        >
+                          <View
+                            style={[
+                              styles.dungScoreDot,
+                              { backgroundColor: active ? opt.tone : '#CBD5E1' },
+                            ]}
+                          >
+                            <Text style={styles.dungScoreDotText}>{opt.s}</Text>
+                          </View>
+                          <Text
+                            style={[
+                              styles.milestoneLabel,
+                              { flex: 1 },
+                              active && { color: opt.tone, fontWeight: '800' },
+                            ]}
+                          >
+                            {opt.label}
+                          </Text>
+                          {active && (
+                            <Ionicons name="checkmark-circle" size={17} color={opt.tone} />
+                          )}
+                        </TouchableOpacity>
+                      );
+                    })}
+                  </View>
+
+                  <View style={styles.chillToggleRow}>
+                    <Text style={[styles.milestoneLabel, { flex: 1 }]}>
+                      {cs.gobarGrainToggleLabel}
+                    </Text>
+                    <Switch
+                      value={dungGrainVisible}
+                      onValueChange={(v) => {
+                        setDungGrainVisible(v);
+                        setLatestVisionResult(null);
+                      }}
+                      trackColor={{ false: '#CBD5E1', true: '#FCD34D' }}
+                      thumbColor={dungGrainVisible ? '#B45309' : '#F8FAFC'}
+                    />
+                  </View>
+
+                  <View
+                    style={[
+                      styles.diagnosisBanner,
+                      dungEval.severity === 'alert'
+                        ? styles.diagAlert
+                        : dungEval.severity === 'caution'
+                          ? styles.diagCaution
+                          : styles.diagGood,
+                    ]}
+                  >
+                    <Ionicons
+                      name={
+                        dungEval.severity === 'alert'
+                          ? 'alert-circle'
+                          : dungEval.severity === 'caution'
+                            ? 'warning-outline'
+                            : 'checkmark-circle'
+                      }
+                      size={17}
+                      color={
+                        dungEval.severity === 'alert'
+                          ? '#B91C1C'
+                          : dungEval.severity === 'caution'
+                            ? '#B45309'
+                            : GREEN
+                      }
+                    />
+                    <View style={{ flex: 1, gap: 4 }}>
+                      <Text style={styles.diagTitle}>{dungEval.headline}</Text>
+                      <Text style={styles.diagDetail}>{dungEval.advice}</Text>
+                      {dungEval.estimatedDailyWasteInrMax > 0 && (
+                        <Text style={styles.wasteCostText}>
+                          {cs.gobarWastedCostLabel}: ₹{dungEval.estimatedDailyWasteInrMin}–₹
+                          {dungEval.estimatedDailyWasteInrMax}
+                        </Text>
+                      )}
+                    </View>
+                  </View>
+
+                  <TouchableOpacity
+                    onPress={() => void handleSaveManualDungCheck()}
+                    disabled={savingDung}
+                    style={[styles.primaryBtn, savingDung && { opacity: 0.7 }]}
+                  >
+                    <Ionicons name="save-outline" size={16} color="#FFFFFF" />
+                    <Text style={styles.primaryBtnText}>{cs.gobarSaveManualBtn}</Text>
+                  </TouchableOpacity>
+
+                  {dungChecks.length > 0 && (
+                    <View style={{ gap: 6, marginTop: 4 }}>
+                      <Text style={styles.fieldLabel}>{cs.gobarRecentChecksHeading}</Text>
+                      {dungChecks.slice(0, 6).map((chk) => (
+                        <View key={chk.id} style={styles.pourRow}>
+                          <View style={{ flex: 1, minWidth: 0 }}>
+                            <Text style={styles.pourTitle}>
+                              {chk.cowName ? `${chk.cowName} · ` : ''}
+                              {chk.score}/5 ·{' '}
+                              {chk.source === 'gemini_vision'
+                                ? cs.gobarSourceVision
+                                : cs.gobarSourceManual}
+                            </Text>
+                            <Text style={styles.pourMeta} numberOfLines={2}>
+                              {chk.checkedAt.slice(0, 10)} · {chk.advisoryText}
+                            </Text>
+                          </View>
+                          <TouchableOpacity
+                            onPress={() =>
+                              db && void deleteDairyDungCheck(db, chk.id, workspaceId).then(loadAll)
+                            }
+                            hitSlop={6}
+                          >
+                            <Ionicons name="trash-outline" size={15} color={MUTED} />
+                          </TouchableOpacity>
+                        </View>
+                      ))}
+                    </View>
+                  )}
+                </View>
+              </>
+            )}
+
+            {/* TAB 6: FORECAST & WEIGHT (LACTATION-STAGGER + TRANSITION-42 + SCHAEFFER WEIGHT) */}
+            {activeTab === 'forecast' && (
+              <>
+                {/* Tool 1: 12-Month Lactation-Stagger Cashflow Bar Chart */}
+                <View style={styles.card}>
+                  <View style={styles.cardHeaderRow}>
+                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, flex: 1 }}>
+                      <Ionicons name="bar-chart-outline" size={18} color={GREEN} />
+                      <View style={{ flex: 1 }}>
+                        <Text style={styles.sectionTitle}>{cs.staggerTitle}</Text>
+                        <Text style={styles.sectionSub}>{cs.staggerSubtitle}</Text>
+                      </View>
+                    </View>
+                    <TouchableOpacity
+                      onPress={() => speakSuitably('stagger', lactationForecast.spokenSummary)}
+                      style={[
+                        styles.listenBtn,
+                        speakingCardId === 'stagger' && styles.micBtnActive,
+                      ]}
+                    >
+                      <Ionicons
+                        name={speakingCardId === 'stagger' ? 'stop-circle-outline' : 'volume-high-outline'}
+                        size={15}
+                        color="#FFFFFF"
+                      />
+                      <Text style={styles.micBtnText}>
+                        {speakingCardId === 'stagger' ? ui.stopAudioBtn : ui.listenAloudBtn}
+                      </Text>
+                    </TouchableOpacity>
+                  </View>
+
+                  {lactationForecast.totalCows === 0 ? (
+                    <Text style={styles.emptyText}>{cs.staggerNoCowsHint}</Text>
+                  ) : (
+                    <>
+                      <View style={styles.kpiGrid}>
+                        <View style={styles.kpiTile}>
+                          <Text style={styles.kpiLabel}>{cs.staggerBaselineLabel}</Text>
+                          <Text style={styles.kpiVal}>
+                            {formatINR(lactationForecast.baselineMonthlyIncome)}
+                          </Text>
+                        </View>
+                        <View style={styles.kpiTile}>
+                          <Text style={styles.kpiLabel}>{cs.staggerAvgRateLabel}</Text>
+                          <Text style={styles.kpiVal}>
+                            ₹{lactationForecast.avgRatePerLitre}/L
+                          </Text>
+                        </View>
+                      </View>
+
+                      {/* Pure RN Views 12-Month Cashflow Bar Chart */}
+                      <ScrollView horizontal showsHorizontalScrollIndicator={false}>
+                        <View style={styles.chartRow}>
+                          {(() => {
+                            const maxInc = Math.max(
+                              1,
+                              ...lactationForecast.months.map((m) => m.projectedIncome)
+                            );
+                            return lactationForecast.months.map((m) => {
+                              const barH = Math.max(
+                                10,
+                                Math.round((m.projectedIncome / maxInc) * 92)
+                              );
+                              return (
+                                <View key={m.yearMonth} style={styles.chartCol}>
+                                  <Text style={styles.chartAmtLabel} numberOfLines={1}>
+                                    {m.projectedIncome >= 1000
+                                      ? `${Math.round(m.projectedIncome / 1000)}k`
+                                      : String(m.projectedIncome)}
+                                  </Text>
+                                  <View style={styles.chartBarWrap}>
+                                    <View
+                                      style={[
+                                        styles.chartBar,
+                                        {
+                                          height: barH,
+                                          backgroundColor: m.isDryShedTrap ? '#DC2626' : GREEN,
+                                        },
+                                      ]}
+                                    />
+                                  </View>
+                                  <Text
+                                    style={[
+                                      styles.chartMonthLabel,
+                                      m.isDryShedTrap && { color: '#B91C1C', fontWeight: '900' },
+                                    ]}
+                                  >
+                                    {m.shortLabel}
+                                  </Text>
+                                  <Text style={styles.chartSubMeta}>
+                                    {m.milkingCows}/{lactationForecast.totalCows}
+                                  </Text>
+                                </View>
+                              );
+                            });
+                          })()}
+                        </View>
+                      </ScrollView>
+
+                      <View
+                        style={[
+                          styles.diagnosisBanner,
+                          lactationForecast.hasTrap ? styles.diagAlert : styles.diagGood,
+                        ]}
+                      >
+                        <Ionicons
+                          name={lactationForecast.hasTrap ? 'warning' : 'checkmark-circle'}
+                          size={17}
+                          color={lactationForecast.hasTrap ? '#B91C1C' : GREEN}
+                        />
+                        <View style={{ flex: 1, gap: 3 }}>
+                          <Text
+                            style={[
+                              styles.diagTitle,
+                              { color: lactationForecast.hasTrap ? '#B91C1C' : GREEN },
+                            ]}
+                          >
+                            {lactationForecast.hasTrap ? cs.staggerTrapBadge : cs.staggerSteadyBadge} ·{' '}
+                            {lactationForecast.headline}
+                          </Text>
+                          <Text style={styles.diagDetail}>{lactationForecast.advice}</Text>
+                        </View>
+                      </View>
+                    </>
+                  )}
+                </View>
+
+                {/* Tool 5A: Transition-42 Calving Autopilot & 2-Hour Colostrum Timer */}
+                <View style={styles.card}>
+                  <View style={styles.cardHeaderRow}>
+                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, flex: 1 }}>
+                      <Ionicons name="medical-outline" size={18} color="#0E7490" />
+                      <View style={{ flex: 1 }}>
+                        <Text style={styles.sectionTitle}>{cs.transitionTitle}</Text>
+                        <Text style={styles.sectionSub}>{cs.transitionSubtitle}</Text>
+                      </View>
+                    </View>
+                  </View>
+
+                  {/* 1-Tap 2-Hour Colostrum Timer */}
+                  {colostrumTimer && colostrumRemaining ? (
+                    <View
+                      style={[
+                        styles.diagnosisBanner,
+                        colostrumRemaining.isExpired ? styles.diagAlert : styles.diagCaution,
+                      ]}
+                    >
+                      <Ionicons
+                        name="alarm-outline"
+                        size={18}
+                        color={colostrumRemaining.isExpired ? '#B91C1C' : '#B45309'}
+                      />
+                      <View style={{ flex: 1, gap: 6 }}>
+                        <Text
+                          style={[
+                            styles.diagTitle,
+                            { color: colostrumRemaining.isExpired ? '#B91C1C' : '#B45309' },
+                          ]}
+                        >
+                          {colostrumRemaining.isExpired
+                            ? cs.colostrumExpiredTitle
+                            : `${cs.colostrumActiveTitle} · ${colostrumRemaining.remainingMinutes}m ${String(colostrumRemaining.remainingSeconds).padStart(2, '0')}s`}
+                        </Text>
+                        <Text style={styles.diagDetail}>{cs.colostrumRuleHint}</Text>
+                        <View style={styles.thiTrack}>
+                          <View
+                            style={[
+                              styles.thiFill,
+                              {
+                                width: `${colostrumRemaining.progressPct}%`,
+                                backgroundColor: colostrumRemaining.isExpired ? '#B91C1C' : '#D97706',
+                              },
+                            ]}
+                          />
+                        </View>
+                        <TouchableOpacity
+                          onPress={() => void handleClearColostrum()}
+                          style={[styles.secondaryBtn, { alignSelf: 'flex-start' }]}
+                        >
+                          <Ionicons name="checkmark-circle-outline" size={15} color={GREEN} />
+                          <Text style={styles.secondaryBtnText}>{cs.colostrumStopBtn}</Text>
+                        </TouchableOpacity>
+                      </View>
+                    </View>
+                  ) : (
+                    <TouchableOpacity
+                      onPress={() => void handleStartColostrum(transitionAlerts[0]?.cow.name || '')}
+                      style={[styles.primaryBtn, { backgroundColor: '#B45309' }]}
+                    >
+                      <Ionicons name="stopwatch-outline" size={17} color="#FFFFFF" />
+                      <Text style={styles.primaryBtnText}>{cs.colostrumStartBtn}</Text>
+                    </TouchableOpacity>
+                  )}
+
+                  {transitionAlerts.length === 0 ? (
+                    <Text style={styles.emptyText}>{cs.transitionNoActiveHint}</Text>
+                  ) : (
+                    <View style={{ gap: 8 }}>
+                      {transitionAlerts.map((al) => (
+                        <View key={al.cow.id} style={styles.cowCard}>
+                          <View style={styles.cardHeaderRow}>
+                            <Text style={styles.cowTitle}>
+                              {al.cow.name} · {al.phaseLabel}
+                            </Text>
+                            <TouchableOpacity
+                              onPress={() =>
+                                speakSuitably(
+                                  `t42-${al.cow.id}`,
+                                  `${al.cow.name}, ${al.phaseLabel}. ${al.checklist}`
+                                )
+                              }
+                              style={styles.alarmPill}
+                            >
+                              <Ionicons name="volume-high-outline" size={13} color={GREEN} />
+                              <Text style={styles.alarmPillText}>{ui.listenAloudBtn}</Text>
+                            </TouchableOpacity>
+                          </View>
+                          <Text style={styles.pourMeta}>
+                            {al.targetCalvingDate} ({al.daysRelativeToCalving >= 0 ? `+${al.daysRelativeToCalving}` : al.daysRelativeToCalving}d)
+                          </Text>
+                          <Text style={styles.diagDetail}>{al.checklist}</Text>
+                        </View>
+                      ))}
+                    </View>
+                  )}
+                </View>
+
+                {/* Tool 5B: Zero-Scale Body Weight (Schaeffer's Formula) */}
+                <View style={styles.card}>
+                  <View style={styles.cardHeaderRow}>
+                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, flex: 1 }}>
+                      <Ionicons name="scale-outline" size={18} color={GREEN} />
+                      <View style={{ flex: 1 }}>
+                        <Text style={styles.sectionTitle}>{cs.weightTitle}</Text>
+                        <Text style={styles.sectionSub}>{cs.weightSubtitle}</Text>
+                      </View>
+                    </View>
+                    {schaefferPreview && (
+                      <TouchableOpacity
+                        onPress={() => speakSuitably('weight', schaefferPreview.spokenSummary)}
+                        style={[
+                          styles.listenBtn,
+                          speakingCardId === 'weight' && styles.micBtnActive,
+                        ]}
+                      >
+                        <Ionicons
+                          name={speakingCardId === 'weight' ? 'stop-circle-outline' : 'volume-high-outline'}
+                          size={15}
+                          color="#FFFFFF"
+                        />
+                        <Text style={styles.micBtnText}>
+                          {speakingCardId === 'weight' ? ui.stopAudioBtn : ui.listenAloudBtn}
+                        </Text>
+                      </TouchableOpacity>
+                    )}
+                  </View>
+
+                  <View style={styles.rowWrap}>
+                    <TouchableOpacity
+                      onPress={() => setWeightSpecies('cow')}
+                      style={[styles.chip, weightSpecies === 'cow' && styles.chipActive]}
+                    >
+                      <Text style={[styles.chipText, weightSpecies === 'cow' && styles.chipTextActive]}>
+                        {ui.speciesCow}
+                      </Text>
+                    </TouchableOpacity>
+                    <TouchableOpacity
+                      onPress={() => setWeightSpecies('buffalo')}
+                      style={[styles.chip, weightSpecies === 'buffalo' && styles.chipActive]}
+                    >
+                      <Text
+                        style={[styles.chipText, weightSpecies === 'buffalo' && styles.chipTextActive]}
+                      >
+                        {ui.speciesBuffalo}
+                      </Text>
+                    </TouchableOpacity>
+                    <TouchableOpacity
+                      onPress={() => setWeightUnit('in')}
+                      style={[styles.chip, weightUnit === 'in' && styles.chipBlueActive]}
+                    >
+                      <Text style={[styles.chipText, weightUnit === 'in' && styles.chipTextActive]}>
+                        {cs.weightUnitIn}
+                      </Text>
+                    </TouchableOpacity>
+                    <TouchableOpacity
+                      onPress={() => setWeightUnit('cm')}
+                      style={[styles.chip, weightUnit === 'cm' && styles.chipBlueActive]}
+                    >
+                      <Text style={[styles.chipText, weightUnit === 'cm' && styles.chipTextActive]}>
+                        {cs.weightUnitCm}
+                      </Text>
+                    </TouchableOpacity>
+                  </View>
+
+                  <Text style={styles.fieldLabel}>{cs.weightCowNameLabel}</Text>
+                  <TextInput
+                    value={weightCowNameText}
+                    onChangeText={setWeightCowNameText}
+                    placeholder={ui.cowNamePlaceholder}
+                    placeholderTextColor="#94A3B8"
+                    style={styles.textField}
+                  />
+
+                  <View style={styles.twoCol}>
+                    <View style={{ flex: 1 }}>
+                      <Text style={styles.fieldLabel}>
+                        {cs.weightGirthLabel} ({weightUnit === 'cm' ? cs.weightUnitCm : cs.weightUnitIn})
+                      </Text>
+                      <TextInput
+                        value={girthText}
+                        onChangeText={(v) => setGirthText(sanitizeTypedPrice(v))}
+                        placeholder={weightUnit === 'cm' ? '173' : '68'}
+                        placeholderTextColor="#94A3B8"
+                        keyboardType="decimal-pad"
+                        style={styles.numInput}
+                      />
+                    </View>
+                    <View style={{ flex: 1 }}>
+                      <Text style={styles.fieldLabel}>
+                        {cs.weightLengthLabel} ({weightUnit === 'cm' ? cs.weightUnitCm : cs.weightUnitIn})
+                      </Text>
+                      <TextInput
+                        value={lengthText}
+                        onChangeText={(v) => setLengthText(sanitizeTypedPrice(v))}
+                        placeholder={weightUnit === 'cm' ? '142' : '56'}
+                        placeholderTextColor="#94A3B8"
+                        keyboardType="decimal-pad"
+                        style={styles.numInput}
+                      />
+                    </View>
+                  </View>
+
+                  {schaefferPreview && (
+                    <>
+                      <View style={styles.kpiGrid}>
+                        <View style={styles.kpiTile}>
+                          <Text style={styles.kpiLabel}>{cs.weightEstKgLabel}</Text>
+                          <Text style={styles.kpiVal}>{schaefferPreview.estimatedKg} kg</Text>
+                        </View>
+                        <View style={styles.kpiTile}>
+                          <Text style={styles.kpiLabel}>{cs.weightDailyDmLabel}</Text>
+                          <Text style={styles.kpiVal}>
+                            {schaefferPreview.dailyDmMinKg}–{schaefferPreview.dailyDmMaxKg} kg
+                          </Text>
+                        </View>
+                      </View>
+                      <View
+                        style={[
+                          styles.diagnosisBanner,
+                          schaefferPreview.heiferAiReady ? styles.diagGood : styles.diagCaution,
+                        ]}
+                      >
+                        <Ionicons
+                          name={
+                            schaefferPreview.heiferAiReady
+                              ? 'checkmark-circle-outline'
+                              : 'information-circle-outline'
+                          }
+                          size={16}
+                          color={schaefferPreview.heiferAiReady ? GREEN : '#B45309'}
+                        />
+                        <View style={{ flex: 1, gap: 3 }}>
+                          <Text style={styles.diagTitle}>
+                            {cs.weightHeiferReadyLabel}:{' '}
+                            {schaefferPreview.heiferAiReady
+                              ? cs.weightHeiferReadyYes
+                              : cs.weightHeiferReadyNo}
+                          </Text>
+                          <Text style={styles.diagDetail}>{cs.weightVetDisclaimer}</Text>
+                        </View>
+                      </View>
+                    </>
+                  )}
+
+                  <TouchableOpacity
+                    onPress={() => void handleSaveWeightLog()}
+                    disabled={savingWeight || !schaefferPreview}
+                    style={[
+                      styles.primaryBtn,
+                      (savingWeight || !schaefferPreview) && { opacity: 0.6 },
+                    ]}
+                  >
+                    <Ionicons name="save-outline" size={16} color="#FFFFFF" />
+                    <Text style={styles.primaryBtnText}>{cs.weightSaveBtn}</Text>
+                  </TouchableOpacity>
+
+                  {weightLogs.length > 0 && (
+                    <View style={{ gap: 6, marginTop: 4 }}>
+                      <Text style={styles.fieldLabel}>{cs.weightRecentHeading}</Text>
+                      {weightLogs.slice(0, 6).map((wl) => (
+                        <View key={wl.id} style={styles.pourRow}>
+                          <View style={{ flex: 1, minWidth: 0 }}>
+                            <Text style={styles.pourTitle}>
+                              {wl.cowName} · {wl.estimatedKg} kg
+                            </Text>
+                            <Text style={styles.pourMeta}>
+                              {wl.measuredDate} · G {wl.girthIn} in × L {wl.lengthIn} in · DM{' '}
+                              {wl.dailyDmKg} kg
+                            </Text>
+                          </View>
+                          <TouchableOpacity
+                            onPress={() =>
+                              db && void deleteDairyWeightLog(db, wl.id, workspaceId).then(loadAll)
+                            }
+                            hitSlop={6}
+                          >
+                            <Ionicons name="trash-outline" size={15} color={MUTED} />
+                          </TouchableOpacity>
+                        </View>
+                      ))}
+                    </View>
+                  )}
                 </View>
               </>
             )}
@@ -2157,5 +3501,123 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'flex-start',
     gap: 6,
+  },
+  chillCardNormal: {
+    borderColor: '#A5F3FC',
+    backgroundColor: '#F0FDFA',
+  },
+  chillCardWarn: {
+    borderColor: '#FCD34D',
+    backgroundColor: '#FFFBEB',
+  },
+  chillCardDanger: {
+    borderColor: '#FCA5A5',
+    backgroundColor: '#FEF2F2',
+  },
+  chillHeroRow: {
+    gap: 2,
+  },
+  chillBigCountdown: {
+    fontSize: 22,
+    fontWeight: '900',
+    color: '#0E7490',
+  },
+  chillToggleRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 10,
+    backgroundColor: '#FFFFFF',
+    borderRadius: 10,
+    borderWidth: 1,
+    borderColor: '#DCE8DE',
+    paddingHorizontal: 10,
+    paddingVertical: 8,
+  },
+  weatherContextStrip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    backgroundColor: '#ECFEFF',
+    borderRadius: 9,
+    borderWidth: 1,
+    borderColor: '#A5F3FC',
+    paddingHorizontal: 10,
+    paddingVertical: 7,
+  },
+  weatherContextText: {
+    flex: 1,
+    fontSize: 11,
+    fontWeight: '700',
+    color: '#155E75',
+    lineHeight: 16,
+  },
+  dungScoreOption: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    backgroundColor: '#F8FBF9',
+    borderRadius: 10,
+    borderWidth: 1,
+    borderColor: '#DCE8DE',
+    paddingHorizontal: 10,
+    paddingVertical: 9,
+  },
+  dungScoreDot: {
+    width: 24,
+    height: 24,
+    borderRadius: 12,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  dungScoreDotText: {
+    color: '#FFFFFF',
+    fontSize: 12,
+    fontWeight: '900',
+  },
+  wasteCostText: {
+    fontSize: 12,
+    fontWeight: '800',
+    color: '#B91C1C',
+  },
+  chartRow: {
+    flexDirection: 'row',
+    alignItems: 'flex-end',
+    gap: 8,
+    paddingVertical: 8,
+    paddingHorizontal: 2,
+  },
+  chartCol: {
+    width: 42,
+    alignItems: 'center',
+    gap: 4,
+  },
+  chartAmtLabel: {
+    fontSize: 10,
+    fontWeight: '700',
+    color: MUTED,
+  },
+  chartBarWrap: {
+    height: 96,
+    width: 22,
+    justifyContent: 'flex-end',
+    alignItems: 'center',
+    backgroundColor: '#EEF5F0',
+    borderRadius: 6,
+    overflow: 'hidden',
+  },
+  chartBar: {
+    width: '100%',
+    borderTopLeftRadius: 6,
+    borderTopRightRadius: 6,
+  },
+  chartMonthLabel: {
+    fontSize: 11,
+    fontWeight: '700',
+    color: INK,
+  },
+  chartSubMeta: {
+    fontSize: 9,
+    color: MUTED,
   },
 });

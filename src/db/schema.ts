@@ -109,7 +109,7 @@ export type Harvest = {
   updatedAt: string;
 } & SyncColumns;
 
-const SCHEMA_VERSION = 22;
+const SCHEMA_VERSION = 23;
 
 // Every syncable table except farm_profile (singleton, no uuid/tombstone needed).
 const SYNCABLE_TABLES = ['plots', 'crops', 'diary_entries', 'finance_entries', 'harvests'] as const;
@@ -822,11 +822,59 @@ async function createFreshV8Schema(database: SQLite.SQLiteDatabase): Promise<voi
       last_heat_date TEXT,
       withdrawal_until_date TEXT,
       withdrawal_medicine TEXT NOT NULL DEFAULT '',
+      avg_daily_litres REAL,
+      calving_date TEXT,
       notes TEXT NOT NULL DEFAULT '',
       created_at TEXT NOT NULL,
       updated_at TEXT NOT NULL
     );
     CREATE INDEX IF NOT EXISTS idx_dairy_cows_ws_name ON dairy_cows(workspace_id, name COLLATE NOCASE ASC);
+
+    CREATE TABLE IF NOT EXISTS dairy_weight_logs (
+      id TEXT PRIMARY KEY,
+      owner_id TEXT,
+      workspace_id TEXT NOT NULL DEFAULT 'default',
+      cow_id TEXT,
+      cow_name TEXT NOT NULL,
+      animal_type TEXT NOT NULL DEFAULT 'cow',
+      girth_in REAL NOT NULL DEFAULT 0,
+      length_in REAL NOT NULL DEFAULT 0,
+      estimated_kg REAL NOT NULL DEFAULT 0,
+      daily_dm_kg REAL NOT NULL DEFAULT 0,
+      heifer_ai_ready INTEGER NOT NULL DEFAULT 0,
+      measured_date TEXT NOT NULL,
+      created_at TEXT NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS idx_dairy_weight_logs_ws_date ON dairy_weight_logs(workspace_id, measured_date DESC, created_at DESC);
+
+    CREATE TABLE IF NOT EXISTS dairy_dung_checks (
+      id TEXT PRIMARY KEY,
+      owner_id TEXT,
+      workspace_id TEXT NOT NULL DEFAULT 'default',
+      cow_id TEXT,
+      cow_name TEXT NOT NULL DEFAULT '',
+      score INTEGER NOT NULL DEFAULT 3,
+      undigested_grain INTEGER NOT NULL DEFAULT 0,
+      source TEXT NOT NULL DEFAULT 'manual_visual',
+      advisory_text TEXT NOT NULL DEFAULT '',
+      checked_at TEXT NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS idx_dairy_dung_checks_ws_checked ON dairy_dung_checks(workspace_id, checked_at DESC);
+
+    CREATE TABLE IF NOT EXISTS dairy_chill_sessions (
+      id TEXT PRIMARY KEY,
+      owner_id TEXT,
+      workspace_id TEXT NOT NULL DEFAULT 'default',
+      shift TEXT NOT NULL DEFAULT 'morning',
+      milking_done_at TEXT NOT NULL,
+      ambient_temp_c REAL NOT NULL DEFAULT 28,
+      humidity_pct REAL NOT NULL DEFAULT 60,
+      safe_minutes INTEGER NOT NULL DEFAULT 165,
+      water_bath_applied INTEGER NOT NULL DEFAULT 0,
+      status TEXT NOT NULL DEFAULT 'active',
+      created_at TEXT NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS idx_dairy_chill_sessions_ws_created ON dairy_chill_sessions(workspace_id, created_at DESC);
   `);
 
   const now = new Date().toISOString();
@@ -1413,6 +1461,59 @@ async function migrateToV22(database: SQLite.SQLiteDatabase): Promise<void> {
   `);
 }
 
+async function migrateToV23(database: SQLite.SQLiteDatabase): Promise<void> {
+  await addColumnIfMissing(database, 'dairy_cows', 'avg_daily_litres', 'avg_daily_litres REAL');
+  await addColumnIfMissing(database, 'dairy_cows', 'calving_date', 'calving_date TEXT');
+
+  await database.execAsync(`
+    CREATE TABLE IF NOT EXISTS dairy_weight_logs (
+      id TEXT PRIMARY KEY,
+      owner_id TEXT,
+      workspace_id TEXT NOT NULL DEFAULT 'default',
+      cow_id TEXT,
+      cow_name TEXT NOT NULL,
+      animal_type TEXT NOT NULL DEFAULT 'cow',
+      girth_in REAL NOT NULL DEFAULT 0,
+      length_in REAL NOT NULL DEFAULT 0,
+      estimated_kg REAL NOT NULL DEFAULT 0,
+      daily_dm_kg REAL NOT NULL DEFAULT 0,
+      heifer_ai_ready INTEGER NOT NULL DEFAULT 0,
+      measured_date TEXT NOT NULL,
+      created_at TEXT NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS idx_dairy_weight_logs_ws_date ON dairy_weight_logs(workspace_id, measured_date DESC, created_at DESC);
+
+    CREATE TABLE IF NOT EXISTS dairy_dung_checks (
+      id TEXT PRIMARY KEY,
+      owner_id TEXT,
+      workspace_id TEXT NOT NULL DEFAULT 'default',
+      cow_id TEXT,
+      cow_name TEXT NOT NULL DEFAULT '',
+      score INTEGER NOT NULL DEFAULT 3,
+      undigested_grain INTEGER NOT NULL DEFAULT 0,
+      source TEXT NOT NULL DEFAULT 'manual_visual',
+      advisory_text TEXT NOT NULL DEFAULT '',
+      checked_at TEXT NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS idx_dairy_dung_checks_ws_checked ON dairy_dung_checks(workspace_id, checked_at DESC);
+
+    CREATE TABLE IF NOT EXISTS dairy_chill_sessions (
+      id TEXT PRIMARY KEY,
+      owner_id TEXT,
+      workspace_id TEXT NOT NULL DEFAULT 'default',
+      shift TEXT NOT NULL DEFAULT 'morning',
+      milking_done_at TEXT NOT NULL,
+      ambient_temp_c REAL NOT NULL DEFAULT 28,
+      humidity_pct REAL NOT NULL DEFAULT 60,
+      safe_minutes INTEGER NOT NULL DEFAULT 165,
+      water_bath_applied INTEGER NOT NULL DEFAULT 0,
+      status TEXT NOT NULL DEFAULT 'active',
+      created_at TEXT NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS idx_dairy_chill_sessions_ws_created ON dairy_chill_sessions(workspace_id, created_at DESC);
+  `);
+}
+
 function sleep(ms: number): Promise<void> {
   return new Promise(resolve => setTimeout(resolve, ms));
 }
@@ -1496,6 +1597,20 @@ async function openAndMigrateDatabase(dbName: string): Promise<SQLite.SQLiteData
       const hasDairyCows = await tableExists(database, 'dairy_cows');
       if (!hasMilkPours || !hasDairyCows) {
         await migrateToV22(database);
+      }
+      const hasWeightLogs = await tableExists(database, 'dairy_weight_logs');
+      const hasDungChecks = await tableExists(database, 'dairy_dung_checks');
+      const hasChillSessions = await tableExists(database, 'dairy_chill_sessions');
+      const hasAvgDailyLitres = await columnExists(database, 'dairy_cows', 'avg_daily_litres');
+      const hasCalvingDate = await columnExists(database, 'dairy_cows', 'calving_date');
+      if (
+        !hasWeightLogs ||
+        !hasDungChecks ||
+        !hasChillSessions ||
+        !hasAvgDailyLitres ||
+        !hasCalvingDate
+      ) {
+        await migrateToV23(database);
       }
     }
     return database;
@@ -1608,6 +1723,10 @@ async function openAndMigrateDatabase(dbName: string): Promise<SQLite.SQLiteData
   }
   if (version < 22) {
     await migrateToV22(database);
+    version = 22;
+  }
+  if (version < 23) {
+    await migrateToV23(database);
   }
 
   await database.execAsync(`PRAGMA user_version = ${SCHEMA_VERSION}`);

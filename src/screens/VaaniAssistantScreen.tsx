@@ -51,9 +51,10 @@ import {
 import { exportBankKccCreditPassportPdf } from '../vaani/creditPassportEngine';
 import {
   saveConfirmedCowAlert,
+  saveConfirmedCowWeight,
   saveConfirmedMilkPour,
 } from '../vaani/dairyShieldEngine';
-import { getDairyUiStrings } from '../vaani/dairyShieldI18n';
+import { getDairyCareStrings, getDairyUiStrings } from '../vaani/dairyShieldI18n';
 import { saveConfirmedGlutIntent } from '../vaani/glutRadarEngine';
 import { buildKhataSlipWithUpi, saveConfirmedKhataEntry } from '../vaani/khataWitness';
 import {
@@ -76,10 +77,12 @@ import {
 import { saveConfirmedMuddyHandsBundle } from '../vaani/muddyHandsBridge';
 import {
   ChatMessage,
+  DairyShieldTab,
   PattiAuditStatus,
   SuggestedCrateEntry,
   SuggestedCreditPassportCard,
   SuggestedCowAlert,
+  SuggestedCowWeight,
   SuggestedFarmLogBundle,
   SuggestedFinanceEntry,
   SuggestedGlutCard,
@@ -1421,9 +1424,14 @@ export function VaaniAssistantScreen({
   const [savingMilkPourId, setSavingMilkPourId] = useState<string | null>(null);
   const [savedCowAlertIds, setSavedCowAlertIds] = useState<Record<string, boolean>>({});
   const [savingCowAlertId, setSavingCowAlertId] = useState<string | null>(null);
+  const [savedCowWeightIds, setSavedCowWeightIds] = useState<Record<string, boolean>>({});
+  const [savingCowWeightId, setSavingCowWeightId] = useState<string | null>(null);
   const [exportingCreditId, setExportingCreditId] = useState<string | null>(null);
   const [showTradeBridge, setShowTradeBridge] = useState(false);
   const [showDairyShield, setShowDairyShield] = useState(false);
+  const [dairyShieldInitialTab, setDairyShieldInitialTab] = useState<DairyShieldTab | undefined>(
+    undefined
+  );
   const [bridgeInitialBuyerLang, setBridgeInitialBuyerLang] = useState<VaaniLang | null>(null);
   const [showPassportModal, setShowPassportModal] = useState(false);
   const [passportInitialCrop, setPassportInitialCrop] = useState<string | undefined>(undefined);
@@ -1448,6 +1456,7 @@ export function VaaniAssistantScreen({
   const savedGlutIdsRef = useRef(savedGlutIds);
   const savedMilkPourIdsRef = useRef(savedMilkPourIds);
   const savedCowAlertIdsRef = useRef(savedCowAlertIds);
+  const savedCowWeightIdsRef = useRef(savedCowWeightIds);
   const scheduledReminderIdsRef = useRef(scheduledReminderIds);
   const hasManualLangRef = useRef(langCtx.manualLanguageOverride);
   const applyAutoLangRef = useRef(langCtx.applyAutoDetectedLanguage);
@@ -1483,6 +1492,7 @@ export function VaaniAssistantScreen({
   );
   const upiUi = getUpiUiStrings(selectedLang);
   const dairyUi = getDairyUiStrings(selectedLang);
+  const dairyCareUi = getDairyCareStrings(selectedLang);
 
   const refreshSavedStrip = useCallback(async () => {
     const snap = await getVaaniSavedSnapshot({ db, ownerId, workspaceId });
@@ -1614,6 +1624,10 @@ export function VaaniAssistantScreen({
   }, [savedCowAlertIds]);
 
   useEffect(() => {
+    savedCowWeightIdsRef.current = savedCowWeightIds;
+  }, [savedCowWeightIds]);
+
+  useEffect(() => {
     scheduledReminderIdsRef.current = scheduledReminderIds;
   }, [scheduledReminderIds]);
 
@@ -1735,6 +1749,9 @@ export function VaaniAssistantScreen({
   >(async () => {});
   const handleConfirmCowAlertRef = useRef<
     (messageId: string, alert: SuggestedCowAlert) => Promise<void>
+  >(async () => {});
+  const handleConfirmCowWeightRef = useRef<
+    (messageId: string, weight: SuggestedCowWeight) => Promise<void>
   >(async () => {});
   const handleScheduleReminderRef = useRef<
     (messageId: string, reminder: SuggestedReminder) => Promise<void>
@@ -1884,6 +1901,9 @@ export function VaaniAssistantScreen({
           const hasPendingCowAlert =
             Boolean(latestAssistant.suggestedCowAlert) &&
             !savedCowAlertIdsRef.current[latestAssistant.id];
+          const hasPendingCowWeight =
+            Boolean(latestAssistant.suggestedCowWeight) &&
+            !savedCowWeightIdsRef.current[latestAssistant.id];
           const hasPendingReminder =
             Boolean(latestAssistant.suggestedReminder) &&
             !scheduledReminderIdsRef.current[latestAssistant.id];
@@ -1932,6 +1952,14 @@ export function VaaniAssistantScreen({
               await handleConfirmCowAlertRef.current(
                 latestAssistant.id,
                 latestAssistant.suggestedCowAlert
+              );
+              return;
+            }
+            if (hasPendingCowWeight && latestAssistant.suggestedCowWeight) {
+              clearPendingSlot();
+              await handleConfirmCowWeightRef.current(
+                latestAssistant.id,
+                latestAssistant.suggestedCowWeight
               );
               return;
             }
@@ -1993,7 +2021,8 @@ export function VaaniAssistantScreen({
               hasPendingCrate ||
               hasPendingGlut ||
               hasPendingMilkPour ||
-              hasPendingCowAlert)
+              hasPendingCowAlert ||
+              hasPendingCowWeight)
           ) {
             awaitingConfirmationRef.current = false;
             setAwaitingConfirmation(false);
@@ -2093,6 +2122,7 @@ export function VaaniAssistantScreen({
           suggestedGlutCard: reply.suggestedGlutCard,
           suggestedMilkPour: reply.suggestedMilkPour,
           suggestedCowAlert: reply.suggestedCowAlert,
+          suggestedCowWeight: reply.suggestedCowWeight,
           auditStatus: reply.auditStatus,
           pattiAudit: reply.pattiAudit,
           shareText: reply.shareText,
@@ -2110,6 +2140,7 @@ export function VaaniAssistantScreen({
           setShowTradeBridge(true);
         }
         if (reply.openDairyShield) {
+          setDairyShieldInitialTab(reply.openDairyShieldTab);
           setShowDairyShield(true);
         }
 
@@ -2219,6 +2250,7 @@ export function VaaniAssistantScreen({
             suggestedGlutCard: updated.suggestedGlutCard ?? m.suggestedGlutCard,
             suggestedMilkPour: updated.suggestedMilkPour ?? m.suggestedMilkPour,
             suggestedCowAlert: updated.suggestedCowAlert ?? m.suggestedCowAlert,
+            suggestedCowWeight: updated.suggestedCowWeight ?? m.suggestedCowWeight,
             auditStatus: updated.auditStatus,
             pattiAudit: updated.pattiAudit,
             shareText: updated.shareText,
@@ -2721,6 +2753,58 @@ export function VaaniAssistantScreen({
     ]
   );
 
+  const handleConfirmCowWeight = useCallback(
+    async (messageId: string, weight: SuggestedCowWeight) => {
+      const lang = selectedLangRef.current;
+      const ui = UI_STRINGS[lang];
+      const cUi = getDairyCareStrings(lang);
+      if (!db) {
+        showBanner('error', ui.financeDbUnavailable);
+        onShowAlert?.(ui.assistantTitle, ui.financeDbUnavailable);
+        return;
+      }
+      if (savedCowWeightIds[messageId] || savingCowWeightId === messageId) return;
+
+      setSavingCowWeightId(messageId);
+      try {
+        await saveConfirmedCowWeight(db, weight, ownerId, workspaceId);
+        setSavedCowWeightIds((prev) => ({ ...prev, [messageId]: true }));
+        awaitingConfirmationRef.current = false;
+        setAwaitingConfirmation(false);
+        onFinanceSaved?.();
+        void refreshSavedStrip();
+        const confirmLine = `${cUi.vaaniWeightSavedToast} (${weight.cowName} · ${weight.estimatedKg} kg)`;
+        showBanner('success', confirmLine);
+        if (autoSpeakRef.current) {
+          voice.speakMessage(
+            `cow-weight-saved-${messageId}`,
+            confirmLine,
+            lang,
+            speechRateRef.current,
+            undefined,
+            liveTalkRef.current
+          );
+        }
+      } catch {
+        showBanner('error', ui.financeDbUnavailable);
+      } finally {
+        setSavingCowWeightId(null);
+      }
+    },
+    [
+      db,
+      onFinanceSaved,
+      onShowAlert,
+      ownerId,
+      refreshSavedStrip,
+      savedCowWeightIds,
+      savingCowWeightId,
+      showBanner,
+      voice,
+      workspaceId,
+    ]
+  );
+
   useEffect(() => {
     handleConfirmKhataRef.current = handleConfirmKhataEntry;
   }, [handleConfirmKhataEntry]);
@@ -2748,6 +2832,10 @@ export function VaaniAssistantScreen({
   useEffect(() => {
     handleConfirmCowAlertRef.current = handleConfirmCowAlert;
   }, [handleConfirmCowAlert]);
+
+  useEffect(() => {
+    handleConfirmCowWeightRef.current = handleConfirmCowWeight;
+  }, [handleConfirmCowWeight]);
 
   useEffect(() => {
     handleScheduleReminderRef.current = handleScheduleReminder;
@@ -3279,6 +3367,8 @@ export function VaaniAssistantScreen({
             const milkPourSaving = savingMilkPourId === msg.id;
             const cowAlertSaved = Boolean(savedCowAlertIds[msg.id]);
             const cowAlertSaving = savingCowAlertId === msg.id;
+            const cowWeightSaved = Boolean(savedCowWeightIds[msg.id]);
+            const cowWeightSaving = savingCowWeightId === msg.id;
             const creditExporting = exportingCreditId === msg.id;
 
             if (isUser) {
@@ -3792,6 +3882,71 @@ export function VaaniAssistantScreen({
                           style={styles.khataWhatsappBtn}
                           onPress={() => {
                             unlockWebAudio();
+                            setDairyShieldInitialTab('cows');
+                            setShowDairyShield(true);
+                          }}
+                          accessibilityRole="button"
+                          accessibilityLabel={dairyUi.vaaniOpenShieldBtn}
+                        >
+                          <Ionicons name="shield-checkmark-outline" size={16} color="#0E7490" />
+                          <Text style={[styles.khataWhatsappBtnText, { color: '#0E7490' }]}>
+                            {dairyUi.vaaniOpenShieldBtn}
+                          </Text>
+                        </TouchableOpacity>
+                      </View>
+                    </View>
+                  )}
+
+                  {/* Dairy Shield: Zero-Scale Cow Weight Confirm Card */}
+                  {msg.suggestedCowWeight && (
+                    <View
+                      style={[
+                        styles.khataWitnessCard,
+                        { borderColor: '#A7F3D0', backgroundColor: '#F0FDF4' },
+                      ]}
+                    >
+                      <View style={styles.reminderHeader}>
+                        <Ionicons name="scale-outline" size={19} color={PRIMARY_GREEN} />
+                        <Text style={styles.reminderTitle}>
+                          {dairyCareUi.vaaniWeightCardTitle} · {msg.suggestedCowWeight.cowName}
+                        </Text>
+                      </View>
+                      <Text style={styles.reminderDetail}>{msg.suggestedCowWeight.summaryText}</Text>
+                      <View style={styles.khataActionsRow}>
+                        <TouchableOpacity
+                          style={[
+                            styles.reminderActionBtn,
+                            { flex: 1 },
+                            cowWeightSaved && styles.reminderActionBtnDone,
+                          ]}
+                          onPress={() => {
+                            unlockWebAudio();
+                            void handleConfirmCowWeight(msg.id, msg.suggestedCowWeight!);
+                          }}
+                          disabled={cowWeightSaved || cowWeightSaving}
+                          accessibilityRole="button"
+                          accessibilityLabel={dairyCareUi.vaaniWeightConfirmBtn}
+                        >
+                          {cowWeightSaving ? (
+                            <ActivityIndicator size="small" color="#FFFFFF" />
+                          ) : (
+                            <Ionicons
+                              name={cowWeightSaved ? 'checkmark-circle' : 'save-outline'}
+                              size={16}
+                              color="#FFFFFF"
+                            />
+                          )}
+                          <Text style={[styles.reminderActionText, largeText && { fontSize: 14 }]}>
+                            {cowWeightSaved
+                              ? dairyCareUi.vaaniWeightSavedBtn
+                              : dairyCareUi.vaaniWeightConfirmBtn}
+                          </Text>
+                        </TouchableOpacity>
+                        <TouchableOpacity
+                          style={styles.khataWhatsappBtn}
+                          onPress={() => {
+                            unlockWebAudio();
+                            setDairyShieldInitialTab('forecast');
                             setShowDairyShield(true);
                           }}
                           accessibilityRole="button"
@@ -3869,6 +4024,71 @@ export function VaaniAssistantScreen({
                           style={styles.khataWhatsappBtn}
                           onPress={() => {
                             unlockWebAudio();
+                            setDairyShieldInitialTab('cows');
+                            setShowDairyShield(true);
+                          }}
+                          accessibilityRole="button"
+                          accessibilityLabel={dairyUi.vaaniOpenShieldBtn}
+                        >
+                          <Ionicons name="shield-checkmark-outline" size={16} color="#0E7490" />
+                          <Text style={[styles.khataWhatsappBtnText, { color: '#0E7490' }]}>
+                            {dairyUi.vaaniOpenShieldBtn}
+                          </Text>
+                        </TouchableOpacity>
+                      </View>
+                    </View>
+                  )}
+
+                  {/* Dairy Shield: Zero-Scale Cow Weight Confirm Card */}
+                  {msg.suggestedCowWeight && (
+                    <View
+                      style={[
+                        styles.khataWitnessCard,
+                        { borderColor: '#A7F3D0', backgroundColor: '#F0FDF4' },
+                      ]}
+                    >
+                      <View style={styles.reminderHeader}>
+                        <Ionicons name="scale-outline" size={19} color={PRIMARY_GREEN} />
+                        <Text style={styles.reminderTitle}>
+                          {dairyCareUi.vaaniWeightCardTitle} · {msg.suggestedCowWeight.cowName}
+                        </Text>
+                      </View>
+                      <Text style={styles.reminderDetail}>{msg.suggestedCowWeight.summaryText}</Text>
+                      <View style={styles.khataActionsRow}>
+                        <TouchableOpacity
+                          style={[
+                            styles.reminderActionBtn,
+                            { flex: 1 },
+                            cowWeightSaved && styles.reminderActionBtnDone,
+                          ]}
+                          onPress={() => {
+                            unlockWebAudio();
+                            void handleConfirmCowWeight(msg.id, msg.suggestedCowWeight!);
+                          }}
+                          disabled={cowWeightSaved || cowWeightSaving}
+                          accessibilityRole="button"
+                          accessibilityLabel={dairyCareUi.vaaniWeightConfirmBtn}
+                        >
+                          {cowWeightSaving ? (
+                            <ActivityIndicator size="small" color="#FFFFFF" />
+                          ) : (
+                            <Ionicons
+                              name={cowWeightSaved ? 'checkmark-circle' : 'save-outline'}
+                              size={16}
+                              color="#FFFFFF"
+                            />
+                          )}
+                          <Text style={[styles.reminderActionText, largeText && { fontSize: 14 }]}>
+                            {cowWeightSaved
+                              ? dairyCareUi.vaaniWeightSavedBtn
+                              : dairyCareUi.vaaniWeightConfirmBtn}
+                          </Text>
+                        </TouchableOpacity>
+                        <TouchableOpacity
+                          style={styles.khataWhatsappBtn}
+                          onPress={() => {
+                            unlockWebAudio();
+                            setDairyShieldInitialTab('forecast');
                             setShowDairyShield(true);
                           }}
                           accessibilityRole="button"
@@ -4669,7 +4889,11 @@ export function VaaniAssistantScreen({
         workspaceId={workspaceId}
         farmProfile={farmProfile}
         userLocation={userLocation}
-        onClose={() => setShowDairyShield(false)}
+        initialTab={dairyShieldInitialTab}
+        onClose={() => {
+          setShowDairyShield(false);
+          setDairyShieldInitialTab(undefined);
+        }}
         onDataChanged={() => {
           onFinanceSaved?.();
           void refreshSavedStrip();

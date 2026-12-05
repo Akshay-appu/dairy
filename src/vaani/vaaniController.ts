@@ -784,7 +784,7 @@ async function processVaaniQueryInLanguage(
     return buildCreditPassportReply(lang, ledgerContext, resolvedBaseLocation);
   }
 
-  // 0g. Dairy Shield (Milk Pour Passbook, FAT/SNF Slip-Doctor, AMCS Check, Cow Radar & Withdrawal Guard)
+  // 0g. Dairy Shield (Milk Pour Passbook, FAT/SNF Slip-Doctor, AMCS Check, Cow Radar & Cow-Care Suite)
   if (intent === 'dairy_shield') {
     if (!skipSlotMutation) sessionMemory.lastIntent = 'dairy_shield';
     const dairyReply = await handleDairyShieldQuery(
@@ -794,13 +794,19 @@ async function processVaaniQueryInLanguage(
       ledgerContext,
       resolvedBaseLocation
     );
-    if (!skipSlotMutation && (dairyReply.suggestedMilkPour || dairyReply.suggestedCowAlert)) {
+    if (
+      !skipSlotMutation &&
+      (dairyReply.suggestedMilkPour ||
+        dairyReply.suggestedCowAlert ||
+        dairyReply.suggestedCowWeight)
+    ) {
       setPendingSlot('finance_confirm', {}, 2);
     }
     if (skipSlotMutation && dairyReply.openDairyShield) {
       return {
         ...dairyReply,
         openDairyShield: undefined,
+        openDairyShieldTab: undefined,
       };
     }
     return dairyReply;

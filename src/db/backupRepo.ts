@@ -27,8 +27,17 @@ import {
 } from './glutRadarRepo';
 import {
   ensureDairyShieldTables,
+  listDairyChillSessions,
   listDairyCows,
+  listDairyDungChecks,
+  listDairyWeightLogs,
+  normalizeChillStatus,
+  normalizeDungScore,
+  normalizeDungSource,
+  type DairyChillSessionRecord,
   type DairyCowRecord,
+  type DairyDungCheckRecord,
+  type DairyWeightLogRecord,
   type MilkPourRecord,
 } from './dairyShieldRepo';
 import { listCropSchedules } from './cropSchedulesRepo';
@@ -128,6 +137,9 @@ export type BackupData = {
   harvestIntents?: HarvestIntentRecord[];
   milkPours?: MilkPourRecord[];
   dairyCows?: DairyCowRecord[];
+  dairyWeightLogs?: DairyWeightLogRecord[];
+  dairyDungChecks?: DairyDungCheckRecord[];
+  dairyChillSessions?: DairyChillSessionRecord[];
   vaaniPreferences?: VaaniPreferences | null;
 };
 
@@ -157,6 +169,9 @@ export type BackupCounts = {
   harvestIntents: number;
   milkPours: number;
   dairyCows: number;
+  dairyWeightLogs: number;
+  dairyDungChecks: number;
+  dairyChillSessions: number;
 };
 
 type MilkPourDbRow = {
@@ -258,6 +273,9 @@ export function countBackup(data: BackupData): BackupCounts {
     harvestIntents: (data.harvestIntents ?? []).length,
     milkPours: (data.milkPours ?? []).length,
     dairyCows: (data.dairyCows ?? []).length,
+    dairyWeightLogs: (data.dairyWeightLogs ?? []).length,
+    dairyDungChecks: (data.dairyDungChecks ?? []).length,
+    dairyChillSessions: (data.dairyChillSessions ?? []).length,
   };
 }
 
@@ -292,6 +310,9 @@ export async function buildBackup(db: SQLite.SQLiteDatabase, ownerId: string | n
     harvestIntents,
     milkPours,
     dairyCows,
+    dairyWeightLogs,
+    dairyDungChecks,
+    dairyChillSessions,
     vaaniPreferences,
   ] = await Promise.all([
     getProfile(db, ownerId, workspaceId),
@@ -321,6 +342,9 @@ export async function buildBackup(db: SQLite.SQLiteDatabase, ownerId: string | n
     listHarvestIntents(db, ownerId, workspaceId),
     listAllMilkPoursForBackup(db, ownerId, workspaceId),
     listDairyCows(db, ownerId, workspaceId),
+    listDairyWeightLogs(db, ownerId, workspaceId),
+    listDairyDungChecks(db, ownerId, workspaceId),
+    listDairyChillSessions(db, ownerId, workspaceId),
     loadVaaniPreferences(),
   ]);
   return {
@@ -354,6 +378,9 @@ export async function buildBackup(db: SQLite.SQLiteDatabase, ownerId: string | n
     harvestIntents,
     milkPours,
     dairyCows,
+    dairyWeightLogs,
+    dairyDungChecks,
+    dairyChillSessions,
     vaaniPreferences,
   };
 }
@@ -396,7 +423,10 @@ export function parseBackup(text: string): BackupData {
     (obj.crateCustody !== undefined && !Array.isArray(obj.crateCustody)) ||
     (obj.harvestIntents !== undefined && !Array.isArray(obj.harvestIntents)) ||
     (obj.milkPours !== undefined && !Array.isArray(obj.milkPours)) ||
-    (obj.dairyCows !== undefined && !Array.isArray(obj.dairyCows))
+    (obj.dairyCows !== undefined && !Array.isArray(obj.dairyCows)) ||
+    (obj.dairyWeightLogs !== undefined && !Array.isArray(obj.dairyWeightLogs)) ||
+    (obj.dairyDungChecks !== undefined && !Array.isArray(obj.dairyDungChecks)) ||
+    (obj.dairyChillSessions !== undefined && !Array.isArray(obj.dairyChillSessions))
   ) {
     throw new Error('invalid-shape');
   }
@@ -432,6 +462,15 @@ export function parseBackup(text: string): BackupData {
       : [],
     dairyCows: Array.isArray(obj.dairyCows)
       ? (obj.dairyCows as DairyCowRecord[])
+      : [],
+    dairyWeightLogs: Array.isArray(obj.dairyWeightLogs)
+      ? (obj.dairyWeightLogs as DairyWeightLogRecord[])
+      : [],
+    dairyDungChecks: Array.isArray(obj.dairyDungChecks)
+      ? (obj.dairyDungChecks as DairyDungCheckRecord[])
+      : [],
+    dairyChillSessions: Array.isArray(obj.dairyChillSessions)
+      ? (obj.dairyChillSessions as DairyChillSessionRecord[])
       : [],
     vaaniPreferences:
       obj.vaaniPreferences && typeof obj.vaaniPreferences === 'object'
@@ -493,6 +532,21 @@ export async function restoreBackup(db: SQLite.SQLiteDatabase, data: BackupData,
     );
     await db.runAsync(
       'DELETE FROM dairy_cows WHERE workspace_id = ? AND (owner_id IS ? OR owner_id IS NULL)',
+      workspaceId,
+      ownerId
+    );
+    await db.runAsync(
+      'DELETE FROM dairy_weight_logs WHERE workspace_id = ? AND (owner_id IS ? OR owner_id IS NULL)',
+      workspaceId,
+      ownerId
+    );
+    await db.runAsync(
+      'DELETE FROM dairy_dung_checks WHERE workspace_id = ? AND (owner_id IS ? OR owner_id IS NULL)',
+      workspaceId,
+      ownerId
+    );
+    await db.runAsync(
+      'DELETE FROM dairy_chill_sessions WHERE workspace_id = ? AND (owner_id IS ? OR owner_id IS NULL)',
       workspaceId,
       ownerId
     );
@@ -1226,12 +1280,13 @@ export async function restoreBackup(db: SQLite.SQLiteDatabase, data: BackupData,
       const name = String(cow?.name ?? '').trim();
       if (!name) continue;
       const createdAt = cow.createdAt || now;
+      const avgL = Number(cow.avgDailyLitres);
       await db.runAsync(
         `INSERT OR REPLACE INTO dairy_cows (
            id, owner_id, workspace_id, name, species, breed, tag_no,
            last_ai_date, last_heat_date, withdrawal_until_date, withdrawal_medicine,
-           notes, created_at, updated_at
-         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+           avg_daily_litres, calving_date, notes, created_at, updated_at
+         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
         cow.id || uuidv4(),
         ownerId,
         workspaceId,
@@ -1243,9 +1298,84 @@ export async function restoreBackup(db: SQLite.SQLiteDatabase, data: BackupData,
         cow.lastHeatDate ? String(cow.lastHeatDate).trim() || null : null,
         cow.withdrawalUntilDate ? String(cow.withdrawalUntilDate).trim() || null : null,
         String(cow.withdrawalMedicine ?? '').trim(),
+        Number.isFinite(avgL) && avgL > 0 ? round2(avgL) : null,
+        cow.calvingDate ? String(cow.calvingDate).trim() || null : null,
         String(cow.notes ?? '').trim(),
         createdAt,
         cow.updatedAt || createdAt
+      );
+    }
+
+    for (const wlog of data.dairyWeightLogs ?? []) {
+      if (!wlog || typeof wlog !== 'object') continue;
+      const girthIn = safeNonNeg(wlog.girthIn);
+      const lengthIn = safeNonNeg(wlog.lengthIn);
+      const estimatedKg = safeNonNeg(wlog.estimatedKg);
+      if (girthIn <= 0 || lengthIn <= 0 || estimatedKg <= 0) continue;
+      await db.runAsync(
+        `INSERT OR REPLACE INTO dairy_weight_logs (
+           id, owner_id, workspace_id, cow_id, cow_name, animal_type,
+           girth_in, length_in, estimated_kg, daily_dm_kg, heifer_ai_ready,
+           measured_date, created_at
+         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        wlog.id || uuidv4(),
+        ownerId,
+        workspaceId,
+        wlog.cowId ? String(wlog.cowId).trim() || null : null,
+        String(wlog.cowName ?? '').trim() || 'Cow',
+        wlog.animalType === 'buffalo' ? 'buffalo' : 'cow',
+        girthIn,
+        lengthIn,
+        estimatedKg,
+        safeNonNeg(wlog.dailyDmKg),
+        wlog.heiferAiReady ? 1 : 0,
+        String(wlog.measuredDate ?? '').trim() || now.slice(0, 10),
+        wlog.createdAt || now
+      );
+    }
+
+    for (const dcheck of data.dairyDungChecks ?? []) {
+      if (!dcheck || typeof dcheck !== 'object') continue;
+      await db.runAsync(
+        `INSERT OR REPLACE INTO dairy_dung_checks (
+           id, owner_id, workspace_id, cow_id, cow_name,
+           score, undigested_grain, source, advisory_text, checked_at
+         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        dcheck.id || uuidv4(),
+        ownerId,
+        workspaceId,
+        dcheck.cowId ? String(dcheck.cowId).trim() || null : null,
+        String(dcheck.cowName ?? '').trim(),
+        normalizeDungScore(dcheck.score),
+        dcheck.undigestedGrain ? 1 : 0,
+        normalizeDungSource(dcheck.source),
+        String(dcheck.advisoryText ?? '').trim(),
+        dcheck.checkedAt || now
+      );
+    }
+
+    for (const sess of data.dairyChillSessions ?? []) {
+      if (!sess || typeof sess !== 'object') continue;
+      const tempRaw = Number(sess.ambientTempC);
+      const humRaw = Number(sess.humidityPct);
+      const safeMins = Math.max(15, Math.round(Number(sess.safeMinutes) || 165));
+      await db.runAsync(
+        `INSERT OR REPLACE INTO dairy_chill_sessions (
+           id, owner_id, workspace_id, shift, milking_done_at,
+           ambient_temp_c, humidity_pct, safe_minutes, water_bath_applied,
+           status, created_at
+         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        sess.id || uuidv4(),
+        ownerId,
+        workspaceId,
+        sess.shift === 'evening' ? 'evening' : 'morning',
+        sess.milkingDoneAt || now,
+        Number.isFinite(tempRaw) ? round2(tempRaw) : 28,
+        Number.isFinite(humRaw) ? Math.max(0, Math.min(100, round2(humRaw))) : 60,
+        safeMins,
+        sess.waterBathApplied ? 1 : 0,
+        normalizeChillStatus(sess.status),
+        sess.createdAt || now
       );
     }
   });

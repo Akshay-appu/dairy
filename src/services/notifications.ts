@@ -301,24 +301,33 @@ export async function scheduleVaaniSprayReminder(
 }
 
 /**
- * Schedules a one-shot local Dairy Shield cow milestone alarm (Repeat Heat Day 19-21,
- * Pregnancy Check Day 60, Dry-Off Day 210, Calving Prep Day 275) at 6:30 AM.
+ * Schedules a one-shot local Dairy Shield reminder:
+ * - If `triggerAtDate` is supplied, schedules at that exact timestamp (used for Chill-Clock
+ *   20-min warning and the 2-Hour Colostrum Timer).
+ * - Otherwise schedules at 6:30 AM on `targetDateYmd` (Repeat Heat Day 19-21, Pregnancy Check
+ *   Day 60, Dry-Off Day 210, Calving Prep Day 275).
  */
 export async function scheduleDairyCowReminder(params: {
   identifier: string;
   title: string;
   body: string;
-  targetDateYmd: string;
+  targetDateYmd?: string;
+  triggerAtDate?: Date;
 }): Promise<VaaniReminderScheduleResult> {
-  const target = parseLocalDate(params.targetDateYmd);
-  target.setHours(6, 30, 0, 0);
+  let target: Date;
+  if (params.triggerAtDate instanceof Date && Number.isFinite(params.triggerAtDate.getTime())) {
+    target = new Date(Math.max(Date.now() + 15_000, params.triggerAtDate.getTime()));
+  } else {
+    target = parseLocalDate(params.targetDateYmd || '');
+    target.setHours(6, 30, 0, 0);
 
-  // If the target morning has already passed today, schedule 1 minute from now only if same day, else tomorrow 6:30 AM
-  if (target.getTime() <= Date.now()) {
-    const tomorrow = new Date();
-    tomorrow.setDate(tomorrow.getDate() + 1);
-    tomorrow.setHours(6, 30, 0, 0);
-    target.setTime(tomorrow.getTime());
+    // If the target morning has already passed today, schedule tomorrow 6:30 AM
+    if (target.getTime() <= Date.now()) {
+      const tomorrow = new Date();
+      tomorrow.setDate(tomorrow.getDate() + 1);
+      tomorrow.setHours(6, 30, 0, 0);
+      target.setTime(tomorrow.getTime());
+    }
   }
 
   if (Platform.OS === 'web') {
@@ -344,7 +353,10 @@ export async function scheduleDairyCowReminder(params: {
         vibrate: ALARM_VIBRATION_PATTERN,
         interruptionLevel: 'timeSensitive',
         color: '#1B5E20',
-        data: { type: 'dairy_cow_milestone', targetDate: params.targetDateYmd },
+        data: {
+          type: 'dairy_cow_milestone',
+          targetDate: params.targetDateYmd || target.toISOString(),
+        },
       },
       trigger: {
         type: Notifications.SchedulableTriggerInputTypes.DATE,

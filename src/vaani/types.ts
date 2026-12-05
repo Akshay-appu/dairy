@@ -288,6 +288,22 @@ export interface SuggestedCowAlert {
   summaryText: string;
 }
 
+export type DairyShieldTab = 'today' | 'monthly' | 'cows' | 'doctor' | 'care' | 'forecast';
+
+export interface SuggestedCowWeight {
+  cowName: string;
+  animalType: 'cow' | 'buffalo';
+  girthIn: number;
+  lengthIn: number;
+  estimatedKg: number;
+  dailyDmMinKg: number;
+  dailyDmMaxKg: number;
+  dailyDmKg: number;
+  heiferAiReady: boolean;
+  measuredDate: string;
+  summaryText: string;
+}
+
 export interface VaaniReply {
   intent: VaaniIntent;
   text: string;
@@ -306,8 +322,10 @@ export interface VaaniReply {
   suggestedGlutCard?: SuggestedGlutCard;
   suggestedMilkPour?: SuggestedMilkPour;
   suggestedCowAlert?: SuggestedCowAlert;
+  suggestedCowWeight?: SuggestedCowWeight;
   openNegotiationBridge?: { buyerLang?: VaaniLang | null };
   openDairyShield?: boolean;
+  openDairyShieldTab?: DairyShieldTab;
   auditStatus?: PattiAuditStatus;
   pattiAudit?: PattiAuditInfo;
   shareText?: string;
@@ -339,6 +357,7 @@ export interface ChatMessage {
   suggestedGlutCard?: SuggestedGlutCard;
   suggestedMilkPour?: SuggestedMilkPour;
   suggestedCowAlert?: SuggestedCowAlert;
+  suggestedCowWeight?: SuggestedCowWeight;
   auditStatus?: PattiAuditStatus;
   pattiAudit?: PattiAuditInfo;
   shareText?: string;

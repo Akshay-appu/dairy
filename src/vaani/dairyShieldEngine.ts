@@ -1,13 +1,17 @@
 import * as SQLite from 'expo-sqlite';
 import {
+  addDairyWeightLog,
   addMilkPour,
   DEFAULT_GOVT_SUBSIDY_PER_LITRE,
   listDairyCows,
   listMilkPours,
   loadDairyPrefs,
+  startDairyChillSession,
   upsertDairyCow,
+  type DairyChillSessionRecord,
   type DairyCowRecord,
   type DairySpecies,
+  type DairyWeightLogRecord,
   type MilkPourRecord,
   type MilkShift,
 } from '../db/dairyShieldRepo';
@@ -15,10 +19,21 @@ import { listFinanceEntries } from '../db/financeRepo';
 import type { FinanceEntry } from '../db/schema';
 import { normalizeIndicDigits } from '../utils/billing';
 import { formatINR, todayDateString } from '../utils/format';
-import { getDairyUiStrings } from './dairyShieldI18n';
+import {
+  computeChillCountdownState,
+  computeLactationStaggerForecast,
+  computeSafeChillMinutes,
+  computeSchaefferWeight,
+  evaluateGreenGuardFodder,
+  fetchRecentRainfallContext,
+  scheduleChillClockWarning,
+  type GreenGuardFodderType,
+} from './dairyCareSuite';
+import { getDairyCareStrings, getDairyUiStrings } from './dairyShieldI18n';
 import type { VaaniLedgerContext } from './localLedgerService';
 import type {
   SuggestedCowAlert,
+  SuggestedCowWeight,
   SuggestedMilkPour,
   VaaniLang,
   VaaniLocation,
@@ -579,10 +594,22 @@ export type DairyVoiceCommand =
   | { kind: 'audit_quality' }
   | { kind: 'monthly_profit' }
   | { kind: 'amcs_pending' }
-  | { kind: 'open_modal' };
+  | { kind: 'start_chill_clock' }
+  | { kind: 'green_guard'; fodderType: GreenGuardFodderType }
+  | {
+      kind: 'cow_weight';
+      cowName: string;
+      animalType: DairySpecies;
+      girthValue: number;
+      lengthValue: number;
+      unit: 'in' | 'cm';
+    }
+  | { kind: 'lactation_stagger' }
+  | { kind: 'dung_check' }
+  | { kind: 'open_modal'; tab?: 'today' | 'monthly' | 'cows' | 'doctor' | 'care' | 'forecast' };
 
 const DAIRY_SIGNAL_RE =
-  /\b(milk|dairy|amcs|dcs|snf|clr|ksheera\s*dhare|mastitis|calving|dry[- ]?off|withdrawal|lactometer|richmond|thi|milking|buffalo|cow|heifer|cattle)\b|ಹಾಲು|ಹಾಲಿನ|ಡೈರಿ|ಕ್ಷೀರಧಾರೆ|ಹಸು|ಎಮ್ಮೆ|ಕೆಚ್ಚಲು|ಫ್ಯಾಟ್|ಪಾಲು|పాలు|పాల|డైరీ|ఆవు|గేదె|பால்|டெய்ரி|பசு|எருமை|പാൽ|ഡയറി|പശു|എരുമ|दूध|डेयरी|गाय|भैंस|थनैला|फैट/i;
+  /\b(milk|dairy|amcs|dcs|snf|clr|ksheera\s*dhare|mastitis|calving|dry[- ]?off|dry[- ]?shed|withdrawal|lactometer|richmond|thi|milking|buffalo|cow|heifer|cattle|chill\s*clock|colostrum|gobar|dung\s*score|fodder|jowar|sorghum|lucerne|berseem|bloat|prussic|aflatoxin|groundnut\s*cake|girth|schaeffer|lactation|cow\s*care)\b|ಹಾಲು|ಹಾಲಿನ|ಡೈರಿ|ಕ್ಷೀರಧಾರೆ|ಹಸು|ಎಮ್ಮೆ|ಕೆಚ್ಚಲು|ಫ್ಯಾಟ್|ಸಗಣಿ|ಮೇವು|ಜೋಳ|ಗಿಣ್ಣು|ಕರು|ಚಿಲ್|పాలు|పాల|డైరీ|ఆవు|గేదె|పేడ|మేత|జొన్న|జున్నుపాలు|பால்|டெய்ரி|பசு|எருமை|சாணம்|தீவனம்|சோளம்|சீம்பால்|പാൽ|ഡയറി|പശു|എരുമ|ചാണകം|തീറ്റ|കന്നിപ്പാൽ|दूध|डेयरी|गाय|भैंस|थनैला|फैट|गोबर|चारा|ज्वार|खीस|बछिया|दुहाई/i;
 
 const DAIRY_COW_HEAT_RE =
   /\b(?:cow|buffalo|gauri|lakshmi|cattle)\b.*\b(?:heat|ai|insemination|pregnant|pregnancy|calving|injection|mastitis|withdrawal)\b|\b(?:heat\s+dates?|ai\s+done|mastitis|antibiotic\s+withdrawal|milk\s+withdrawal)\b/i;
@@ -627,7 +654,15 @@ export function parseDairyVoiceCommand(
   const lower = normalizedDigits.toLowerCase();
   if (!lower) return null;
 
-  // 1. Explicit open Dairy Shield
+  // 1. Explicit open Dairy Shield / Cow Care / Dung Score
+  if (
+    /\b(dung\s*score|gobar\s*score|check\s*dung|check\s*gobar|cow\s*dung|open\s*cow\s*care|cow\s*care\s*suite)\b|ಸಗಣಿ|ಗೋಬರ್|పేడ|గోబర్|சாணம்|கோபர்|ചാണകം|ഗോബർ|गोबर/i.test(
+      lower
+    )
+  ) {
+    return { kind: 'dung_check' };
+  }
+
   if (/\b(?:open|show)\s+dairy\s*shield\b|ಡೈರಿ\s*ಶೀಲ್ಡ್\s*ತೆರೆ|డైరీ\s*షీల్డ్|டெய்ரி\s*ஷீல்ட்|ഡയറി\s*ഷീൽഡ്|डेयरी\s*शील्ड\s*खोल/i.test(lower)) {
     return { kind: 'open_modal' };
   }
@@ -636,6 +671,73 @@ export function parseDairyVoiceCommand(
     /\b(buffalo|bhains|emme|erumai|gedhe|gede)\b|ಎಮ್ಮೆ|గేదె|எருமை|എരുമ|भैंस/i.test(lower)
       ? 'buffalo'
       : 'cow';
+
+  // 1b. Chill-Clock: "Milking finished", "Start chill clock", "Start milk chill clock"
+  if (
+    /\b(milking\s*(?:finished|done|completed|over)|start\s*(?:milk\s*)?chill\s*clock|chill\s*clock|milk\s*sour|cob\s*test)\b|ಹಾಲು\s*ಕರೆ.*ಮುಗಿ|ಚಿಲ್\s*ಕ್ಲಾಕ್|పాలు\s*పితక.*అయింది|చిల్\s*క్లాక్|பால்\s*கற.*முடி|சில்\s*கிளாக்|കറവ\s*കഴി|ചിൽ\s*ക്ലോക്ക്|दुहाई\s*(?:पूरी|खत्म)|चिल\s*क्लॉक/i.test(
+      lower
+    )
+  ) {
+    return { kind: 'start_chill_clock' };
+  }
+
+  // 1c. Green-Guard Fodder Poisoning & Bloat Radar
+  if (
+    /\b(young\s*jowar|jowar|sorghum|fodder\s*safety|fodder\s*check|green\s*guard|prussic|hcn|lucerne|berseem|bloat|aflatoxin|groundnut\s*cake|moldy\s*feed|damp\s*cake)\b|ಎಳೆ\s*ಜೋಳ|ಮೇವು\s*ಸುರಕ್ಷ|ಹೊಟ್ಟೆ\s*ಉಬ್ಬರ|లేత\s*జొన్న|మేత\s*భద్రత|இளம்\s*சோளம்|தீவன\s*பாதுகாப்பு|ഇളം\s*ചോളം|തീറ്റ\s*സുരക്ഷ|कच्ची\s*ज्वार|चारा\s*सुरक्षा|अफारा|मूंगफली\s*खली/i.test(
+      lower
+    )
+  ) {
+    let fodderType: GreenGuardFodderType = 'young_jowar';
+    if (/\b(lucerne|berseem|legume|bloat|dew)\b|ಇಬ್ಬನಿ|ಹೊಟ್ಟೆ\s*ಉಬ್ಬರ|మంచు|లూసర్న్|பனி|உப்புசம்|മഞ്ഞ്|വയറുപെരുക്കം|ओस|बरसीम|अफारा/i.test(lower)) {
+      fodderType = 'dawn_legumes';
+    } else if (/\b(cake|groundnut|aflatoxin|mold|damp|pellet|concentrate)\b|ಹಿಂಡಿ|ಬೂಷ್ಟು|చెక్క|బూజు|புண்ணாக்கு|பூஞ்சை|പിണ്ണാക്ക്|പൂപ്പൽ|खली|फफूंद/i.test(lower)) {
+      fodderType = 'damp_cake';
+    } else if (/\b(safe\s*fodder|mature|balanced)\b|ಬಲಿತ|ముదిరిన|முதிர்ந்த|മൂത്ത|पका\s*चारा/i.test(lower)) {
+      fodderType = 'safe_balanced';
+    }
+    return { kind: 'green_guard', fodderType };
+  }
+
+  // 1d. Zero-Scale Body Weight (Schaeffer's Formula): "Cow weight girth 68 length 56"
+  if (
+    /\b(girth|schaeffer|cow\s*weight|buffalo\s*weight|heifer\s*weight|body\s*weight)\b|ಎದೆ\s*ಸುತ್ತಳತೆ|ಹಸುವಿನ\s*ತೂಕ|ఛాతీ\s*చుట్టుకొలత|ఆవు\s*బరువు|மார்பு\s*சுற்றளவு|மாட்டு\s*எடை|നെഞ്ചളവ്|പശു\s*തൂക്കം|सीने\s*की\s*गोलाई|गाय\s*का\s*वजन|गाय\s*वज़न/i.test(
+      lower
+    )
+  ) {
+    const girthValue = extractNumericAfter(
+      lower,
+      /(?:girth|chest|ಸುತ್ತಳತೆ|చుట్టుకొలత|சுற்றளவு|നെഞ്ചളവ്|गोलाई)\s*(?:is|:|=)?\s*(\d+(?:\.\d+)?)/i
+    );
+    const lengthValue = extractNumericAfter(
+      lower,
+      /(?:length|long|ಉದ್ದ|పొడవు|நீளம்|നീളം|लंबाई)\s*(?:is|:|=)?\s*(\d+(?:\.\d+)?)/i
+    );
+    const isCm = /\b(cm|centimet(?:er|re)s?)\b|ಸೆಂ\.?ಮೀ|సెం\.?మీ|செ\.?மீ|സെ\.?മീ|सेमी/i.test(lower);
+    const unit: 'in' | 'cm' = isCm || girthValue > 110 || lengthValue > 100 ? 'cm' : 'in';
+    if (girthValue > 0 && lengthValue > 0) {
+      const cowName = extractCowName(
+        normalizedDigits.replace(/\b(weight|girth|length|inches?|inch|cm|schaeffer|body|calculate|estimate|check)\b/gi, ' ')
+      );
+      return {
+        kind: 'cow_weight',
+        cowName,
+        animalType: species,
+        girthValue,
+        lengthValue,
+        unit,
+      };
+    }
+    return { kind: 'open_modal', tab: 'forecast' };
+  }
+
+  // 1e. Lactation-Stagger 12-Month Milk Cashflow & Dry-Shed Trap
+  if (
+    /\b(12\s*month|twelve\s*month|milk\s*cashflow|cashflow|dry[- ]?shed|lactation\s*stagger|stagger|year\s*milk\s*forecast)\b|12\s*ತಿಂಗಳ|ಒಣ\s*ಕೊಟ್ಟಿಗೆ|12\s*నెలల|ఎండు\s*షెడ్|12\s*மாத|வறண்ட\s*கொட்டகை|12\s*മാസ|വറ്റൽ\s*കാല|12\s*माह|सूखा\s*शेड/i.test(
+      lower
+    )
+  ) {
+    return { kind: 'lactation_stagger' };
+  }
 
   // 2. Cow antibiotic withdrawal lock (e.g. "Gauri mastitis injection 4 days withdrawal")
   if (/\b(withdrawal|mastitis|antibiotic|injection)\b|ಆಂಟಿಬಯಾಟಿಕ್|ಕೆಚ್ಚಲು|ఇంజెక్షన్|ஆன்டிபயாடிக்|ആന്റിബയോട്ടിക്|एंटीबायोटिक|इंजेक्शन|थनैला/i.test(lower)) {
@@ -814,6 +916,29 @@ export async function saveConfirmedCowAlert(
   );
 }
 
+export async function saveConfirmedCowWeight(
+  db: SQLite.SQLiteDatabase,
+  weight: SuggestedCowWeight,
+  ownerId: string | null,
+  workspaceId: string = 'default'
+): Promise<DairyWeightLogRecord> {
+  return addDairyWeightLog(
+    db,
+    {
+      cowName: weight.cowName,
+      animalType: weight.animalType,
+      girthIn: weight.girthIn,
+      lengthIn: weight.lengthIn,
+      estimatedKg: weight.estimatedKg,
+      dailyDmKg: weight.dailyDmKg,
+      heiferAiReady: weight.heiferAiReady,
+      measuredDate: weight.measuredDate,
+    },
+    ownerId,
+    workspaceId
+  );
+}
+
 // --- 7. Full BS Vaani Dairy Shield Query Handler ---
 
 export async function handleDairyShieldQuery(
@@ -853,6 +978,141 @@ export async function handleDairyShieldQuery(
       sources: [],
       trustBadge: 'local_ledger',
       openDairyShield: true,
+      openDairyShieldTab: cmd.tab,
+    };
+  }
+
+  // A2. Open Cow Care & Dung Score tab
+  if (cmd.kind === 'dung_check') {
+    const cs = getDairyCareStrings(lang);
+    const text = `${cs.gobarTitle}: ${cs.vaaniCareOpenHint}`;
+    return {
+      intent: 'dairy_shield',
+      text,
+      spokenText: text,
+      sources: [],
+      trustBadge: 'local_ledger',
+      openDairyShield: true,
+      openDairyShieldTab: 'care',
+    };
+  }
+
+  // A3. Start Chill-Clock ("Milking finished" / "Start milk chill clock")
+  if (cmd.kind === 'start_chill_clock') {
+    const cs = getDairyCareStrings(lang);
+    const tempC = weather?.tempC ?? 30;
+    const humidityPct = weather?.humidity ?? 65;
+    const safeMinutes = computeSafeChillMinutes({ tempC, humidityPct, waterBathApplied: false });
+    const shift: MilkShift = new Date().getHours() >= 14 ? 'evening' : 'morning';
+    let sessionRecord: DairyChillSessionRecord = {
+      id: `chill-${Date.now()}`,
+      ownerId,
+      workspaceId,
+      shift,
+      milkingDoneAt: new Date().toISOString(),
+      ambientTempC: tempC,
+      humidityPct,
+      safeMinutes,
+      waterBathApplied: false,
+      status: 'active',
+      createdAt: new Date().toISOString(),
+    };
+    if (db) {
+      sessionRecord = await startDairyChillSession(
+        db,
+        {
+          shift,
+          ambientTempC: tempC,
+          humidityPct,
+          safeMinutes,
+          waterBathApplied: false,
+        },
+        ownerId,
+        workspaceId
+      );
+      void scheduleChillClockWarning(sessionRecord, lang).catch(() => {});
+    }
+    const state = computeChillCountdownState(sessionRecord, lang);
+    const text = `${cs.chillTitle} (${tempC}°C, ${humidityPct}%): ${state.remainingMinutes} ${cs.chillMinsLeftLabel}. ${state.tip}`;
+    return {
+      intent: 'dairy_shield',
+      text,
+      spokenText: state.spokenSummary,
+      sources: [],
+      trustBadge: weather ? 'live_api' : 'calculator',
+    };
+  }
+
+  // A4. Green-Guard Fodder Poisoning & Bloat Radar
+  if (cmd.kind === 'green_guard') {
+    const rainfall = await fetchRecentRainfallContext(userLocation).catch(() => null);
+    const evalResult = evaluateGreenGuardFodder({
+      fodderType: cmd.fodderType,
+      weather,
+      rainfall,
+      lang,
+    });
+    const text = `${evalResult.badgeLabel}: ${evalResult.headline}\n${evalResult.advice}`;
+    return {
+      intent: 'dairy_shield',
+      text,
+      spokenText: evalResult.spokenSummary,
+      sources: [],
+      trustBadge: weather ? 'live_api' : 'calculator',
+    };
+  }
+
+  // A5. Zero-Scale Body Weight (Schaeffer's Formula) — Confirm-First
+  if (cmd.kind === 'cow_weight') {
+    const calc = computeSchaefferWeight({
+      girthValue: cmd.girthValue,
+      lengthValue: cmd.lengthValue,
+      unit: cmd.unit,
+      animalType: cmd.animalType,
+      cowName: cmd.cowName,
+      lang,
+    });
+    if (calc) {
+      const draft: SuggestedCowWeight = {
+        cowName: cmd.cowName,
+        animalType: cmd.animalType,
+        girthIn: calc.girthIn,
+        lengthIn: calc.lengthIn,
+        estimatedKg: calc.estimatedKg,
+        dailyDmMinKg: calc.dailyDmMinKg,
+        dailyDmMaxKg: calc.dailyDmMaxKg,
+        dailyDmKg: calc.dailyDmKg,
+        heiferAiReady: calc.heiferAiReady,
+        measuredDate: today,
+        summaryText: calc.spokenSummary,
+      };
+      return {
+        intent: 'dairy_shield',
+        text: calc.spokenSummary,
+        spokenText: calc.spokenSummary,
+        sources: [],
+        trustBadge: 'calculator',
+        suggestedCowWeight: draft,
+        expectsFollowUp: true,
+      };
+    }
+  }
+
+  // A6. Lactation-Stagger 12-Month Milk Cashflow & Dry-Shed Trap
+  if (cmd.kind === 'lactation_stagger') {
+    const forecast = computeLactationStaggerForecast({
+      cows,
+      pours,
+      lang,
+      todayYmd: today,
+    });
+    const text = `${forecast.headline}\n${forecast.advice}`;
+    return {
+      intent: 'dairy_shield',
+      text,
+      spokenText: forecast.spokenSummary,
+      sources: [],
+      trustBadge: 'local_ledger',
     };
   }
 
