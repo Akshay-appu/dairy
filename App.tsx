@@ -20,7 +20,11 @@ import {
   languageToVaaniLang,
 } from './src/i18n/LanguageContext';
 import type { VaaniLang } from './src/vaani/types';
-import { BsVaaniLogo } from './src/components/BsVaaniLogo';
+import { BrandLogo } from './src/components/BrandLogo';
+import {
+  SmartAuthGateModal,
+  type SmartAuthGateReason,
+} from './src/components/SmartAuthGateModal';
 import { useCrossPlatformAlert } from './src/hooks/useCrossPlatformAlert';
 import { useResponsive } from './src/hooks/useResponsive';
 import { useActivities } from './src/hooks/useActivities';
@@ -44,6 +48,7 @@ import { AppLanguageDropdown } from './src/components/LanguageDropdown';
 import { MuddyHandsVoiceModal } from './src/components/MuddyHandsVoiceModal';
 import { OwnerLockModal } from './src/components/OwnerLockModal';
 import { WebBillReceiptView } from './src/components/WebBillReceiptView';
+import type { QuickBillOrderPrefill } from './src/components/WholesaleProcurementModal';
 import { QuickBillModal } from './src/screens/QuickBillModal';
 import { openDatabase, Crop, Entry, FinanceEntry, Harvest, MarketRecord, Plot } from './src/db/schema';
 import { BackupData } from './src/db/backupRepo';
@@ -53,11 +58,14 @@ import { getSpeechLocale } from './src/i18n/languageUtils';
 import { seasonLabel } from './src/i18n/vocab';
 import { ActivityFormModal } from './src/screens/ActivityFormModal';
 import { HomeScreen } from './src/screens/HomeScreen';
+import { CustomerHubScreen } from './src/screens/CustomerHubScreen';
 import { DiaryScreen } from './src/screens/DiaryScreen';
 import { VaaniAssistantScreen } from './src/screens/VaaniAssistantScreen';
 import { FarmScreen } from './src/screens/FarmScreen';
 import { RecordsScreen, RecordsSection } from './src/screens/RecordsScreen';
 import { MoreScreen } from './src/screens/MoreScreen';
+import { getCustomerTabLabel, type CustomerHubTab } from './src/vaani/customerHubI18n';
+import { stopAllVoiceActivity } from './src/vaani/voiceService';
 import { shared } from './src/styles/shared';
 import { GREEN } from './src/theme';
 import { useGoogleDriveAuth } from './src/services/googleDriveAuth';
@@ -72,7 +80,7 @@ import {
   setupNotificationHandler,
 } from './src/services/notifications';
 
-type Tab = 'Home' | 'Diary' | 'Vaani' | 'Farm' | 'Records' | 'More';
+type Tab = 'Home' | 'Customer' | 'Diary' | 'Vaani' | 'Farm' | 'Records' | 'More';
 
 // Complete any pending web or native OAuth redirect popup immediately at app startup
 WebBrowser.maybeCompleteAuthSession();
@@ -144,6 +152,7 @@ function MainApp() {
   const [bootTimedOut, setBootTimedOut] = useState(false);
   const splashHiddenRef = useRef(false);
   const [tab, setTab] = useState<Tab>('Home');
+  const [customerInitialSubTab, setCustomerInitialSubTab] = useState<CustomerHubTab | undefined>(undefined);
   const [recordsSection, setRecordsSection] = useState<RecordsSection>('overview');
   const [language, setLanguage] = useState<Language>('en');
   const [vaaniLang, setVaaniLang] = useState<VaaniLang>('en-IN');
@@ -155,6 +164,10 @@ function MainApp() {
   const [activityPlotId, setActivityPlotId] = useState<number | null>(null);
   const [activityCropId, setActivityCropId] = useState<number | null>(null);
   const [showAuth, setShowAuth] = useState(false);
+  const [showSmartAuthGate, setShowSmartAuthGate] = useState(false);
+  const [smartAuthReason, setSmartAuthReason] = useState<SmartAuthGateReason>('new_user_5s');
+  const [justLoggedOut, setJustLoggedOut] = useState(false);
+  const hasShownNewUserGateRef = useRef(false);
   const [showDeleteAccount, setShowDeleteAccount] = useState(false);
   const [showExportModal, setShowExportModal] = useState(false);
   const [showQuickBill, setShowQuickBill] = useState(false);
@@ -162,6 +175,8 @@ function MainApp() {
   const [muddyHandsAutoStart, setMuddyHandsAutoStart] = useState(false);
   const [voiceLaunchTriggerId, setVoiceLaunchTriggerId] = useState(0);
   const [showAccountHub, setShowAccountHub] = useState(false);
+  const [quickBillOrderPrefill, setQuickBillOrderPrefill] =
+    useState<QuickBillOrderPrefill | null>(null);
   const [showAccountLockModal, setShowAccountLockModal] = useState(false);
   const [ownerLockEnabled, setOwnerLockEnabled] = useState(false);
 
@@ -232,6 +247,10 @@ function MainApp() {
     () => getLocalizedVaaniTabLabel(language, vaaniLang),
     [language, vaaniLang]
   );
+  const localizedCustomerTab = useMemo(
+    () => getCustomerTabLabel(vaaniLang),
+    [vaaniLang]
+  );
 
   useEffect(() => {
     let alive = true;
@@ -260,6 +279,50 @@ function MainApp() {
     }, 300);
     return () => clearTimeout(channelTimer);
   }, []);
+
+  // Rule A & Rule B: Never interrupt signed-in users; show 5-second delayed Registration prompt once for brand-new visitors
+  useEffect(() => {
+    if (auth.loading || !auth.isFirebaseConfigured) return;
+    if (auth.user) {
+      hasShownNewUserGateRef.current = true;
+      return;
+    }
+    if (
+      justLoggedOut ||
+      hasShownNewUserGateRef.current ||
+      showAuth ||
+      showAccountHub ||
+      showSmartAuthGate
+    ) {
+      return;
+    }
+    const timer = setTimeout(() => {
+      hasShownNewUserGateRef.current = true;
+      setSmartAuthReason('new_user_5s');
+      setShowSmartAuthGate(true);
+    }, 5000);
+    return () => clearTimeout(timer);
+  }, [
+    auth.isFirebaseConfigured,
+    auth.loading,
+    auth.user,
+    justLoggedOut,
+    showAccountHub,
+    showAuth,
+    showSmartAuthGate,
+  ]);
+
+  // Rule C: Explicit logout triggers instant (0ms) Sign-In / Register Gate with safe sign-out banner
+  const handleSignOutWithGate = useCallback(async () => {
+    setJustLoggedOut(true);
+    setShowAccountHub(false);
+    try {
+      await auth.signOutUser();
+    } finally {
+      setSmartAuthReason('post_logout');
+      setShowSmartAuthGate(true);
+    }
+  }, [auth]);
 
   useEffect(() => {
     let alive = true;
@@ -519,7 +582,7 @@ function MainApp() {
           }
         ]}>
           <View style={[shared.headerInner, { maxWidth: contentMaxWidth, paddingHorizontal: horizontalPadding }]}>
-            <BsVaaniLogo
+            <BrandLogo
               size={42}
               accessibilityLabel={`${localizedBrand} — BhoomiShakti`}
             />
@@ -566,7 +629,24 @@ function MainApp() {
             contentMaxWidth={contentMaxWidth}
             voiceLaunchTriggerId={voiceLaunchTriggerId}
             onFinanceSaved={() => void refreshAllEntities()}
+            onOpenCustomerHub={(subTab) => {
+              setCustomerInitialSubTab(subTab);
+              setTab('Customer');
+            }}
+            onOpenQuickBillWithPrefill={(prefill) => {
+              setQuickBillOrderPrefill(prefill);
+              setShowQuickBill(true);
+            }}
             onShowAlert={(alertTitle, alertMsg) => showAlert(alertTitle, alertMsg)}
+          />
+        ) : tab === 'Customer' ? (
+          <CustomerHubScreen
+            db={db}
+            ownerId={ownerId}
+            workspaceId={activeWsId}
+            workspaceName={workspaceName}
+            farmProfile={profile.profile}
+            initialSubTab={customerInitialSubTab}
           />
         ) : (
         <ScrollView
@@ -702,9 +782,10 @@ function MainApp() {
         )}
 
       <View style={[shared.bottomNav, { paddingBottom: Math.max(8, insets.bottom) }]}>
-        <View style={[shared.bottomNavInner, { maxWidth: isMobile ? '100%' : contentMaxWidth, paddingHorizontal: isMobile ? 4 : horizontalPadding }]}>
+        <View style={[shared.bottomNavInner, { maxWidth: isMobile ? '100%' : contentMaxWidth, paddingHorizontal: isMobile ? 2 : horizontalPadding }]}>
           {([
             ['Home', tab === 'Home' ? 'home' : 'home-outline', t.home, 'ionic'],
+            ['Customer', tab === 'Customer' ? 'basket' : 'basket-outline', localizedCustomerTab, 'ionic'],
             ['Diary', tab === 'Diary' ? 'book' : 'book-outline', t.diary, 'ionic'],
             ['Vaani', tab === 'Vaani' ? 'mic' : 'mic-outline', localizedVaaniTab, 'ionic'],
             ['Farm', tab === 'Farm' ? 'sprout' : 'sprout-outline', t.farm, 'mci'],
@@ -718,25 +799,35 @@ function MainApp() {
                 key={key}
                 style={[
                   shared.navItem,
-                  { minWidth: 0, paddingHorizontal: isMobile ? 2 : 6 },
+                  { minWidth: 0, paddingHorizontal: isMobile ? 1 : 6 },
                   lg && shared.navItemLg,
                   isActive && lg && shared.navItemLgActive,
                 ]}
-                onPress={() => setTab(key)}
+                onPress={() => {
+                  if (key !== tab) {
+                    stopAllVoiceActivity();
+                  }
+                  setTab(key);
+                }}
                 accessibilityRole="button"
                 accessibilityLabel={label}
               >
                 {family === 'mci' ? (
-                  <MaterialCommunityIcons name={iconName as any} size={isMobile ? 20 : 22} color={iconColor} style={{ height: 24 }} />
+                  <MaterialCommunityIcons name={iconName as any} size={isMobile ? 19 : 22} color={iconColor} style={{ height: isMobile ? 22 : 24 }} />
                 ) : (
-                  <Ionicons name={iconName as any} size={isMobile ? 20 : 22} color={iconColor} style={{ height: 24 }} />
+                  <Ionicons name={iconName as any} size={isMobile ? 19 : 22} color={iconColor} style={{ height: isMobile ? 22 : 24 }} />
                 )}
                 <Text
-                  style={[shared.navLabel, lg && shared.navLabelLg, isActive && shared.navActive]}
+                  style={[
+                    shared.navLabel,
+                    isMobile && { fontSize: 9.5 },
+                    lg && shared.navLabelLg,
+                    isActive && shared.navActive,
+                  ]}
                   numberOfLines={1}
                   ellipsizeMode="tail"
                   adjustsFontSizeToFit
-                  minimumFontScale={0.8}
+                  minimumFontScale={0.72}
                 >
                   {label}
                 </Text>
@@ -769,6 +860,21 @@ function MainApp() {
       />
 
       <AuthScreen visible={showAuth} isMobile={isMobile} t={t} auth={auth} onClose={() => setShowAuth(false)} />
+
+      <SmartAuthGateModal
+        visible={showSmartAuthGate && !auth.user}
+        reason={smartAuthReason}
+        initialMode={smartAuthReason === 'post_logout' ? 'signIn' : 'signUp'}
+        t={t}
+        auth={auth}
+        onDismiss={() => {
+          setShowSmartAuthGate(false);
+        }}
+        onSuccess={() => {
+          setJustLoggedOut(false);
+          setShowSmartAuthGate(false);
+        }}
+      />
 
       <DeleteAccountModal
         visible={showDeleteAccount}
@@ -803,13 +909,18 @@ function MainApp() {
         visible={showQuickBill}
         isMobile={isMobile}
         db={db}
+        ownerId={ownerId}
         workspaceId={activeWsId}
         workspaceName={workspaceName}
         farmProfile={profile.profile}
+        initialOrderPrefill={quickBillOrderPrefill}
         onRefreshProfile={profile.refresh}
         t={t}
         language={language}
-        onClose={() => setShowQuickBill(false)}
+        onClose={() => {
+          setShowQuickBill(false);
+          setQuickBillOrderPrefill(null);
+        }}
         onError={message => showAlert('Save failed', message)}
       />
 
@@ -827,9 +938,10 @@ function MainApp() {
         drive={drive}
         onSignIn={() => {
           setShowAccountHub(false);
-          setShowAuth(true);
+          setSmartAuthReason('manual');
+          setShowSmartAuthGate(true);
         }}
-        onSignOutConfirm={() => auth.signOutUser()}
+        onSignOutConfirm={() => void handleSignOutWithGate()}
         onDeleteAccount={() => {
           setShowAccountHub(false);
           setShowDeleteAccount(true);

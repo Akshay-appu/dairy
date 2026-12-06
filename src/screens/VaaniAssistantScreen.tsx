@@ -16,17 +16,33 @@ import {
 import { Ionicons } from '@expo/vector-icons';
 import * as SQLite from 'expo-sqlite';
 import QRCode from 'react-native-qrcode-svg';
-import { BsVaaniLogo } from '../components/BsVaaniLogo';
+import { BrandLogo } from '../components/BrandLogo';
 import { DairyShieldModal } from '../components/DairyShieldModal';
 import { NegotiationBridgeModal } from '../components/NegotiationBridgeModal';
+import { PortableHorizontalBar } from '../components/PortableHorizontalBar';
 import { SafeHarvestPassportModal } from '../components/SafeHarvestPassportModal';
 import { ShopUpiSetupCard } from '../components/ShopUpiSetupCard';
+import { SmartAlarmsModal } from '../components/SmartAlarmsModal';
+import {
+  WholesaleProcurementModal,
+  type QuickBillOrderPrefill,
+} from '../components/WholesaleProcurementModal';
+import { getTradeRelayUiStrings, type WholesaleHubTab } from '../vaani/tradeRelayI18n';
 import { subscribeDataChanged } from '../db/dataChangeBus';
 import { addFinanceEntry } from '../db/financeRepo';
 import type { Crop, FarmProfile } from '../db/schema';
+import { listSmartAlarms, type SmartAlarmRecord } from '../db/smartAlarmsRepo';
 import { copy, Language } from '../i18n/copy';
 import { useActiveLanguage } from '../i18n/LanguageContext';
 import { scheduleVaaniSprayReminder } from '../services/notifications';
+import {
+  playAlarmRingtonePreview,
+  stopAlarmRingtonePreview,
+} from '../services/alarmRingtoneService';
+import {
+  saveAndScheduleSmartAlarm,
+  startWebSmartAlarmWatcher,
+} from '../services/smartAlarmsService';
 import {
   buildUpiPayUri,
   getCachedUpiSettings,
@@ -50,11 +66,18 @@ import {
   saveConfirmedCrateEntry,
 } from '../vaani/crateCustodyEngine';
 import { exportBankKccCreditPassportPdf } from '../vaani/creditPassportEngine';
+import { getCustomerHubUiStrings, type CustomerHubTab } from '../vaani/customerHubI18n';
 import {
   saveConfirmedCowAlert,
   saveConfirmedCowWeight,
   saveConfirmedMilkPour,
 } from '../vaani/dairyShieldEngine';
+import {
+  collectDailyActivitySnapshot,
+  type DailyActivitySnapshot,
+  type DailyActivityTile,
+} from '../vaani/dailyActivityAggregator';
+import { getDailyPulseUiStrings } from '../vaani/dailyPulseI18n';
 import { getDairyCareStrings, getDairyUiStrings } from '../vaani/dairyShieldI18n';
 import { saveConfirmedGlutIntent } from '../vaani/glutRadarEngine';
 import { buildKhataSlipWithUpi, saveConfirmedKhataEntry } from '../vaani/khataWitness';
@@ -90,11 +113,13 @@ import {
   SuggestedKhataEntry,
   SuggestedMilkPour,
   SuggestedReminder,
+  SuggestedSmartAlarm,
   TrustBadge,
   VaaniLang,
   VaaniLocation,
   VaaniRole,
 } from '../vaani/types';
+import { formatTextForSpeech } from '../vaani/ttsFormatter';
 import {
   processVaaniQuery,
   processVaaniQueryInExactLanguage,
@@ -106,7 +131,10 @@ import {
   saveVaaniPreferences,
 } from '../vaani/vaaniPrefs';
 import {
-  getTestAudioPhrase,
+  POST_TTS_ECHO_GUARD_MS,
+  runAudioSelfTest,
+  stopAllVoiceActivity,
+  subscribeAudioPlaybackStatus,
   unlockWebAudio,
   useVaaniVoice,
   VAANI_RATE_NORMAL,
@@ -121,6 +149,67 @@ import {
 const PRIMARY_GREEN = '#1B5E20';
 const SOFT_USER_BUBBLE = '#DCF5DF';
 const CHAT_CANVAS_BG = '#EEF5EE';
+
+const HEADER_AUDIO_LABELS: Record<
+  VaaniLang,
+  {
+    moreControls: string;
+    toggleLanguages: string;
+    tapToEnableSound: string;
+    enableAndReplayBtn: string;
+    testingAudio: string;
+  }
+> = {
+  'en-IN': {
+    moreControls: 'More controls',
+    toggleLanguages: 'Show or hide languages',
+    tapToEnableSound: 'Browser blocked sound — tap to enable sound & replay',
+    enableAndReplayBtn: 'Enable Sound & Replay',
+    testingAudio: 'Testing voice audio...',
+  },
+  'kn-IN': {
+    moreControls: 'ಹೆಚ್ಚುವರಿ ಆಯ್ಕೆಗಳು',
+    toggleLanguages: 'ಭಾಷೆಗಳನ್ನು ತೋರಿಸಿ ಅಥವಾ ಮರೆಮಾಡಿ',
+    tapToEnableSound: 'ಬ್ರೌಸರ್ ಧ್ವನಿ ತಡೆದಿದೆ — ಧ್ವನಿ ಸಕ್ರಿಯಗೊಳಿಸಿ ಮತ್ತೆ ಕೇಳಿ',
+    enableAndReplayBtn: 'ಧ್ವನಿ ಆನ್ ಮಾಡಿ ಕೇಳಿ',
+    testingAudio: 'ಧ್ವನಿ ಪರೀಕ್ಷಿಸಲಾಗುತ್ತಿದೆ...',
+  },
+  'kn-en': {
+    moreControls: 'More controls',
+    toggleLanguages: 'Languages show athava hide maadi',
+    tapToEnableSound: 'Browser sound block maadide — audio on maadi matte keli',
+    enableAndReplayBtn: 'Sound On & Replay',
+    testingAudio: 'Audio test maadta iddini...',
+  },
+  'te-IN': {
+    moreControls: 'మరిన్ని ఎంపికలు',
+    toggleLanguages: 'భాషలను చూపించు లేదా దాచు',
+    tapToEnableSound: 'బ్రౌజర్ శబ్దాన్ని ఆపింది — ఆడియో ఆన్ చేసి మళ్లీ వినండి',
+    enableAndReplayBtn: 'శబ్దం ఆన్ చేసి వినండి',
+    testingAudio: 'వాయిస్ ఆడియో పరీక్షిస్తోంది...',
+  },
+  'ta-IN': {
+    moreControls: 'கூடுதல் அமைப்புகள்',
+    toggleLanguages: 'மொழிகளைக் காட்டு அல்லது மறை',
+    tapToEnableSound: 'உலாவி ஒலியைத் தடுத்துள்ளது — ஒலியை இயக்கி மீண்டும் கேளுங்கள்',
+    enableAndReplayBtn: 'ஒலியை இயக்கி கேள்',
+    testingAudio: 'குரல் ஒலி சோதிக்கப்படுகிறது...',
+  },
+  'ml-IN': {
+    moreControls: 'കൂടുതൽ നിയന്ത്രണങ്ങൾ',
+    toggleLanguages: 'ഭാഷകൾ കാണിക്കുക അല്ലെങ്കിൽ മറയ്ക്കുക',
+    tapToEnableSound: 'ബ്രൗസർ ശബ്ദം തടഞ്ഞു — ശബ്ദം ഓണാക്കി വീണ്ടും കേൾക്കുക',
+    enableAndReplayBtn: 'ശബ്ദം ഓണാക്കി കേൾക്കൂ',
+    testingAudio: 'വോയ്‌സ് ഓഡിയോ പരിശോധിക്കുന്നു...',
+  },
+  'hi-IN': {
+    moreControls: 'अन्य विकल्प',
+    toggleLanguages: 'भाषाएँ दिखाएँ या छिपाएँ',
+    tapToEnableSound: 'ब्राउज़र ने आवाज़ रोकी है — ध्वनि चालू करें और फिर सुनें',
+    enableAndReplayBtn: 'ध्वनि चालू कर सुनें',
+    testingAudio: 'आवाज़ की जाँच हो रही है...',
+  },
+};
 
 // Tracks the latest handled voice/shortcut trigger token across tab switches so
 // switching tabs inside the app never repeats the greeting, while a fresh Gemini
@@ -275,6 +364,7 @@ const LANGUAGE_PILLS: { lang: VaaniLang; label: string }[] = [
 
 const ROLE_ORDER: { role: VaaniRole; icon: keyof typeof Ionicons.glyphMap }[] = [
   { role: 'farmer', icon: 'leaf-outline' },
+  { role: 'customer', icon: 'basket-outline' },
   { role: 'retail', icon: 'storefront-outline' },
   { role: 'wholesaler', icon: 'cube-outline' },
   { role: 'market', icon: 'cart-outline' },
@@ -417,6 +507,7 @@ const BASE_EN_UI: VaaniUiStrings = {
   },
   roleLabels: {
     farmer: 'Farmer',
+    customer: 'Customer',
     retail: 'Retail Shop',
     wholesaler: 'Wholesaler / Mandi',
     market: 'Market',
@@ -457,6 +548,8 @@ const BASE_EN_UI: VaaniUiStrings = {
       { id: 'r-shield', label: '3-Window Spoilage Shield', query: 'bought 40 kg tomato at 22, 30 kg banana at 38', icon: 'sunny-outline' },
     ],
     wholesaler: [
+      { id: 'w-suppliers', label: 'Suppliers & POs', query: 'Open wholesaler suppliers', icon: 'business-outline' },
+      { id: 'w-merge', label: 'Merge Pending Orders', query: 'Merge pending orders into PO', icon: 'git-merge-outline' },
       { id: 'w-bridge', label: 'Border Trade Bridge', query: 'Open trade bridge', icon: 'swap-horizontal-outline' },
       { id: 'w-grade', label: 'Grade-Split Profit', query: 'sort vs mixed 30 crates onion', icon: 'layers-outline' },
       { id: 'w-crates', label: 'Ghost Crates', query: 'Sent 20 crates tomato to Ravi, he returned 12 empty', icon: 'cube-outline' },
@@ -469,6 +562,13 @@ const BASE_EN_UI: VaaniUiStrings = {
       { id: 'm-nearby', label: 'Nearby APMC Veg & Fruit', query: 'Nearby APMC veg and fruit rates today', icon: 'location-outline' },
       { id: 'm-crates', label: 'Ghost Crates', query: 'Pending crates list', icon: 'cube-outline' },
       { id: 'm-grade', label: 'Grade-Split Profit', query: '40 crates tomato: 25 Grade A, 10 Grade B, 5 small, 3-hour trip', icon: 'layers-outline' },
+    ],
+    customer: [
+      { id: 'c-fair', label: 'Fair Price Check', query: 'Is 70 rupees fair for tomato today?', icon: 'pricetag-outline' },
+      { id: 'c-dart', label: 'Pure Milk DART Test', query: 'Pure milk test for water and detergent adulteration', icon: 'shield-checkmark-outline' },
+      { id: 'c-stall', label: 'Stall Bill & Change', query: '2.5 kg onion at 35, 1.5 kg tomato at 40, gave 500', icon: 'calculator-outline' },
+      { id: 'c-kitchen', label: 'Kitchen Storage', query: 'How to store tomato and coriander in kitchen?', icon: 'leaf-outline' },
+      { id: 'c-bulk', label: 'Neighbour Bulk Split', query: '25 kg tomato crate 500 rupees: Suma 5 kg, Ravi 8 kg, Priya 12 kg', icon: 'people-outline' },
     ],
   },
 };
@@ -582,6 +682,7 @@ const UI_STRINGS: Record<VaaniLang, VaaniUiStrings> = {
     },
     roleLabels: {
       farmer: 'ರೈತ',
+      customer: 'ಗ್ರಾಹಕ',
       retail: 'ಅಂಗಡಿ',
       wholesaler: 'ಹೋಲ್‌ಸೇಲ್ / ಮಂಡಿ',
       market: 'ಮಾರುಕಟ್ಟೆ',
@@ -621,6 +722,8 @@ const UI_STRINGS: Record<VaaniLang, VaaniUiStrings> = {
         { id: 'r-shield', label: '3-ವಿಂಡೋ ದರ ಶೀಲ್ಡ್', query: 'bought 40 kg tomato at 22, 30 kg banana at 38', icon: 'sunny-outline' },
       ],
       wholesaler: [
+        { id: 'w-suppliers', label: 'ಪೂರೈಕೆದಾರರು & ಪಿಒ', query: 'Open wholesaler suppliers', icon: 'business-outline' },
+        { id: 'w-merge', label: 'ಬಾಕಿ ಆರ್ಡರ್ ಸೇರಿಸಿ', query: 'Merge pending orders into PO', icon: 'git-merge-outline' },
         { id: 'w-bridge', label: 'ಗಡಿ ವ್ಯಾಪಾರ ಸೇತುವೆ', query: 'Open trade bridge', icon: 'swap-horizontal-outline' },
         { id: 'w-grade', label: 'ಗ್ರೇಡ್-ವಿಭಜನೆ ಲಾಭ', query: 'sort vs mixed 30 crates onion', icon: 'layers-outline' },
         { id: 'w-crates', label: 'ಖಾಲಿ ಕ್ರೇಟ್ ಲೆಕ್ಕ', query: 'Sent 20 crates tomato to Ravi, he returned 12 empty', icon: 'cube-outline' },
@@ -633,6 +736,13 @@ const UI_STRINGS: Record<VaaniLang, VaaniUiStrings> = {
         { id: 'm-nearby', label: 'ಹತ್ತಿರದ ಎಪಿಎಂಸಿ ತರಕಾರಿ & ಹಣ್ಣು', query: 'ಹತ್ತಿರದ ಮಾರುಕಟ್ಟೆ ದರಗಳು', icon: 'location-outline' },
         { id: 'm-crates', label: 'ಖಾಲಿ ಕ್ರೇಟ್ ಬಾಕಿ', query: 'Pending crates list', icon: 'cube-outline' },
         { id: 'm-grade', label: 'ಗ್ರೇಡ್-ವಿಭಜನೆ ಲಾಭ', query: '40 crates tomato: 25 Grade A, 10 Grade B, 5 small, 3-hour trip', icon: 'layers-outline' },
+      ],
+      customer: [
+        { id: 'c-fair', label: 'ನ್ಯಾಯ ದರ ತಪಾಸಣೆ', query: 'ಟೊಮೆಟೊ 70 ರೂಪಾಯಿ ನ್ಯಾಯವೇ?', icon: 'pricetag-outline' },
+        { id: 'c-dart', label: 'ಶುದ್ಧ ಹಾಲು ಪರೀಕ್ಷೆ', query: 'ಶುದ್ಧ ಹಾಲು ಪರೀಕ್ಷೆ ಕಲಬೆರಕೆ', icon: 'shield-checkmark-outline' },
+        { id: 'c-stall', label: 'ಅಂಗಡಿ ಬಿಲ್ & ಚಿಲ್ಲರೆ', query: '2.5 kg onion at 35, 1.5 kg tomato at 40, gave 500', icon: 'calculator-outline' },
+        { id: 'c-kitchen', label: 'ಅಡುಗೆಮನೆ ಸಂಗ್ರಹ', query: 'ಟೊಮೆಟೊ ಅಡುಗೆಮನೆ ಸಂಗ್ರಹ ಹೇಗೆ?', icon: 'leaf-outline' },
+        { id: 'c-bulk', label: 'ಗುಂಪು ಕ್ರೇಟ್ ಹಂಚಿಕೆ', query: '25 kg tomato crate 500 rupees: Suma 5 kg, Ravi 8 kg, Priya 12 kg', icon: 'people-outline' },
       ],
     },
   },
@@ -670,6 +780,13 @@ const UI_STRINGS: Record<VaaniLang, VaaniUiStrings> = {
         { id: 'm-nearby', label: 'Hattirada APMC Veg & Fruit', query: 'Nearby APMC veg and fruit rates today', icon: 'location-outline' },
         { id: 'm-crates', label: 'Ghost Crates', query: 'Pending crates list', icon: 'cube-outline' },
         { id: 'm-grade', label: 'Grade-Split Profit', query: '40 crates tomato: 25 Grade A, 10 Grade B, 5 small, 3-hour trip', icon: 'layers-outline' },
+      ],
+      customer: [
+        { id: 'c-fair', label: 'Fair Price Check', query: 'Is 70 rupees fair for tomato today?', icon: 'pricetag-outline' },
+        { id: 'c-dart', label: 'Pure Haalu DART Test', query: 'Pure milk test for water and detergent adulteration', icon: 'shield-checkmark-outline' },
+        { id: 'c-stall', label: 'Stall Bill & Change', query: '2.5 kg onion at 35, 1.5 kg tomato at 40, gave 500', icon: 'calculator-outline' },
+        { id: 'c-kitchen', label: 'Kitchen Storage', query: 'How to store tomato in kitchen?', icon: 'leaf-outline' },
+        { id: 'c-bulk', label: 'Neighbour Bulk Split', query: '25 kg tomato crate 500 rupees: Suma 5 kg, Ravi 8 kg, Priya 12 kg', icon: 'people-outline' },
       ],
     },
   },
@@ -780,6 +897,7 @@ const UI_STRINGS: Record<VaaniLang, VaaniUiStrings> = {
     },
     roleLabels: {
       farmer: 'రైతు',
+      customer: 'కస్టమర్',
       retail: 'దుకాణం',
       wholesaler: 'హోల్‌సేల్ / మండీ',
       market: 'మార్కెట్',
@@ -819,6 +937,8 @@ const UI_STRINGS: Record<VaaniLang, VaaniUiStrings> = {
         { id: 'r-shield', label: '3-విండో రేట్ షీల్డ్', query: 'bought 40 kg tomato at 22, 30 kg banana at 38', icon: 'sunny-outline' },
       ],
       wholesaler: [
+        { id: 'w-suppliers', label: 'సప్లయర్స్ & PO', query: 'Open wholesaler suppliers', icon: 'business-outline' },
+        { id: 'w-merge', label: 'పెండింగ్ ఆర్డర్లు కలపండి', query: 'Merge pending orders into PO', icon: 'git-merge-outline' },
         { id: 'w-bridge', label: 'సరిహద్దు ట్రేడ్ బ్రిడ్జ్', query: 'Open trade bridge', icon: 'swap-horizontal-outline' },
         { id: 'w-grade', label: 'గ్రేడ్-విభజన లాభం', query: 'sort vs mixed 30 crates onion', icon: 'layers-outline' },
         { id: 'w-crates', label: 'ఖాళీ క్రేట్ లెక్క', query: 'Sent 20 crates tomato to Ravi, he returned 12 empty', icon: 'cube-outline' },
@@ -831,6 +951,13 @@ const UI_STRINGS: Record<VaaniLang, VaaniUiStrings> = {
         { id: 'm-nearby', label: 'సమీప ఏపీఎంసీ కూరగాయలు & పండ్లు', query: 'సమీప మార్కెట్ ధరలు', icon: 'location-outline' },
         { id: 'm-crates', label: 'ఖాళీ క్రేట్ బాకీ', query: 'Pending crates list', icon: 'cube-outline' },
         { id: 'm-grade', label: 'గ్రేడ్-విభజన లాభం', query: '40 crates tomato: 25 Grade A, 10 Grade B, 5 small, 3-hour trip', icon: 'layers-outline' },
+      ],
+      customer: [
+        { id: 'c-fair', label: 'సరైన ధర తనిఖీ', query: 'టమాటా 70 రూపాయలు సరైన ధర ఏనా?', icon: 'pricetag-outline' },
+        { id: 'c-dart', label: 'స్వచ్ఛ పాలు పరీక్ష', query: 'స్వచ్ఛ పాలు కల్తీ పరీక్ష', icon: 'shield-checkmark-outline' },
+        { id: 'c-stall', label: 'స్టాల్ బిల్ & చిల్లర', query: '2.5 kg onion at 35, 1.5 kg tomato at 40, gave 500', icon: 'calculator-outline' },
+        { id: 'c-kitchen', label: 'కిచెన్ నిల్వ', query: 'టమాటా కిచెన్ నిల్వ ఎలా?', icon: 'leaf-outline' },
+        { id: 'c-bulk', label: 'గ్రూప్ క్రేట్ పంచు', query: '25 kg tomato crate 500 rupees: Suma 5 kg, Ravi 8 kg, Priya 12 kg', icon: 'people-outline' },
       ],
     },
   },
@@ -941,6 +1068,7 @@ const UI_STRINGS: Record<VaaniLang, VaaniUiStrings> = {
     },
     roleLabels: {
       farmer: 'விவசாயி',
+      customer: 'வாடிக்கையாளர்',
       retail: 'கடை',
       wholesaler: 'மொத்த / மண்டி',
       market: 'சந்தை',
@@ -980,6 +1108,8 @@ const UI_STRINGS: Record<VaaniLang, VaaniUiStrings> = {
         { id: 'r-shield', label: '3-விண்டோ விலை பாதுகாப்பு', query: 'bought 40 kg tomato at 22, 30 kg banana at 38', icon: 'sunny-outline' },
       ],
       wholesaler: [
+        { id: 'w-suppliers', label: 'சப்ளையர் & PO', query: 'Open wholesaler suppliers', icon: 'business-outline' },
+        { id: 'w-merge', label: 'நிலுவை ஆர்டர் இணை', query: 'Merge pending orders into PO', icon: 'git-merge-outline' },
         { id: 'w-bridge', label: 'எல்லை வர்த்தக பாலம்', query: 'Open trade bridge', icon: 'swap-horizontal-outline' },
         { id: 'w-grade', label: 'தரம் பிரிப்பு லாபம்', query: 'sort vs mixed 30 crates onion', icon: 'layers-outline' },
         { id: 'w-crates', label: 'காலி கிரேட் கணக்கு', query: 'Sent 20 crates tomato to Ravi, he returned 12 empty', icon: 'cube-outline' },
@@ -992,6 +1122,13 @@ const UI_STRINGS: Record<VaaniLang, VaaniUiStrings> = {
         { id: 'm-nearby', label: 'அருகிலுள்ள சந்தை விலைகள்', query: 'அருகிலுள்ள சந்தை விலைகள்', icon: 'location-outline' },
         { id: 'm-crates', label: 'காலி கிரேட் பாக்கி', query: 'Pending crates list', icon: 'cube-outline' },
         { id: 'm-grade', label: 'தரம் பிரிப்பு லாபம்', query: '40 crates tomato: 25 Grade A, 10 Grade B, 5 small, 3-hour trip', icon: 'layers-outline' },
+      ],
+      customer: [
+        { id: 'c-fair', label: 'நியாய விலை சரிபார்', query: 'தக்காளி 70 ரூபாய் நியாய விலை தானா?', icon: 'pricetag-outline' },
+        { id: 'c-dart', label: 'தூய பால் சோதனை', query: 'தூய பால் கலப்பட சோதனை', icon: 'shield-checkmark-outline' },
+        { id: 'c-stall', label: 'கடை பில் & சில்லறை', query: '2.5 kg onion at 35, 1.5 kg tomato at 40, gave 500', icon: 'calculator-outline' },
+        { id: 'c-kitchen', label: 'சமையலறை சேமிப்பு', query: 'தக்காளி சமையலறை சேமிப்பு', icon: 'leaf-outline' },
+        { id: 'c-bulk', label: 'குழு கிரேட் பகிர்வு', query: '25 kg tomato crate 500 rupees: Suma 5 kg, Ravi 8 kg, Priya 12 kg', icon: 'people-outline' },
       ],
     },
   },
@@ -1102,6 +1239,7 @@ const UI_STRINGS: Record<VaaniLang, VaaniUiStrings> = {
     },
     roleLabels: {
       farmer: 'കർഷകൻ',
+      customer: 'ഉപഭോക്താവ്',
       retail: 'കട',
       wholesaler: 'ഹോൾസെയിൽ / മണ്ടി',
       market: 'മാർക്കറ്റ്',
@@ -1141,6 +1279,8 @@ const UI_STRINGS: Record<VaaniLang, VaaniUiStrings> = {
         { id: 'r-shield', label: '3-വിൻഡോ വില ഷീൽഡ്', query: 'bought 40 kg tomato at 22, 30 kg banana at 38', icon: 'sunny-outline' },
       ],
       wholesaler: [
+        { id: 'w-suppliers', label: 'സപ്ലയർ & PO', query: 'Open wholesaler suppliers', icon: 'business-outline' },
+        { id: 'w-merge', label: 'ബാക്കി ഓർഡർ ചേർക്കൂ', query: 'Merge pending orders into PO', icon: 'git-merge-outline' },
         { id: 'w-bridge', label: 'അതിർത്തി ട്രേഡ് ബ്രിഡ്ജ്', query: 'Open trade bridge', icon: 'swap-horizontal-outline' },
         { id: 'w-grade', label: 'ഗ്രേഡ്-വിഭജന ലാഭം', query: 'sort vs mixed 30 crates onion', icon: 'layers-outline' },
         { id: 'w-crates', label: 'ഒഴിഞ്ഞ ക്രേറ്റ് കണക്ക്', query: 'Sent 20 crates tomato to Ravi, he returned 12 empty', icon: 'cube-outline' },
@@ -1153,6 +1293,13 @@ const UI_STRINGS: Record<VaaniLang, VaaniUiStrings> = {
         { id: 'm-nearby', label: 'സമീപ എപിഎംസി നിരക്കുകൾ', query: 'സമീപ മാർക്കറ്റ് നിരക്കുകൾ', icon: 'location-outline' },
         { id: 'm-crates', label: 'ഒഴിഞ്ഞ ക്രേറ്റ് ബാക്കി', query: 'Pending crates list', icon: 'cube-outline' },
         { id: 'm-grade', label: 'ഗ്രേഡ്-വിഭജന ലാഭം', query: '40 crates tomato: 25 Grade A, 10 Grade B, 5 small, 3-hour trip', icon: 'layers-outline' },
+      ],
+      customer: [
+        { id: 'c-fair', label: 'ന്യായവില പരിശോധന', query: 'തക്കാളി 70 രൂപ ന്യായവില ആണോ?', icon: 'pricetag-outline' },
+        { id: 'c-dart', label: 'ശുദ്ധ പാൽ പരിശോധന', query: 'ശുദ്ധ പാൽ മായം പരിശോധന', icon: 'shield-checkmark-outline' },
+        { id: 'c-stall', label: 'കട ബിൽ & ബാക്കി', query: '2.5 kg onion at 35, 1.5 kg tomato at 40, gave 500', icon: 'calculator-outline' },
+        { id: 'c-kitchen', label: 'കിച്ചൺ സംഭരണം', query: 'തക്കാളി കിച്ചൺ സംഭരണം', icon: 'leaf-outline' },
+        { id: 'c-bulk', label: 'ഗ്രൂപ്പ് ക്രേറ്റ് പങ്കിടൽ', query: '25 kg tomato crate 500 rupees: Suma 5 kg, Ravi 8 kg, Priya 12 kg', icon: 'people-outline' },
       ],
     },
   },
@@ -1263,6 +1410,7 @@ const UI_STRINGS: Record<VaaniLang, VaaniUiStrings> = {
     },
     roleLabels: {
       farmer: 'किसान',
+      customer: 'ग्राहक',
       retail: 'दुकान',
       wholesaler: 'होलसेल / मंडी',
       market: 'मार्केट',
@@ -1302,6 +1450,8 @@ const UI_STRINGS: Record<VaaniLang, VaaniUiStrings> = {
         { id: 'r-shield', label: '3-विंडो रेट शील्ड', query: 'bought 40 kg tomato at 22, 30 kg banana at 38', icon: 'sunny-outline' },
       ],
       wholesaler: [
+        { id: 'w-suppliers', label: 'सप्लायर व PO', query: 'Open wholesaler suppliers', icon: 'business-outline' },
+        { id: 'w-merge', label: 'बकाया ऑर्डर जोड़ें', query: 'Merge pending orders into PO', icon: 'git-merge-outline' },
         { id: 'w-bridge', label: 'बॉर्डर ट्रेड ब्रिज', query: 'Open trade bridge', icon: 'swap-horizontal-outline' },
         { id: 'w-grade', label: 'ग्रेड-छंटाई लाभ', query: 'sort vs mixed 30 crates onion', icon: 'layers-outline' },
         { id: 'w-crates', label: 'खाली क्रेट हिसाब', query: 'Sent 20 crates tomato to Ravi, he returned 12 empty', icon: 'cube-outline' },
@@ -1314,6 +1464,13 @@ const UI_STRINGS: Record<VaaniLang, VaaniUiStrings> = {
         { id: 'm-nearby', label: 'नजदीकी एपीएमसी सब्जी व फल', query: 'नजदीकी मंडी भाव दिखाएं', icon: 'location-outline' },
         { id: 'm-crates', label: 'खाली क्रेट बकाया', query: 'Pending crates list', icon: 'cube-outline' },
         { id: 'm-grade', label: 'ग्रेड-छंटाई लाभ', query: '40 crates tomato: 25 Grade A, 10 Grade B, 5 small, 3-hour trip', icon: 'layers-outline' },
+      ],
+      customer: [
+        { id: 'c-fair', label: 'सही दाम जांच', query: 'क्या टमाटर 70 रुपये सही दाम है?', icon: 'pricetag-outline' },
+        { id: 'c-dart', label: 'शुद्ध दूध जांच', query: 'शुद्ध दूध मिलावट जांच कैसे करें?', icon: 'shield-checkmark-outline' },
+        { id: 'c-stall', label: 'ठेला बिल व छुट्टा', query: '2.5 kg onion at 35, 1.5 kg tomato at 40, gave 500', icon: 'calculator-outline' },
+        { id: 'c-kitchen', label: 'किचन भंडारण', query: 'टमाटर किचन में कैसे रखें?', icon: 'leaf-outline' },
+        { id: 'c-bulk', label: 'पड़ोसी ग्रुप बंटवारा', query: '25 kg tomato crate 500 rupees: Suma 5 kg, Ravi 8 kg, Priya 12 kg', icon: 'people-outline' },
       ],
     },
   },
@@ -1377,6 +1534,8 @@ export interface VaaniAssistantScreenProps {
   autoStartSmartEar?: boolean;
   onConsumeAutoStart?: () => void;
   onFinanceSaved?: () => void;
+  onOpenCustomerHub?: (subTab?: CustomerHubTab) => void;
+  onOpenQuickBillWithPrefill?: (prefill: QuickBillOrderPrefill) => void;
   onShowAlert?: (title: string, message: string) => void;
 }
 
@@ -1396,10 +1555,13 @@ export function VaaniAssistantScreen({
   autoStartSmartEar = false,
   onConsumeAutoStart,
   onFinanceSaved,
+  onOpenCustomerHub,
+  onOpenQuickBillWithPrefill,
   onShowAlert,
 }: VaaniAssistantScreenProps) {
-  const { width: windowWidth } = useWindowDimensions();
+  const { width: windowWidth, height: windowHeight } = useWindowDimensions();
   const isNarrow = windowWidth < 380;
+  const isDesktopWeb = Platform.OS === 'web' && windowWidth >= 768;
   const langCtx = useActiveLanguage();
   const selectedLang = langCtx.vaaniLang;
   const [selectedRole, setSelectedRole] = useState<VaaniRole>('farmer');
@@ -1455,7 +1617,26 @@ export function VaaniAssistantScreen({
   const [bridgeInitialBuyerLang, setBridgeInitialBuyerLang] = useState<VaaniLang | null>(null);
   const [showPassportModal, setShowPassportModal] = useState(false);
   const [passportInitialCrop, setPassportInitialCrop] = useState<string | undefined>(undefined);
+  const [showWholesaleHub, setShowWholesaleHub] = useState(false);
+  const [wholesaleInitialTab, setWholesaleInitialTab] = useState<WholesaleHubTab | undefined>(undefined);
+  const [wholesaleInitialPoText, setWholesaleInitialPoText] = useState<string | undefined>(undefined);
+  const [wholesaleInitialFarmerOffer, setWholesaleInitialFarmerOffer] = useState(false);
+  const [showSmartAlarms, setShowSmartAlarms] = useState(false);
+  const [showLangStrip, setShowLangStrip] = useState(true);
+  const [showMoreControls, setShowMoreControls] = useState(false);
+  const [audioDiagBanner, setAudioDiagBanner] = useState<{
+    kind: 'ok' | 'blocked' | 'testing';
+    text: string;
+  } | null>(null);
+  const [pulseSnapshot, setPulseSnapshot] = useState<DailyActivitySnapshot | null>(null);
+  const [pulseExpanded, setPulseExpanded] = useState(() => windowHeight >= 880);
+  const [smartAlarms, setSmartAlarms] = useState<SmartAlarmRecord[]>([]);
+  const [liveAlarmBanner, setLiveAlarmBanner] = useState<SmartAlarmRecord | null>(null);
+  const [savedAlarmIds, setSavedAlarmIds] = useState<Record<string, boolean>>({});
+  const [savingAlarmId, setSavingAlarmId] = useState<string | null>(null);
   const [statusBanner, setStatusBanner] = useState<{ kind: 'success' | 'info' | 'error'; text: string } | null>(null);
+  const audioDiagTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const lastSpokenPayloadRef = useRef<{ id: string; text: string; lang: VaaniLang } | null>(null);
 
   const scrollRef = useRef<ScrollView | null>(null);
   const msgCounterRef = useRef(1);
@@ -1466,7 +1647,9 @@ export function VaaniAssistantScreen({
   const isThinkingRef = useRef(isThinking);
   const speechRateRef = useRef(VAANI_RATE_NORMAL);
   const userLocationRef = useRef(userLocation);
-  const ledgerCtxRef = useRef({ db, ownerId, workspaceId });
+  const ledgerCtxRef = useRef({ db, ownerId, workspaceId, activeRole: selectedRole });
+  const smartAlarmsRef = useRef(smartAlarms);
+  const savedAlarmIdsRef = useRef(savedAlarmIds);
   const bannerTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const messagesRef = useRef(messages);
   const savedKhataIdsRef = useRef(savedKhataIds);
@@ -1512,22 +1695,41 @@ export function VaaniAssistantScreen({
   );
   const upiUi = getUpiUiStrings(selectedLang);
   const dairyUi = getDairyUiStrings(selectedLang);
+  const tradeRelayUi = getTradeRelayUiStrings(selectedLang);
   const dairyCareUi = getDairyCareStrings(selectedLang);
+  const customerHubUi = getCustomerHubUiStrings(selectedLang);
   const vetUi = getVetFinderUiStrings(selectedLang);
   const irrUi = getIrrigationUiStrings(selectedLang);
+  const pulseUi = getDailyPulseUiStrings(selectedLang);
   const vaaniUnits = getLocalizedUnits(selectedLang);
+  const activeAlarmsCount = useMemo(
+    () => smartAlarms.filter((a) => a.enabled).length,
+    [smartAlarms]
+  );
 
   const refreshSavedStrip = useCallback(async () => {
-    const snap = await getVaaniSavedSnapshot({ db, ownerId, workspaceId });
+    const [snap, pulse, alarms] = await Promise.all([
+      getVaaniSavedSnapshot({ db, ownerId, workspaceId }),
+      collectDailyActivitySnapshot(db, ownerId, workspaceId, selectedRole, selectedLang),
+      db ? listSmartAlarms(db, workspaceId).catch(() => []) : Promise.resolve([]),
+    ]);
     setSavedSnapshot(snap);
-  }, [db, ownerId, workspaceId]);
+    setPulseSnapshot(pulse);
+    setSmartAlarms(alarms);
+  }, [db, ownerId, selectedLang, selectedRole, workspaceId]);
 
   useEffect(() => {
     let alive = true;
     const loadNow = () => {
-      void getVaaniSavedSnapshot({ db, ownerId, workspaceId }).then((snap) => {
+      void Promise.all([
+        getVaaniSavedSnapshot({ db, ownerId, workspaceId }),
+        collectDailyActivitySnapshot(db, ownerId, workspaceId, selectedRole, selectedLang),
+        db ? listSmartAlarms(db, workspaceId).catch(() => []) : Promise.resolve([]),
+      ]).then(([snap, pulse, alarms]) => {
         if (alive) {
           setSavedSnapshot(snap);
+          setPulseSnapshot(pulse);
+          setSmartAlarms(alarms);
         }
       });
     };
@@ -1539,7 +1741,67 @@ export function VaaniAssistantScreen({
       alive = false;
       unsub();
     };
-  }, [db, ownerId, workspaceId]);
+  }, [db, ownerId, selectedLang, selectedRole, workspaceId]);
+
+  useEffect(() => {
+    smartAlarmsRef.current = smartAlarms;
+  }, [smartAlarms]);
+
+  useEffect(() => {
+    savedAlarmIdsRef.current = savedAlarmIds;
+  }, [savedAlarmIds]);
+
+  useEffect(() => {
+    return startWebSmartAlarmWatcher({
+      getAlarms: () => smartAlarmsRef.current,
+      onTrigger: (alarm) => {
+        setLiveAlarmBanner(alarm);
+        if (alarm.ringtoneId !== 'voice_only') {
+          playAlarmRingtonePreview(alarm.ringtoneId);
+        }
+      },
+    });
+  }, []);
+
+  // Subscribe to global Web/Native audio playback status so blocked autoplay surfaces an actionable 1-tap banner
+  useEffect(() => {
+    const unsub = subscribeAudioPlaybackStatus((status) => {
+      if (status.engine === 'blocked') {
+        const lbl = HEADER_AUDIO_LABELS[selectedLangRef.current] || HEADER_AUDIO_LABELS['en-IN'];
+        setAudioDiagBanner({ kind: 'blocked', text: lbl.tapToEnableSound });
+      }
+    });
+    return () => {
+      unsub();
+      if (audioDiagTimerRef.current) {
+        clearTimeout(audioDiagTimerRef.current);
+        audioDiagTimerRef.current = null;
+      }
+    };
+  }, []);
+
+  const handleRunAudioSelfTest = useCallback(() => {
+    unlockWebAudio();
+    const lang = selectedLangRef.current;
+    const lbl = HEADER_AUDIO_LABELS[lang] || HEADER_AUDIO_LABELS['en-IN'];
+    if (audioDiagTimerRef.current) {
+      clearTimeout(audioDiagTimerRef.current);
+      audioDiagTimerRef.current = null;
+    }
+    setAudioDiagBanner({ kind: 'testing', text: lbl.testingAudio });
+    void runAudioSelfTest(lang, speechRateRef.current, 'vaani_assistant').then((res) => {
+      setAudioDiagBanner({
+        kind: res.ok ? 'ok' : 'blocked',
+        text: res.diagnosticMessage,
+      });
+      if (res.ok) {
+        audioDiagTimerRef.current = setTimeout(() => {
+          setAudioDiagBanner(null);
+          audioDiagTimerRef.current = null;
+        }, 7000);
+      }
+    });
+  }, []);
 
   // Load persisted prefs + detect user GPS location & auto-language on launch
   useEffect(() => {
@@ -1663,8 +1925,8 @@ export function VaaniAssistantScreen({
   }, [userLocation]);
 
   useEffect(() => {
-    ledgerCtxRef.current = { db, ownerId, workspaceId };
-  }, [db, ownerId, workspaceId]);
+    ledgerCtxRef.current = { db, ownerId, workspaceId, activeRole: selectedRole };
+  }, [db, ownerId, selectedRole, workspaceId]);
 
   useEffect(() => {
     return () => {
@@ -1692,9 +1954,16 @@ export function VaaniAssistantScreen({
   }, []);
 
   const handleSubmitQueryRef = useRef<(rawQuery: string) => Promise<void>>(async () => {});
-  const liveTalkActive = liveTalk || awaitingConfirmation;
+  const anyNestedModalOpen =
+    showTradeBridge ||
+    showDairyShield ||
+    showPassportModal ||
+    showWholesaleHub ||
+    showSmartAlarms;
+  const liveTalkActive = (liveTalk || awaitingConfirmation) && !anyNestedModalOpen;
 
   const voice = useVaaniVoice({
+    ownerId: 'vaani_assistant',
     lang: selectedLang,
     speechRate,
     liveTalkActive,
@@ -1711,6 +1980,14 @@ export function VaaniAssistantScreen({
       }
     },
   });
+
+  // Auto-release Vaani's mic & speaker cleanly whenever a nested modal (Trade Bridge, Dairy Shield, Passport) opens
+  useEffect(() => {
+    if (anyNestedModalOpen) {
+      liveTalkRef.current = false;
+      stopAllVoiceActivity('vaani_assistant');
+    }
+  }, [anyNestedModalOpen]);
 
   const handlePauseInteractive = useCallback(() => {
     liveTalkRef.current = false;
@@ -1779,6 +2056,9 @@ export function VaaniAssistantScreen({
   const handleScheduleReminderRef = useRef<
     (messageId: string, reminder: SuggestedReminder) => Promise<void>
   >(async () => {});
+  const handleConfirmSmartAlarmRef = useRef<
+    (messageId: string, alarm: SuggestedSmartAlarm) => Promise<void>
+  >(async () => {});
   const handleShareTextRef = useRef<(title: string, text: string) => Promise<void>>(async () => {});
 
   // Hands-Free "Hey Google, open BS Vaani" / Pinned Shortcut Launch Greeting & Auto-Listening
@@ -1826,9 +2106,9 @@ export function VaaniAssistantScreen({
           micResumeTimer = setTimeout(() => {
             micResumeTimer = null;
             if (!cancelled && liveTalkRef.current && AppState.currentState === 'active') {
-              void voice.startListening(selectedLangRef.current);
+              void voice.startListening(selectedLangRef.current, true);
             }
-          }, 350);
+          }, POST_TTS_ECHO_GUARD_MS);
         },
         false
       );
@@ -1930,6 +2210,9 @@ export function VaaniAssistantScreen({
           const hasPendingReminder =
             Boolean(latestAssistant.suggestedReminder) &&
             !scheduledReminderIdsRef.current[latestAssistant.id];
+          const hasPendingSmartAlarm =
+            Boolean(latestAssistant.suggestedSmartAlarm) &&
+            !savedAlarmIdsRef.current[latestAssistant.id];
 
           if (voiceCmd === 'share' && (latestAssistant.shareText || latestAssistant.text)) {
             const ui = UI_STRINGS[lang];
@@ -1949,7 +2232,8 @@ export function VaaniAssistantScreen({
               hasPendingGlut ||
               hasPendingMilkPour ||
               hasPendingCowAlert ||
-              hasPendingReminder)
+              hasPendingReminder ||
+              hasPendingSmartAlarm)
           ) {
             awaitingConfirmationRef.current = false;
             setAwaitingConfirmation(false);
@@ -2026,6 +2310,14 @@ export function VaaniAssistantScreen({
               );
               return;
             }
+            if (hasPendingSmartAlarm && latestAssistant.suggestedSmartAlarm) {
+              clearPendingSlot();
+              await handleConfirmSmartAlarmRef.current(
+                latestAssistant.id,
+                latestAssistant.suggestedSmartAlarm
+              );
+              return;
+            }
             if (hasPendingReminder && latestAssistant.suggestedReminder) {
               clearPendingSlot();
               await handleScheduleReminderRef.current(
@@ -2045,7 +2337,8 @@ export function VaaniAssistantScreen({
               hasPendingGlut ||
               hasPendingMilkPour ||
               hasPendingCowAlert ||
-              hasPendingCowWeight)
+              hasPendingCowWeight ||
+              hasPendingSmartAlarm)
           ) {
             awaitingConfirmationRef.current = false;
             setAwaitingConfirmation(false);
@@ -2148,6 +2441,9 @@ export function VaaniAssistantScreen({
           suggestedCowWeight: reply.suggestedCowWeight,
           suggestedVetCard: reply.suggestedVetCard,
           suggestedIrrigationCard: reply.suggestedIrrigationCard,
+          suggestedCustomerHub: reply.suggestedCustomerHub,
+          suggestedTradeRelay: reply.suggestedTradeRelay,
+          suggestedSmartAlarm: reply.suggestedSmartAlarm,
           auditStatus: reply.auditStatus,
           pattiAudit: reply.pattiAudit,
           shareText: reply.shareText,
@@ -2168,12 +2464,24 @@ export function VaaniAssistantScreen({
           setDairyShieldInitialTab(reply.openDairyShieldTab);
           setShowDairyShield(true);
         }
+        if (reply.openSmartAlarms) {
+          liveTalkRef.current = false;
+          setLiveTalk(false);
+          stopAllVoiceActivity('vaani_assistant');
+          setShowSmartAlarms(true);
+        }
 
         const shouldAutoResumeListening = liveTalkRef.current || needsFollowUp;
+        const replySpeechText = reply.spokenText || reply.text;
+        lastSpokenPayloadRef.current = {
+          id: assistantId,
+          text: replySpeechText,
+          lang: finalReplyLang,
+        };
         if (autoSpeakRef.current) {
           voice.speakMessage(
             assistantId,
-            reply.spokenText || reply.text,
+            replySpeechText,
             finalReplyLang,
             speechRateRef.current,
             undefined,
@@ -2278,6 +2586,9 @@ export function VaaniAssistantScreen({
             suggestedCowWeight: updated.suggestedCowWeight ?? m.suggestedCowWeight,
             suggestedVetCard: updated.suggestedVetCard ?? m.suggestedVetCard,
             suggestedIrrigationCard: updated.suggestedIrrigationCard ?? m.suggestedIrrigationCard,
+            suggestedCustomerHub: updated.suggestedCustomerHub ?? m.suggestedCustomerHub,
+            suggestedTradeRelay: updated.suggestedTradeRelay ?? m.suggestedTradeRelay,
+            suggestedSmartAlarm: updated.suggestedSmartAlarm ?? m.suggestedSmartAlarm,
             auditStatus: updated.auditStatus,
             pattiAudit: updated.pattiAudit,
             shareText: updated.shareText,
@@ -2872,9 +3183,143 @@ export function VaaniAssistantScreen({
     handleConfirmCowWeightRef.current = handleConfirmCowWeight;
   }, [handleConfirmCowWeight]);
 
+  const handleConfirmSmartAlarm = useCallback(
+    async (messageId: string, alarm: SuggestedSmartAlarm) => {
+      const lang = selectedLangRef.current;
+      const ui = UI_STRINGS[lang];
+      const pUi = getDailyPulseUiStrings(lang);
+      if (!db) {
+        showBanner('error', ui.financeDbUnavailable);
+        onShowAlert?.(ui.assistantTitle, ui.financeDbUnavailable);
+        return;
+      }
+      if (savedAlarmIds[messageId] || savingAlarmId === messageId) return;
+
+      setSavingAlarmId(messageId);
+      try {
+        await saveAndScheduleSmartAlarm(
+          db,
+          {
+            roleScope: alarm.roleScope,
+            category: alarm.category,
+            title: alarm.title,
+            voiceMessage: alarm.voiceMessage,
+            triggerTimeHhmm: alarm.triggerTimeHhmm,
+            triggerDate: alarm.triggerDate ?? null,
+            repeatDaily: alarm.repeatDaily,
+            enabled: true,
+          },
+          ownerId,
+          workspaceId
+        );
+        setSavedAlarmIds((prev) => ({ ...prev, [messageId]: true }));
+        awaitingConfirmationRef.current = false;
+        setAwaitingConfirmation(false);
+        void refreshSavedStrip();
+        const confirmLine = `${pUi.alarmSavedToast} · ${alarm.title} (${alarm.triggerTimeHhmm})`;
+        showBanner('success', confirmLine);
+        if (autoSpeakRef.current) {
+          voice.speakMessage(
+            `smart-alarm-saved-${messageId}`,
+            formatTextForSpeech(confirmLine, lang),
+            lang,
+            speechRateRef.current,
+            undefined,
+            liveTalkRef.current
+          );
+        }
+      } catch {
+        showBanner('error', ui.financeDbUnavailable);
+      } finally {
+        setSavingAlarmId(null);
+      }
+    },
+    [
+      db,
+      onShowAlert,
+      ownerId,
+      refreshSavedStrip,
+      savedAlarmIds,
+      savingAlarmId,
+      showBanner,
+      voice,
+      workspaceId,
+    ]
+  );
+
+  const handleEnableSoundAndReplay = useCallback(() => {
+    unlockWebAudio();
+    const last = lastSpokenPayloadRef.current;
+    if (last && last.text.trim()) {
+      setAudioDiagBanner(null);
+      voice.speakMessage(
+        last.id,
+        formatTextForSpeech(last.text, last.lang),
+        last.lang,
+        speechRateRef.current,
+        undefined,
+        false
+      );
+      return;
+    }
+    handleRunAudioSelfTest();
+  }, [handleRunAudioSelfTest, voice]);
+
+  const handleSpeakTodayBrief = useCallback(() => {
+    unlockWebAudio();
+    if (!pulseSnapshot) return;
+    if (voice.isSpeaking && voice.speakingMessageId === 'daily-pulse-brief') {
+      voice.stopAudio();
+      return;
+    }
+    const lang = selectedLangRef.current;
+    const spoken = formatTextForSpeech(pulseSnapshot.fullSpokenBriefing, lang);
+    voice.speakMessage(
+      'daily-pulse-brief',
+      spoken,
+      lang,
+      speechRateRef.current,
+      undefined,
+      false
+    );
+  }, [pulseSnapshot, voice]);
+
+  const handleTapPulseTile = useCallback(
+    (tile: DailyActivityTile) => {
+      unlockWebAudio();
+      const lang = selectedLangRef.current;
+      const assistantId = `a-pulse-${tile.id}-${Date.now()}-${msgCounterRef.current++}`;
+      const spoken = formatTextForSpeech(tile.spokenDetail, lang);
+      const msg: ChatMessage = {
+        id: assistantId,
+        role: 'assistant',
+        text: `${tile.label}: ${tile.primaryValue} (${tile.secondaryMeta})\n${tile.spokenDetail}`,
+        spokenText: spoken,
+        replyLang: lang,
+        timestamp: formatNowTime(),
+        trustBadge: 'local_ledger',
+      };
+      setMessages((prev) => [...prev, msg]);
+      scrollToBottom();
+      voice.speakMessage(
+        assistantId,
+        spoken,
+        lang,
+        speechRateRef.current,
+        undefined,
+        false
+      );
+    },
+    [scrollToBottom, voice]
+  );
+
   useEffect(() => {
     handleScheduleReminderRef.current = handleScheduleReminder;
   }, [handleScheduleReminder]);
+
+  useEffect(() => {
+    handleConfirmSmartAlarmRef.current = handleConfirmSmartAlarm;
+  }, [handleConfirmSmartAlarm]);
 
   useEffect(() => {
     handleShareTextRef.current = handleShareRawText;
@@ -2907,6 +3352,7 @@ export function VaaniAssistantScreen({
     selectedLang
   );
   const activeLangBadge = getVaaniLangNativeBadge(selectedLang);
+  const headerAudioUi = HEADER_AUDIO_LABELS[selectedLang] || HEADER_AUDIO_LABELS['en-IN'];
 
   return (
     <KeyboardAvoidingView
@@ -2915,254 +3361,277 @@ export function VaaniAssistantScreen({
       keyboardVerticalOffset={Platform.OS === 'ios' ? 76 : Platform.OS === 'android' ? 56 : 0}
     >
       <View style={[styles.innerFrame, { maxWidth: contentMaxWidth }]}>
-        {/* Top Vaani Header — Full-bleed horizontal scroll rows prevent any left clipping on 360px screens */}
+        {/* Top Vaani Header — 3 clean, portable rows (Identity & Voice | 7 Languages | Roles & Tools) */}
         <View style={styles.topPanel}>
-          <View style={[styles.titleRow, { paddingHorizontal: sidePad }]}>
-            <BsVaaniLogo size={40} accessibilityLabel={ui.assistantTitle} />
-            <View style={{ flex: 1, minWidth: 0 }}>
-              <View style={styles.titleLine}>
-                <Text style={[styles.titleText, lg && styles.titleTextLg]}>{ui.assistantTitle}</Text>
-                <View style={styles.liveDot} />
+          {/* ROW 1: Compact Identity + Clickable Language Pill + Primary Voice Controls */}
+          <View style={[styles.titleRow, styles.row1Wrap, { paddingHorizontal: sidePad }]}>
+            <View style={styles.row1Identity}>
+              <BrandLogo size={isNarrow ? 34 : 38} accessibilityLabel={ui.assistantTitle} />
+              <View style={{ flexShrink: 1, minWidth: 0 }}>
+                <View style={styles.titleLine}>
+                  <Text style={[styles.titleText, lg && styles.titleTextLg]} numberOfLines={1}>
+                    {ui.assistantTitle}
+                  </Text>
+                  <View style={styles.liveDot} />
+                </View>
+                <View style={styles.row1MetaBadges}>
+                  <TouchableOpacity
+                    style={styles.locationBadgeBtn}
+                    onPress={() => void handleRefreshLocation()}
+                    accessibilityRole="button"
+                    accessibilityLabel={localizedLocationLabel}
+                  >
+                    {refreshingGps ? (
+                      <ActivityIndicator
+                        size="small"
+                        color={PRIMARY_GREEN}
+                        style={{ transform: [{ scale: 0.7 }] }}
+                      />
+                    ) : (
+                      <Ionicons name="location-sharp" size={11} color={PRIMARY_GREEN} />
+                    )}
+                    <Text style={styles.locationBadgeText} numberOfLines={1}>
+                      {localizedLocationLabel}
+                    </Text>
+                    <Ionicons name="refresh-outline" size={11} color={MUTED} />
+                  </TouchableOpacity>
+
+                  <TouchableOpacity
+                    style={[
+                      styles.quickLangToggleBtn,
+                      showLangStrip && styles.quickLangToggleBtnActive,
+                    ]}
+                    onPress={() => setShowLangStrip((prev) => !prev)}
+                    accessibilityRole="button"
+                    accessibilityLabel={headerAudioUi.toggleLanguages}
+                  >
+                    <Ionicons name="language-outline" size={12} color={PRIMARY_GREEN} />
+                    <Text style={styles.quickLangToggleText} numberOfLines={1}>
+                      {activeLangBadge}
+                    </Text>
+                    <Ionicons
+                      name={showLangStrip ? 'chevron-up' : 'chevron-down'}
+                      size={11}
+                      color={PRIMARY_GREEN}
+                    />
+                  </TouchableOpacity>
+                </View>
               </View>
-              <TouchableOpacity
-                style={styles.locationBadgeBtn}
-                onPress={() => void handleRefreshLocation()}
-                accessibilityRole="button"
-                accessibilityLabel="Detect my area and auto-set language"
-              >
-                {refreshingGps ? (
-                  <ActivityIndicator size="small" color={PRIMARY_GREEN} style={{ transform: [{ scale: 0.7 }] }} />
-                ) : (
-                  <Ionicons name="location-sharp" size={12} color={PRIMARY_GREEN} />
-                )}
-                <Text style={styles.locationBadgeText} numberOfLines={1}>
-                  {localizedLocationLabel}
-                </Text>
-                <Text style={styles.locationBadgeDot}>•</Text>
-                <Ionicons name="language-outline" size={11} color={PRIMARY_GREEN} />
-                <Text style={styles.locationBadgeLang} numberOfLines={1}>
-                  {activeLangBadge}
-                </Text>
-                <Ionicons name="refresh-outline" size={11} color={MUTED} />
-              </TouchableOpacity>
             </View>
 
-            {voice.isSpeaking && (
+            <View style={styles.row1RightControls}>
               <TouchableOpacity
-                style={styles.stopAudioBtn}
+                style={[styles.controlPill, autoSpeak && styles.controlPillActive]}
                 onPress={() => {
-                  voice.stopAudio();
+                  unlockWebAudio();
+                  const next = !autoSpeak;
+                  setAutoSpeak(next);
+                  if (!next) {
+                    liveTalkRef.current = false;
+                    setLiveTalk(false);
+                    voice.stopAudio();
+                  }
                 }}
-                accessibilityRole="button"
-                accessibilityLabel={ui.stopAudio}
+                accessibilityRole="switch"
+                accessibilityState={{ checked: autoSpeak }}
+                accessibilityLabel={autoSpeak ? ui.autoSpeakOn : ui.autoSpeakOff}
               >
-                <Ionicons name="stop-circle" size={15} color="#FFFFFF" />
-                <Text style={styles.stopAudioText}>{ui.stopAudio}</Text>
+                <Ionicons
+                  name={autoSpeak ? 'volume-high' : 'volume-mute'}
+                  size={13}
+                  color={autoSpeak ? '#FFFFFF' : MUTED}
+                />
+                <Text
+                  style={[styles.controlPillText, autoSpeak && styles.controlPillTextActive]}
+                  numberOfLines={1}
+                >
+                  {autoSpeak ? ui.autoSpeakOn : ui.autoSpeakOff}
+                </Text>
               </TouchableOpacity>
-            )}
+
+              <TouchableOpacity
+                style={[styles.controlPill, liveTalk && styles.controlPillLiveTalkActive]}
+                onPress={() => {
+                  unlockWebAudio();
+                  const next = !liveTalk;
+                  liveTalkRef.current = next;
+                  setLiveTalk(next);
+                  if (next) {
+                    if (!autoSpeak) setAutoSpeak(true);
+                    void voice.startListening(selectedLangRef.current);
+                  } else {
+                    awaitingConfirmationRef.current = false;
+                    setAwaitingConfirmation(false);
+                    if (voice.isListening) voice.stopListening();
+                  }
+                }}
+                accessibilityRole="switch"
+                accessibilityState={{ checked: liveTalk }}
+                accessibilityLabel={liveTalk ? ui.liveTalkOn : ui.liveTalkOff}
+              >
+                <Ionicons
+                  name={liveTalk ? 'radio' : 'radio-outline'}
+                  size={13}
+                  color={liveTalk ? '#FFFFFF' : PRIMARY_GREEN}
+                />
+                <Text
+                  style={[
+                    styles.controlPillText,
+                    liveTalk ? styles.controlPillTextActive : { color: PRIMARY_GREEN },
+                  ]}
+                  numberOfLines={1}
+                >
+                  {liveTalk ? ui.liveTalkOn : ui.liveTalkOff}
+                </Text>
+              </TouchableOpacity>
+
+              <TouchableOpacity
+                style={styles.controlPill}
+                onPress={handleRunAudioSelfTest}
+                accessibilityRole="button"
+                accessibilityLabel={ui.testAudioBtn}
+              >
+                <Ionicons name="volume-high-outline" size={13} color={PRIMARY_GREEN} />
+                <Text style={[styles.controlPillText, { color: PRIMARY_GREEN }]} numberOfLines={1}>
+                  {ui.testAudioBtn}
+                </Text>
+              </TouchableOpacity>
+
+              {voice.isSpeaking && (
+                <TouchableOpacity
+                  style={styles.stopAudioBtn}
+                  onPress={() => {
+                    voice.stopAudio();
+                  }}
+                  accessibilityRole="button"
+                  accessibilityLabel={ui.stopAudio}
+                >
+                  <Ionicons name="stop-circle" size={14} color="#FFFFFF" />
+                  <Text style={styles.stopAudioText}>{ui.stopAudio}</Text>
+                </TouchableOpacity>
+              )}
+
+              <TouchableOpacity
+                style={[
+                  styles.moreControlsBtn,
+                  showMoreControls && styles.moreControlsBtnActive,
+                ]}
+                onPress={() => setShowMoreControls((prev) => !prev)}
+                accessibilityRole="button"
+                accessibilityState={{ expanded: showMoreControls }}
+                accessibilityLabel={headerAudioUi.moreControls}
+              >
+                <Ionicons
+                  name="options-outline"
+                  size={15}
+                  color={showMoreControls ? '#FFFFFF' : PRIMARY_GREEN}
+                />
+              </TouchableOpacity>
+            </View>
           </View>
 
-          {/* Accessibility & 7-Language Switcher Scroll Row */}
-          <ScrollView
-            horizontal
-            showsHorizontalScrollIndicator={false}
-            contentContainerStyle={[styles.horizontalScrollInner, { paddingHorizontal: sidePad }]}
-          >
-            <TouchableOpacity
-              style={[styles.controlPill, autoSpeak && styles.controlPillActive]}
-              onPress={() => {
-                const next = !autoSpeak;
-                setAutoSpeak(next);
-                if (!next) {
-                  liveTalkRef.current = false;
-                  setLiveTalk(false);
-                  voice.stopAudio();
-                }
-              }}
-              accessibilityRole="switch"
-              accessibilityState={{ checked: autoSpeak }}
-              accessibilityLabel={autoSpeak ? ui.autoSpeakOn : ui.autoSpeakOff}
+          {/* Expandable Secondary Controls Tray (Hands-Free Launch, Speed, Font A+) */}
+          {showMoreControls && (
+            <PortableHorizontalBar
+              wrapOnDesktop
+              contentContainerStyle={[styles.secondaryTrayInner, { paddingHorizontal: sidePad }]}
             >
-              <Ionicons
-                name={autoSpeak ? 'volume-high' : 'volume-mute'}
-                size={14}
-                color={autoSpeak ? '#FFFFFF' : MUTED}
-              />
-              <Text style={[styles.controlPillText, autoSpeak && styles.controlPillTextActive]}>
-                {autoSpeak ? ui.autoSpeakOn : ui.autoSpeakOff}
-              </Text>
-            </TouchableOpacity>
-
-            <TouchableOpacity
-              style={[styles.controlPill, liveTalk && styles.controlPillLiveTalkActive]}
-              onPress={() => {
-                unlockWebAudio();
-                const next = !liveTalk;
-                liveTalkRef.current = next;
-                setLiveTalk(next);
-                if (next) {
-                  if (!autoSpeak) setAutoSpeak(true);
-                  void voice.startListening(selectedLangRef.current);
-                } else {
-                  awaitingConfirmationRef.current = false;
-                  setAwaitingConfirmation(false);
-                  if (voice.isListening) voice.stopListening();
-                }
-              }}
-              accessibilityRole="switch"
-              accessibilityState={{ checked: liveTalk }}
-              accessibilityLabel={liveTalk ? ui.liveTalkOn : ui.liveTalkOff}
-            >
-              <Ionicons
-                name={liveTalk ? 'radio' : 'radio-outline'}
-                size={14}
-                color={liveTalk ? '#FFFFFF' : PRIMARY_GREEN}
-              />
-              <Text style={[styles.controlPillText, liveTalk ? styles.controlPillTextActive : { color: PRIMARY_GREEN }]}>
-                {liveTalk ? ui.liveTalkOn : ui.liveTalkOff}
-              </Text>
-            </TouchableOpacity>
-
-            <TouchableOpacity
-              style={[styles.controlPill, styles.tradeBridgePill]}
-              onPress={() => {
-                unlockWebAudio();
-                voice.stopAudio();
-                setBridgeInitialBuyerLang(null);
-                setShowTradeBridge(true);
-              }}
-              accessibilityRole="button"
-              accessibilityLabel={ui.tradeBridgeBtn}
-            >
-              <Ionicons name="swap-horizontal" size={14} color="#FFFFFF" />
-              <Text style={[styles.controlPillText, styles.controlPillTextActive]}>
-                {ui.tradeBridgeBtn}
-              </Text>
-            </TouchableOpacity>
-
-            <TouchableOpacity
-              style={[styles.controlPill, styles.dairyShieldPill]}
-              onPress={() => {
-                unlockWebAudio();
-                voice.stopAudio();
-                setShowDairyShield(true);
-              }}
-              accessibilityRole="button"
-              accessibilityLabel={dairyUi.vaaniHeaderBtn}
-            >
-              <Ionicons name="water-outline" size={14} color="#FFFFFF" />
-              <Text style={[styles.controlPillText, styles.controlPillTextActive]}>
-                {dairyUi.vaaniHeaderBtn}
-              </Text>
-            </TouchableOpacity>
-
-            <TouchableOpacity
-              style={styles.controlPill}
-              onPress={() => {
-                unlockWebAudio();
-                const lang = selectedLangRef.current;
-                const phrase = getTestAudioPhrase(lang);
-                voice.speakMessage(`test-audio-${Date.now()}`, phrase, lang, speechRate);
-                showBanner('info', phrase);
-              }}
-              accessibilityRole="button"
-              accessibilityLabel={ui.testAudioBtn}
-            >
-              <Ionicons name="volume-high-outline" size={14} color={PRIMARY_GREEN} />
-              <Text style={[styles.controlPillText, { color: PRIMARY_GREEN }]}>
-                {ui.testAudioBtn}
-              </Text>
-            </TouchableOpacity>
-
-            <TouchableOpacity
-              style={[styles.controlPill, autoListenOnOpen && styles.controlPillSecondaryActive]}
-              onPress={() => {
-                unlockWebAudio();
-                setAutoListenOnOpen((prev) => !prev);
-              }}
-              accessibilityRole="switch"
-              accessibilityState={{ checked: autoListenOnOpen }}
-              accessibilityLabel={autoListenOnOpen ? ui.autoListenOn : ui.autoListenOff}
-            >
-              <Ionicons
-                name={autoListenOnOpen ? 'flash' : 'flash-outline'}
-                size={14}
-                color={autoListenOnOpen ? PRIMARY_GREEN : MUTED}
-              />
-              <Text
-                style={[
-                  styles.controlPillText,
-                  autoListenOnOpen && styles.controlPillTextSecondaryActive,
-                ]}
+              <TouchableOpacity
+                style={[styles.controlPill, autoListenOnOpen && styles.controlPillSecondaryActive]}
+                onPress={() => {
+                  unlockWebAudio();
+                  setAutoListenOnOpen((prev) => !prev);
+                }}
+                accessibilityRole="switch"
+                accessibilityState={{ checked: autoListenOnOpen }}
+                accessibilityLabel={autoListenOnOpen ? ui.autoListenOn : ui.autoListenOff}
               >
-                {autoListenOnOpen ? ui.autoListenOn : ui.autoListenOff}
-              </Text>
-            </TouchableOpacity>
-
-            <TouchableOpacity
-              style={[styles.controlPill, slowSpeech && styles.controlPillSecondaryActive]}
-              onPress={() => setSlowSpeech((prev) => !prev)}
-              accessibilityRole="button"
-              accessibilityLabel={slowSpeech ? ui.speedSlow : ui.speedNormal}
-            >
-              <Ionicons
-                name="speedometer-outline"
-                size={14}
-                color={slowSpeech ? PRIMARY_GREEN : MUTED}
-              />
-              <Text
-                style={[
-                  styles.controlPillText,
-                  slowSpeech && styles.controlPillTextSecondaryActive,
-                ]}
-              >
-                {slowSpeech ? ui.speedSlow : ui.speedNormal}
-              </Text>
-            </TouchableOpacity>
-
-            <TouchableOpacity
-              style={[styles.controlPill, largeText && styles.controlPillSecondaryActive]}
-              onPress={() => setLargeText((prev) => !prev)}
-              accessibilityRole="switch"
-              accessibilityState={{ checked: largeText }}
-              accessibilityLabel="Toggle Large Text"
-            >
-              <Text
-                style={[
-                  styles.controlPillText,
-                  { fontWeight: '900' },
-                  largeText && styles.controlPillTextSecondaryActive,
-                ]}
-              >
-                {ui.largeTextLabel}
-              </Text>
-            </TouchableOpacity>
-
-            <View style={styles.controlDivider} />
-
-            {LANGUAGE_PILLS.map((pill) => {
-              const active = selectedLang === pill.lang;
-              return (
-                <TouchableOpacity
-                  key={pill.lang}
-                  style={[styles.langPill, active && styles.langPillActive]}
-                  onPress={() => handleSelectLang(pill.lang)}
-                  accessibilityRole="button"
-                  accessibilityState={{ selected: active }}
-                  accessibilityLabel={`Switch language to ${pill.label}`}
+                <Ionicons
+                  name={autoListenOnOpen ? 'flash' : 'flash-outline'}
+                  size={14}
+                  color={autoListenOnOpen ? PRIMARY_GREEN : MUTED}
+                />
+                <Text
+                  style={[
+                    styles.controlPillText,
+                    autoListenOnOpen && styles.controlPillTextSecondaryActive,
+                  ]}
                 >
-                  <Text style={[styles.langPillText, active && styles.langPillTextActive]}>
-                    {pill.label}
-                  </Text>
-                </TouchableOpacity>
-              );
-            })}
-          </ScrollView>
+                  {autoListenOnOpen ? ui.autoListenOn : ui.autoListenOff}
+                </Text>
+              </TouchableOpacity>
 
-          {/* 4-Pill Scrollable Role Bar: Farmer | Retail Shop | Wholesaler / Mandi | Market */}
-          <ScrollView
-            horizontal
-            showsHorizontalScrollIndicator={false}
+              <TouchableOpacity
+                style={[styles.controlPill, slowSpeech && styles.controlPillSecondaryActive]}
+                onPress={() => setSlowSpeech((prev) => !prev)}
+                accessibilityRole="button"
+                accessibilityLabel={slowSpeech ? ui.speedSlow : ui.speedNormal}
+              >
+                <Ionicons
+                  name="speedometer-outline"
+                  size={14}
+                  color={slowSpeech ? PRIMARY_GREEN : MUTED}
+                />
+                <Text
+                  style={[
+                    styles.controlPillText,
+                    slowSpeech && styles.controlPillTextSecondaryActive,
+                  ]}
+                >
+                  {slowSpeech ? ui.speedSlow : ui.speedNormal}
+                </Text>
+              </TouchableOpacity>
+
+              <TouchableOpacity
+                style={[styles.controlPill, largeText && styles.controlPillSecondaryActive]}
+                onPress={() => setLargeText((prev) => !prev)}
+                accessibilityRole="switch"
+                accessibilityState={{ checked: largeText }}
+                accessibilityLabel={ui.largeTextLabel}
+              >
+                <Text
+                  style={[
+                    styles.controlPillText,
+                    { fontWeight: '900' },
+                    largeText && styles.controlPillTextSecondaryActive,
+                  ]}
+                >
+                  {ui.largeTextLabel}
+                </Text>
+              </TouchableOpacity>
+            </PortableHorizontalBar>
+          )}
+
+          {/* ROW 2: Dedicated 7-Language Strip — Wraps cleanly on Desktop/Tablet, scrolls with cues on Mobile */}
+          {showLangStrip && (
+            <PortableHorizontalBar
+              wrapOnDesktop
+              contentContainerStyle={[styles.langRowInner, { paddingHorizontal: sidePad }]}
+              accessibilityLabel={headerAudioUi.toggleLanguages}
+            >
+              {LANGUAGE_PILLS.map((pill) => {
+                const active = selectedLang === pill.lang;
+                return (
+                  <TouchableOpacity
+                    key={pill.lang}
+                    style={[styles.langPill, active && styles.langPillActive]}
+                    onPress={() => handleSelectLang(pill.lang)}
+                    accessibilityRole="button"
+                    accessibilityState={{ selected: active }}
+                    accessibilityLabel={pill.label}
+                  >
+                    <Text style={[styles.langPillText, active && styles.langPillTextActive]}>
+                      {pill.label}
+                    </Text>
+                  </TouchableOpacity>
+                );
+              })}
+            </PortableHorizontalBar>
+          )}
+
+          {/* ROW 3: Role Switcher + Action Shortcuts (Trade Bridge, Dairy Shield, Suppliers & Orders, Smart Alarms) */}
+          <PortableHorizontalBar
+            wrapOnDesktop={isDesktopWeb && windowWidth >= 1024}
             contentContainerStyle={[styles.roleScrollInner, { paddingHorizontal: sidePad }]}
           >
             {ROLE_ORDER.map(({ role, icon }) => {
@@ -3178,7 +3647,7 @@ export function VaaniAssistantScreen({
                 >
                   <Ionicons
                     name={icon}
-                    size={14}
+                    size={13}
                     color={active ? '#FFFFFF' : PRIMARY_GREEN}
                   />
                   <Text
@@ -3194,12 +3663,286 @@ export function VaaniAssistantScreen({
                 </TouchableOpacity>
               );
             })}
-          </ScrollView>
+
+            <View style={styles.controlDivider} />
+
+            <TouchableOpacity
+              style={[styles.controlPill, styles.tradeBridgePill]}
+              onPress={() => {
+                unlockWebAudio();
+                liveTalkRef.current = false;
+                setLiveTalk(false);
+                stopAllVoiceActivity('vaani_assistant');
+                setBridgeInitialBuyerLang(null);
+                setShowTradeBridge(true);
+              }}
+              accessibilityRole="button"
+              accessibilityLabel={ui.tradeBridgeBtn}
+            >
+              <Ionicons name="swap-horizontal" size={13} color="#FFFFFF" />
+              <Text style={[styles.controlPillText, styles.controlPillTextActive]} numberOfLines={1}>
+                {ui.tradeBridgeBtn}
+              </Text>
+            </TouchableOpacity>
+
+            <TouchableOpacity
+              style={[styles.controlPill, styles.dairyShieldPill]}
+              onPress={() => {
+                unlockWebAudio();
+                liveTalkRef.current = false;
+                setLiveTalk(false);
+                stopAllVoiceActivity('vaani_assistant');
+                setShowDairyShield(true);
+              }}
+              accessibilityRole="button"
+              accessibilityLabel={dairyUi.vaaniHeaderBtn}
+            >
+              <Ionicons name="water-outline" size={13} color="#FFFFFF" />
+              <Text style={[styles.controlPillText, styles.controlPillTextActive]} numberOfLines={1}>
+                {dairyUi.vaaniHeaderBtn}
+              </Text>
+            </TouchableOpacity>
+
+            <TouchableOpacity
+              style={[styles.controlPill, styles.tradeBridgePill]}
+              onPress={() => {
+                unlockWebAudio();
+                liveTalkRef.current = false;
+                setLiveTalk(false);
+                stopAllVoiceActivity('vaani_assistant');
+                setWholesaleInitialTab(
+                  selectedRole === 'retail' || selectedRole === 'farmer' ? 'inbox' : 'suppliers'
+                );
+                setWholesaleInitialPoText(undefined);
+                setWholesaleInitialFarmerOffer(selectedRole === 'farmer');
+                setShowWholesaleHub(true);
+              }}
+              accessibilityRole="button"
+              accessibilityLabel={tradeRelayUi.headerPillBtn}
+            >
+              <Ionicons name="business-outline" size={13} color="#FFFFFF" />
+              <Text style={[styles.controlPillText, styles.controlPillTextActive]} numberOfLines={1}>
+                {tradeRelayUi.headerPillBtn}
+              </Text>
+            </TouchableOpacity>
+
+            <TouchableOpacity
+              style={styles.pulseAlarmBtn}
+              onPress={() => {
+                unlockWebAudio();
+                liveTalkRef.current = false;
+                setLiveTalk(false);
+                stopAllVoiceActivity('vaani_assistant');
+                setShowSmartAlarms(true);
+              }}
+              accessibilityRole="button"
+              accessibilityLabel={pulseUi.alarmsBtn}
+            >
+              <Ionicons name="alarm-outline" size={13} color={PRIMARY_GREEN} />
+              <Text style={styles.pulseAlarmBtnText} numberOfLines={1}>
+                {pulseUi.alarmsBtn}
+              </Text>
+              {activeAlarmsCount > 0 && (
+                <View style={styles.pulseAlarmBadge}>
+                  <Text style={styles.pulseAlarmBadgeText}>{activeAlarmsCount}</Text>
+                </View>
+              )}
+            </TouchableOpacity>
+          </PortableHorizontalBar>
+
+          {/* In-App Live Alarm Banner (Web 30s Foreground Watcher) */}
+          {liveAlarmBanner && (
+            <View style={[styles.liveAlarmBanner, { marginHorizontal: sidePad }]}>
+              <View style={styles.liveAlarmTopRow}>
+                <Ionicons name="alarm" size={18} color="#B45309" />
+                <Text style={styles.liveAlarmHeading} numberOfLines={1}>
+                  {pulseUi.liveAlarmBannerTitle} · {liveAlarmBanner.triggerTimeHhmm}
+                </Text>
+              </View>
+              <Text style={styles.liveAlarmBody} numberOfLines={2}>
+                {liveAlarmBanner.title} — {liveAlarmBanner.voiceMessage || liveAlarmBanner.title}
+              </Text>
+              <View style={styles.liveAlarmActions}>
+                <TouchableOpacity
+                  style={styles.liveAlarmSpeakBtn}
+                  onPress={() => {
+                    unlockWebAudio();
+                    stopAlarmRingtonePreview();
+                    const spoken = formatTextForSpeech(
+                      liveAlarmBanner.voiceMessage || liveAlarmBanner.title,
+                      selectedLang
+                    );
+                    voice.speakMessage(
+                      `live-alarm-${liveAlarmBanner.id}`,
+                      spoken,
+                      selectedLang,
+                      speechRateRef.current,
+                      undefined,
+                      false
+                    );
+                  }}
+                  accessibilityRole="button"
+                  accessibilityLabel={pulseUi.listenAloudBtn}
+                >
+                  <Ionicons name="volume-high" size={14} color="#FFFFFF" />
+                  <Text style={styles.liveAlarmSpeakText}>{pulseUi.listenAloudBtn}</Text>
+                </TouchableOpacity>
+                <TouchableOpacity
+                  style={styles.liveAlarmDismissBtn}
+                  onPress={() => {
+                    stopAlarmRingtonePreview();
+                    voice.stopAudio();
+                    setLiveAlarmBanner(null);
+                  }}
+                  accessibilityRole="button"
+                  accessibilityLabel={pulseUi.dismissBtn}
+                >
+                  <Ionicons name="close" size={14} color={INK} />
+                  <Text style={styles.liveAlarmDismissText}>{pulseUi.dismissBtn}</Text>
+                </TouchableOpacity>
+              </View>
+            </View>
+          )}
+
+          {/* Collapsible Today's Live Daily Activity Pulse + Smart Alarms Bar */}
+          {pulseSnapshot && (
+            <View style={[styles.pulseStripWrap, { marginHorizontal: sidePad }]}>
+              <View style={styles.pulseHeaderRow}>
+                <TouchableOpacity
+                  style={styles.pulseTitleHit}
+                  onPress={() => setPulseExpanded((prev) => !prev)}
+                  accessibilityRole="button"
+                  accessibilityLabel={
+                    pulseExpanded ? pulseUi.collapsePulseLabel : pulseUi.expandPulseLabel
+                  }
+                >
+                  <Ionicons name="pulse-outline" size={16} color={PRIMARY_GREEN} />
+                  <Text style={styles.pulseHeaderTitle} numberOfLines={1}>
+                    {pulseUi.pulseBarTitle}
+                  </Text>
+                  <Ionicons
+                    name={pulseExpanded ? 'chevron-up' : 'chevron-down'}
+                    size={15}
+                    color={MUTED}
+                  />
+                </TouchableOpacity>
+
+                <View style={styles.pulseHeaderActions}>
+                  <TouchableOpacity
+                    style={[
+                      styles.pulseBriefBtn,
+                      voice.isSpeaking &&
+                        voice.speakingMessageId === 'daily-pulse-brief' &&
+                        styles.pulseBriefBtnActive,
+                    ]}
+                    onPress={handleSpeakTodayBrief}
+                    accessibilityRole="button"
+                    accessibilityLabel={pulseUi.speakBriefBtn}
+                  >
+                    <Ionicons
+                      name={
+                        voice.isSpeaking && voice.speakingMessageId === 'daily-pulse-brief'
+                          ? 'stop-circle'
+                          : 'volume-high'
+                      }
+                      size={14}
+                      color="#FFFFFF"
+                    />
+                    <Text style={styles.pulseBriefBtnText} numberOfLines={1}>
+                      {voice.isSpeaking && voice.speakingMessageId === 'daily-pulse-brief'
+                        ? pulseUi.stopBriefBtn
+                        : pulseUi.speakBriefBtn}
+                    </Text>
+                  </TouchableOpacity>
+
+                  <TouchableOpacity
+                    style={styles.pulseAlarmBtn}
+                    onPress={() => {
+                      unlockWebAudio();
+                      liveTalkRef.current = false;
+                      setLiveTalk(false);
+                      stopAllVoiceActivity('vaani_assistant');
+                      setShowSmartAlarms(true);
+                    }}
+                    accessibilityRole="button"
+                    accessibilityLabel={pulseUi.alarmsBtn}
+                  >
+                    <Ionicons name="alarm-outline" size={14} color={PRIMARY_GREEN} />
+                    <Text style={styles.pulseAlarmBtnText} numberOfLines={1}>
+                      {pulseUi.alarmsBtn}
+                    </Text>
+                    {activeAlarmsCount > 0 && (
+                      <View style={styles.pulseAlarmBadge}>
+                        <Text style={styles.pulseAlarmBadgeText}>{activeAlarmsCount}</Text>
+                      </View>
+                    )}
+                  </TouchableOpacity>
+                </View>
+              </View>
+
+              {pulseExpanded && (
+                <PortableHorizontalBar contentContainerStyle={styles.pulseTilesRow}>
+                  {pulseSnapshot.tiles.map((tile) => {
+                    const accentColor =
+                      tile.tone === 'alert'
+                        ? DANGER
+                        : tile.tone === 'caution'
+                          ? '#B45309'
+                          : tile.tone === 'good'
+                            ? PRIMARY_GREEN
+                            : MUTED;
+                    const bgTint =
+                      tile.tone === 'alert'
+                        ? '#FEF2F2'
+                        : tile.tone === 'caution'
+                          ? '#FFFBEB'
+                          : tile.tone === 'good'
+                            ? '#F0FDF4'
+                            : '#F8FAFC';
+                    const borderTint =
+                      tile.tone === 'alert'
+                        ? '#FECACA'
+                        : tile.tone === 'caution'
+                          ? '#FDE68A'
+                          : tile.tone === 'good'
+                            ? '#BBF7D0'
+                            : '#E2E8F0';
+                    return (
+                      <TouchableOpacity
+                        key={tile.id}
+                        style={[
+                          styles.pulseTileCard,
+                          { backgroundColor: bgTint, borderColor: borderTint },
+                        ]}
+                        onPress={() => handleTapPulseTile(tile)}
+                        accessibilityRole="button"
+                        accessibilityLabel={`${tile.label} ${tile.primaryValue}`}
+                      >
+                        <View style={styles.pulseTileTop}>
+                          <Ionicons name={tile.icon} size={14} color={accentColor} />
+                          <Text style={styles.pulseTileLabel} numberOfLines={1}>
+                            {tile.label}
+                          </Text>
+                        </View>
+                        <Text
+                          style={[styles.pulseTileValue, { color: accentColor }]}
+                          numberOfLines={1}
+                        >
+                          {tile.primaryValue}
+                        </Text>
+                        <Text style={styles.pulseTileMeta} numberOfLines={1}>
+                          {tile.secondaryMeta}
+                        </Text>
+                      </TouchableOpacity>
+                    );
+                  })}
+                </PortableHorizontalBar>
+              )}
+            </View>
+          )}
 
           {/* Role-Specific Localized Quick-Ask Demo Chips */}
-          <ScrollView
-            horizontal
-            showsHorizontalScrollIndicator={false}
+          <PortableHorizontalBar
             contentContainerStyle={[styles.horizontalScrollInner, { paddingHorizontal: sidePad }]}
           >
             {activeQuickChips.map((chip) => (
@@ -3218,12 +3961,10 @@ export function VaaniAssistantScreen({
                 <Text style={[styles.quickChipText, { fontSize: chipFontSize }]}>{chip.label}</Text>
               </TouchableOpacity>
             ))}
-          </ScrollView>
+          </PortableHorizontalBar>
 
           {/* Live Saved Records & Activities Strip (SQLite-backed, tap to hear spoken summary) */}
-          <ScrollView
-            horizontal
-            showsHorizontalScrollIndicator={false}
+          <PortableHorizontalBar
             contentContainerStyle={[styles.savedStripInner, { paddingHorizontal: sidePad }]}
           >
             <TouchableOpacity
@@ -3369,7 +4110,7 @@ export function VaaniAssistantScreen({
                 {ui.savedStripLabels.crateRiskPrefix} {formatINR(savedSnapshot.pendingCratesValue)}
               </Text>
             </TouchableOpacity>
-          </ScrollView>
+          </PortableHorizontalBar>
         </View>
 
         {/* WhatsApp-Style Chat Message List with generous bottom clearance */}
@@ -3433,7 +4174,7 @@ export function VaaniAssistantScreen({
                   <View style={styles.assistantMetaRow}>
                     <View style={styles.assistantBadgeRow}>
                       {isWelcome ? (
-                        <BsVaaniLogo size={22} accessibilityLabel={ui.assistantTitle} />
+                        <BrandLogo size={22} variant="icon" accessibilityLabel={ui.assistantTitle} />
                       ) : (
                         <Ionicons name="mic" size={13} color={PRIMARY_GREEN} />
                       )}
@@ -3479,10 +4220,11 @@ export function VaaniAssistantScreen({
                         if (isThisSpeaking) {
                           voice.stopAudio();
                         } else {
+                          const targetLang = msg.replyLang ?? selectedLang;
                           voice.speakMessage(
                             msg.id,
-                            msg.spokenText || msg.text,
-                            msg.replyLang ?? selectedLang,
+                            formatTextForSpeech(msg.spokenText || msg.text, targetLang),
+                            targetLang,
                             speechRate
                           );
                         }
@@ -4416,6 +5158,181 @@ export function VaaniAssistantScreen({
                     </View>
                   )}
 
+                  {/* Customer Hub Action Card + 1-Tap Deep Jump */}
+                  {msg.suggestedCustomerHub && (
+                    <View
+                      style={[
+                        styles.khataWitnessCard,
+                        {
+                          borderColor:
+                            msg.suggestedCustomerHub.severity === 'alert'
+                              ? '#FCA5A5'
+                              : msg.suggestedCustomerHub.severity === 'caution'
+                                ? '#FCD34D'
+                                : '#A5D6A7',
+                          backgroundColor: '#F8FBF9',
+                        },
+                      ]}
+                    >
+                      <View style={styles.reminderHeader}>
+                        <Ionicons name="basket-outline" size={19} color={PRIMARY_GREEN} />
+                        <Text style={[styles.reminderTitle, { flex: 1 }]}>
+                          {msg.suggestedCustomerHub.title}
+                        </Text>
+                        <View style={styles.financeCatPill}>
+                          <Text style={styles.financeCatText}>
+                            {msg.suggestedCustomerHub.badgeLabel}
+                          </Text>
+                        </View>
+                      </View>
+                      <Text style={styles.reminderDetail}>
+                        {msg.suggestedCustomerHub.summary}
+                      </Text>
+                      <View style={styles.khataActionsRow}>
+                        {onOpenCustomerHub && (
+                          <TouchableOpacity
+                            style={[styles.reminderActionBtn, { flex: 1 }]}
+                            onPress={() => {
+                              unlockWebAudio();
+                              onOpenCustomerHub(msg.suggestedCustomerHub!.tab);
+                            }}
+                            accessibilityRole="button"
+                            accessibilityLabel={customerHubUi.openInCustomerHubBtn}
+                          >
+                            <Ionicons name="basket" size={16} color="#FFFFFF" />
+                            <Text style={[styles.reminderActionText, largeText && { fontSize: 14 }]}>
+                              {customerHubUi.openInCustomerHubBtn}
+                            </Text>
+                          </TouchableOpacity>
+                        )}
+                        {msg.suggestedCustomerHub.whatsappText && (
+                          <TouchableOpacity
+                            style={styles.khataWhatsappBtn}
+                            onPress={() => {
+                              unlockWebAudio();
+                              void handleShareRawText(
+                                msg.suggestedCustomerHub!.title,
+                                msg.suggestedCustomerHub!.whatsappText!
+                              );
+                            }}
+                          >
+                            <Ionicons name="logo-whatsapp" size={16} color={PRIMARY_GREEN} />
+                            <Text style={styles.khataWhatsappBtnText}>
+                              {customerHubUi.shareWhatsappBtn}
+                            </Text>
+                          </TouchableOpacity>
+                        )}
+                      </View>
+                    </View>
+                  )}
+
+                  {/* Wholesaler Supplier Book & 4-Role Order Relay Action Card */}
+                  {msg.suggestedTradeRelay && (
+                    <View style={styles.khataWitnessCard}>
+                      <View style={styles.reminderHeader}>
+                        <Ionicons name="business-outline" size={19} color={PRIMARY_GREEN} />
+                        <Text style={styles.reminderTitle}>{msg.suggestedTradeRelay.title}</Text>
+                      </View>
+                      <Text style={styles.reminderDetail}>{msg.suggestedTradeRelay.summary}</Text>
+                      <View style={styles.khataActionsRow}>
+                        <TouchableOpacity
+                          style={styles.reminderActionBtn}
+                          onPress={() => {
+                            unlockWebAudio();
+                            liveTalkRef.current = false;
+                            setLiveTalk(false);
+                            stopAllVoiceActivity('vaani_assistant');
+                            setWholesaleInitialTab(msg.suggestedTradeRelay!.tab);
+                            setWholesaleInitialPoText(msg.suggestedTradeRelay!.prefillPoText);
+                            setWholesaleInitialFarmerOffer(
+                              Boolean(msg.suggestedTradeRelay!.openFarmerBroadcast)
+                            );
+                            setShowWholesaleHub(true);
+                          }}
+                          accessibilityRole="button"
+                          accessibilityLabel={tradeRelayUi.vaaniOpenHubBtn}
+                        >
+                          <Ionicons name="business" size={16} color="#FFFFFF" />
+                          <Text style={[styles.reminderActionText, largeText && { fontSize: 14 }]}>
+                            {tradeRelayUi.vaaniOpenHubBtn}
+                          </Text>
+                        </TouchableOpacity>
+                        {msg.suggestedTradeRelay.whatsappText && (
+                          <TouchableOpacity
+                            style={styles.khataWhatsappBtn}
+                            onPress={() => {
+                              unlockWebAudio();
+                              void handleShareRawText(
+                                msg.suggestedTradeRelay!.title,
+                                msg.suggestedTradeRelay!.whatsappText!
+                              );
+                            }}
+                          >
+                            <Ionicons name="logo-whatsapp" size={16} color={PRIMARY_GREEN} />
+                            <Text style={styles.khataWhatsappBtnText}>
+                              {tradeRelayUi.whatsappBtn}
+                            </Text>
+                          </TouchableOpacity>
+                        )}
+                      </View>
+                    </View>
+                  )}
+
+                  {/* Smart Role Alarm Confirm-First Card */}
+                  {msg.suggestedSmartAlarm && (
+                    <View style={styles.khataWitnessCard}>
+                      <View style={styles.reminderHeader}>
+                        <Ionicons name="alarm-outline" size={19} color={PRIMARY_GREEN} />
+                        <Text style={styles.reminderTitle}>{pulseUi.confirmAlarmCardTitle}</Text>
+                      </View>
+                      <Text style={styles.reminderDetail}>
+                        {msg.suggestedSmartAlarm.title} · {msg.suggestedSmartAlarm.triggerTimeHhmm}{' '}
+                        ({msg.suggestedSmartAlarm.repeatDaily ? pulseUi.dailyBadge : pulseUi.oneShotBadge})
+                      </Text>
+                      <View style={styles.khataActionsRow}>
+                        <TouchableOpacity
+                          style={[
+                            styles.reminderActionBtn,
+                            savedAlarmIds[msg.id] && styles.reminderActionBtnDone,
+                          ]}
+                          disabled={Boolean(savedAlarmIds[msg.id]) || savingAlarmId === msg.id}
+                          onPress={() => {
+                            unlockWebAudio();
+                            void handleConfirmSmartAlarm(msg.id, msg.suggestedSmartAlarm!);
+                          }}
+                          accessibilityRole="button"
+                          accessibilityLabel={pulseUi.confirmAlarmBtn}
+                        >
+                          <Ionicons
+                            name={savedAlarmIds[msg.id] ? 'checkmark-circle' : 'alarm'}
+                            size={16}
+                            color="#FFFFFF"
+                          />
+                          <Text style={[styles.reminderActionText, largeText && { fontSize: 14 }]}>
+                            {savedAlarmIds[msg.id]
+                              ? pulseUi.alarmConfirmedBtn
+                              : pulseUi.confirmAlarmBtn}
+                          </Text>
+                        </TouchableOpacity>
+                        <TouchableOpacity
+                          style={styles.khataWhatsappBtn}
+                          onPress={() => {
+                            unlockWebAudio();
+                            liveTalkRef.current = false;
+                            setLiveTalk(false);
+                            stopAllVoiceActivity('vaani_assistant');
+                            setShowSmartAlarms(true);
+                          }}
+                          accessibilityRole="button"
+                          accessibilityLabel={pulseUi.alarmsBtn}
+                        >
+                          <Ionicons name="settings-outline" size={15} color={PRIMARY_GREEN} />
+                          <Text style={styles.khataWhatsappBtnText}>{pulseUi.alarmsBtn}</Text>
+                        </TouchableOpacity>
+                      </View>
+                    </View>
+                  )}
+
                   {/* Ghost Crate & Bardana Custody Confirm Card */}
                   {msg.suggestedCrateEntry && (
                     <View style={styles.khataWitnessCard}>
@@ -4999,6 +5916,65 @@ export function VaaniAssistantScreen({
           </View>
         )}
 
+        {audioDiagBanner && (
+          <View
+            style={[
+              styles.banner,
+              audioDiagBanner.kind === 'blocked'
+                ? styles.bannerError
+                : audioDiagBanner.kind === 'ok'
+                  ? styles.bannerSuccess
+                  : styles.bannerInfo,
+              { marginHorizontal: sidePad },
+            ]}
+          >
+            <Ionicons
+              name={
+                audioDiagBanner.kind === 'blocked'
+                  ? 'volume-mute'
+                  : audioDiagBanner.kind === 'ok'
+                    ? 'volume-high'
+                    : 'sync-outline'
+              }
+              size={17}
+              color={audioDiagBanner.kind === 'blocked' ? DANGER : PRIMARY_GREEN}
+            />
+            <Text
+              style={[
+                styles.bannerText,
+                audioDiagBanner.kind === 'blocked' && { color: DANGER, fontWeight: '800' },
+              ]}
+            >
+              {audioDiagBanner.text}
+            </Text>
+            {audioDiagBanner.kind === 'blocked' && (
+              <TouchableOpacity
+                style={styles.enableSoundReplayBtn}
+                onPress={handleEnableSoundAndReplay}
+                accessibilityRole="button"
+                accessibilityLabel={headerAudioUi.enableAndReplayBtn}
+              >
+                <Ionicons name="volume-high" size={13} color="#FFFFFF" />
+                <Text style={styles.enableSoundReplayBtnText}>
+                  {headerAudioUi.enableAndReplayBtn}
+                </Text>
+              </TouchableOpacity>
+            )}
+            <TouchableOpacity
+              onPress={() => setAudioDiagBanner(null)}
+              hitSlop={8}
+              accessibilityRole="button"
+              accessibilityLabel={pulseUi.dismissBtn}
+            >
+              <Ionicons
+                name="close"
+                size={17}
+                color={audioDiagBanner.kind === 'blocked' ? DANGER : MUTED}
+              />
+            </TouchableOpacity>
+          </View>
+        )}
+
         {voice.voiceError && (
           <View style={[styles.banner, styles.bannerError, { marginHorizontal: sidePad }]}>
             <Ionicons name="mic-off" size={17} color={DANGER} />
@@ -5009,21 +5985,25 @@ export function VaaniAssistantScreen({
           </View>
         )}
 
-        {/* Compact Always-Ready Interactive Status Bar directly above Composer */}
-        {(voice.isSpeaking || voice.isListening || liveTalkActive) && (
+        {/* Compact Always-Ready Interactive Status Bar directly above Composer (Idle / Listening / Thinking / Speaking / Waiting for Confirmation) */}
+        {(voice.isSpeaking || voice.isListening || isThinking || liveTalkActive) && (
           <View
             style={[
               styles.liveStatusBar,
               voice.isSpeaking
                 ? styles.liveStatusBarSpeaking
-                : awaitingConfirmation
-                  ? styles.liveStatusBarConfirm
-                  : styles.liveStatusBarListening,
+                : isThinking
+                  ? styles.liveStatusBarSpeaking
+                  : awaitingConfirmation
+                    ? styles.liveStatusBarConfirm
+                    : styles.liveStatusBarListening,
               { marginHorizontal: sidePad },
             ]}
           >
             {voice.isSpeaking ? (
               <Ionicons name="volume-high" size={17} color="#0D47A1" />
+            ) : isThinking ? (
+              <ActivityIndicator size="small" color={PRIMARY_GREEN} />
             ) : awaitingConfirmation ? (
               <View style={styles.confirmPulseBadge}>
                 <Ionicons name="shield-checkmark" size={13} color="#FFFFFF" />
@@ -5042,14 +6022,16 @@ export function VaaniAssistantScreen({
               >
                 {voice.isSpeaking
                   ? ui.statusSpeaking
-                  : awaitingConfirmation
-                    ? ui.statusWaitingConfirm
-                    : ui.statusListeningIn.replace(
-                        '{lang}',
-                        getVaaniLangNativeBadge(selectedLang)
-                      )}
+                  : isThinking
+                    ? ui.thinkingLabel
+                    : awaitingConfirmation
+                      ? ui.statusWaitingConfirm
+                      : ui.statusListeningIn.replace(
+                          '{lang}',
+                          getVaaniLangNativeBadge(selectedLang)
+                        )}
               </Text>
-              {!!voice.interimTranscript && !voice.isSpeaking && (
+              {!!voice.interimTranscript && !voice.isSpeaking && !isThinking && (
                 <Text style={[styles.listeningTranscript, largeText && { fontSize: 16 }]}>
                   “{voice.interimTranscript}”
                 </Text>
@@ -5060,6 +6042,7 @@ export function VaaniAssistantScreen({
               <TouchableOpacity
                 style={styles.statusActionPill}
                 onPress={() => {
+                  unlockWebAudio();
                   liveTalkRef.current = true;
                   setLiveTalk(true);
                   void voice.toggleListening();
@@ -5073,7 +6056,10 @@ export function VaaniAssistantScreen({
             ) : (
               <TouchableOpacity
                 style={styles.statusActionPill}
-                onPress={handlePauseInteractive}
+                onPress={() => {
+                  unlockWebAudio();
+                  handlePauseInteractive();
+                }}
                 accessibilityRole="button"
                 accessibilityLabel={ui.pauseBtn}
               >
@@ -5211,6 +6197,36 @@ export function VaaniAssistantScreen({
           onFinanceSaved?.();
           void refreshSavedStrip();
         }}
+      />
+
+      <WholesaleProcurementModal
+        visible={showWholesaleHub}
+        db={db}
+        ownerId={ownerId}
+        workspaceId={workspaceId}
+        workspaceName={workspaceName}
+        farmProfile={farmProfile}
+        initialTab={wholesaleInitialTab}
+        initialPoVoiceText={wholesaleInitialPoText}
+        initialOpenFarmerBroadcast={wholesaleInitialFarmerOffer}
+        onOpenInQuickBill={(prefill) => {
+          setShowWholesaleHub(false);
+          onOpenQuickBillWithPrefill?.(prefill);
+        }}
+        onClose={() => {
+          setShowWholesaleHub(false);
+          setWholesaleInitialPoText(undefined);
+          setWholesaleInitialFarmerOffer(false);
+        }}
+      />
+
+      <SmartAlarmsModal
+        visible={showSmartAlarms}
+        db={db}
+        ownerId={ownerId}
+        workspaceId={workspaceId}
+        activeVaaniRole={selectedRole}
+        onClose={() => setShowSmartAlarms(false)}
       />
     </KeyboardAvoidingView>
   );
@@ -6279,5 +7295,264 @@ const styles = StyleSheet.create({
     paddingVertical: 5,
     paddingHorizontal: 4,
     alignItems: 'center',
+  },
+  liveAlarmBanner: {
+    marginTop: 6,
+    backgroundColor: '#FFFBEB',
+    borderWidth: 1.5,
+    borderColor: '#F59E0B',
+    borderRadius: 12,
+    paddingHorizontal: 12,
+    paddingVertical: 9,
+    gap: 5,
+  },
+  liveAlarmTopRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+  },
+  liveAlarmHeading: {
+    fontSize: 12,
+    fontWeight: '900',
+    color: '#92400E',
+    flex: 1,
+  },
+  liveAlarmBody: {
+    fontSize: 12,
+    color: INK,
+    lineHeight: 17,
+  },
+  liveAlarmActions: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 8,
+    marginTop: 2,
+  },
+  liveAlarmSpeakBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    backgroundColor: PRIMARY_GREEN,
+    paddingHorizontal: 11,
+    paddingVertical: 6,
+    borderRadius: 999,
+  },
+  liveAlarmSpeakText: {
+    color: '#FFFFFF',
+    fontSize: 11,
+    fontWeight: '800',
+  },
+  liveAlarmDismissBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    backgroundColor: '#FFFFFF',
+    borderWidth: 1,
+    borderColor: '#D1D5DB',
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderRadius: 999,
+  },
+  liveAlarmDismissText: {
+    color: INK,
+    fontSize: 11,
+    fontWeight: '700',
+  },
+  pulseStripWrap: {
+    marginTop: 6,
+    marginBottom: 4,
+    backgroundColor: '#FFFFFF',
+    borderWidth: 1,
+    borderColor: '#D4E6D6',
+    borderRadius: 12,
+    paddingVertical: 7,
+    paddingHorizontal: 9,
+    gap: 6,
+  },
+  pulseHeaderRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    flexWrap: 'wrap',
+    gap: 6,
+  },
+  pulseTitleHit: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    flexShrink: 1,
+  },
+  pulseHeaderTitle: {
+    fontSize: 12,
+    fontWeight: '900',
+    color: PRIMARY_GREEN,
+  },
+  pulseHeaderActions: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    flexWrap: 'wrap',
+    gap: 6,
+  },
+  pulseBriefBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    backgroundColor: PRIMARY_GREEN,
+    paddingHorizontal: 9,
+    paddingVertical: 5,
+    borderRadius: 999,
+  },
+  pulseBriefBtnActive: {
+    backgroundColor: DANGER,
+  },
+  pulseBriefBtnText: {
+    fontSize: 11,
+    fontWeight: '800',
+    color: '#FFFFFF',
+  },
+  pulseAlarmBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    backgroundColor: '#F0FDF4',
+    borderWidth: 1,
+    borderColor: '#BBF7D0',
+    paddingHorizontal: 9,
+    paddingVertical: 5,
+    borderRadius: 999,
+  },
+  pulseAlarmBtnText: {
+    fontSize: 11,
+    fontWeight: '800',
+    color: PRIMARY_GREEN,
+  },
+  pulseAlarmBadge: {
+    backgroundColor: PRIMARY_GREEN,
+    minWidth: 16,
+    height: 16,
+    borderRadius: 8,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: 4,
+  },
+  pulseAlarmBadgeText: {
+    color: '#FFFFFF',
+    fontSize: 10,
+    fontWeight: '900',
+  },
+  pulseTilesRow: {
+    flexDirection: 'row',
+    gap: 7,
+    paddingVertical: 2,
+  },
+  pulseTileCard: {
+    width: 132,
+    borderWidth: 1,
+    borderRadius: 10,
+    paddingHorizontal: 9,
+    paddingVertical: 7,
+    gap: 2,
+  },
+  pulseTileTop: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+  },
+  pulseTileLabel: {
+    fontSize: 10,
+    fontWeight: '800',
+    color: INK,
+    flex: 1,
+  },
+  pulseTileValue: {
+    fontSize: 13,
+    fontWeight: '900',
+    marginTop: 1,
+  },
+  pulseTileMeta: {
+    fontSize: 10,
+    fontWeight: '600',
+    color: MUTED,
+  },
+  row1Wrap: {
+    flexWrap: 'wrap',
+    justifyContent: 'space-between',
+    rowGap: 6,
+  },
+  row1Identity: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    flexShrink: 1,
+    minWidth: 0,
+  },
+  row1MetaBadges: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    flexWrap: 'wrap',
+    gap: 5,
+    marginTop: 2,
+  },
+  quickLangToggleBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 3,
+    backgroundColor: '#F0FDF4',
+    borderWidth: 1,
+    borderColor: '#BBF7D0',
+    borderRadius: 10,
+    paddingHorizontal: 7,
+    paddingVertical: 2,
+  },
+  quickLangToggleBtnActive: {
+    backgroundColor: '#DCFCE7',
+    borderColor: '#86EFAC',
+  },
+  quickLangToggleText: {
+    fontSize: 11,
+    fontWeight: '800',
+    color: PRIMARY_GREEN,
+  },
+  row1RightControls: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    flexWrap: 'wrap',
+    gap: 5,
+  },
+  moreControlsBtn: {
+    width: 30,
+    height: 30,
+    borderRadius: 15,
+    backgroundColor: '#F2F9F3',
+    borderWidth: 1,
+    borderColor: '#CFE3D2',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  moreControlsBtnActive: {
+    backgroundColor: PRIMARY_GREEN,
+    borderColor: PRIMARY_GREEN,
+  },
+  secondaryTrayInner: {
+    gap: 6,
+    paddingVertical: 2,
+  },
+  langRowInner: {
+    gap: 6,
+    paddingVertical: 1,
+  },
+  enableSoundReplayBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    backgroundColor: PRIMARY_GREEN,
+    paddingHorizontal: 9,
+    paddingVertical: 5,
+    borderRadius: 999,
+  },
+  enableSoundReplayBtnText: {
+    color: '#FFFFFF',
+    fontSize: 11,
+    fontWeight: '800',
   },
 });

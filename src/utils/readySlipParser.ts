@@ -669,21 +669,22 @@ export function encodeReadySlipCode(
 }
 
 /**
- * Decodes a `BS-ORDER|<Customer>|<Item>:<Qty>:<Unit>;...` line even if embedded
- * inside a longer pasted WhatsApp message.
+ * Decodes a `BS-ORDER|...`, `BS-RESTOCK|...`, or `BS-HARVEST|...` line even if embedded
+ * inside a longer pasted WhatsApp message (100% backward-compatible with 3-segment & 4-segment BS-ORDER).
  */
 export function decodeReadySlipCode(text: string): DecodedReadySlip | null {
-  if (!text || !text.includes('BS-ORDER|')) return null;
+  if (!text) return null;
 
-  const lineMatch = /BS-ORDER\|([^\r\n]+)/i.exec(text);
+  const lineMatch = /BS-(?:ORDER|RESTOCK|HARVEST)\|([^\r\n]+)/i.exec(text);
   if (!lineMatch) return null;
 
-  const body = lineMatch[1].trim();
-  const pipeIdx = body.indexOf('|');
-  if (pipeIdx < 0) return null;
+  const segs = lineMatch[1].split('|').map((s) => s.trim());
+  if (segs.length < 2) return null;
 
-  const customerRaw = body.slice(0, pipeIdx).trim();
-  const itemsRaw = body.slice(pipeIdx + 1).trim();
+  const customerRaw = segs[0] || '';
+  // 4-segment format: <Name>|<Phone>|<Items>(|PHI:...) vs legacy 3-segment: <Name>|<Items>
+  const itemsRaw =
+    segs.length >= 3 && segs[2].includes(':') ? segs[2] : segs[1];
   if (!itemsRaw) return null;
 
   const items: { name: string; qty: number; unit: ReadySlipUnit }[] = [];
@@ -701,7 +702,10 @@ export function decodeReadySlipCode(text: string): DecodedReadySlip | null {
 
   if (items.length === 0) return null;
   return {
-    customerName: customerRaw === 'Customer' ? '' : customerRaw,
+    customerName:
+      customerRaw === 'Customer' || customerRaw === 'Retail Shop' || customerRaw === 'Farmer'
+        ? ''
+        : customerRaw,
     items,
   };
 }

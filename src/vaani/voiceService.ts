@@ -6,7 +6,7 @@ import type {
   ExpoSpeechRecognitionModule,
   ExpoSpeechRecognitionResultEvent,
 } from 'expo-speech-recognition';
-import { stopActiveVoiceSession } from '../hooks/useVoiceInput';
+import { registerVoiceInputPreStartHook, stopActiveVoiceSession } from '../hooks/useVoiceInput';
 import { VAANI_CONTEXTUAL_STRINGS } from './speechNormalizer';
 import { formatTextForSpeech } from './ttsFormatter';
 import { toSpeechLocale, VaaniLang } from './types';
@@ -17,6 +17,128 @@ type NativeEventSubscription = { remove?: () => void };
 export const VAANI_RATE_NORMAL = 0.96;
 export const VAANI_RATE_SLOW = 0.82;
 export const VAANI_FEMALE_PITCH = 1.03;
+export const NATIVE_AUDIO_FOCUS_GAP_MS = 220;
+export const POST_TTS_ECHO_GUARD_MS = 300;
+const STT_STALL_WATCHDOG_MS = 15_000;
+
+/**
+ * Explicit 7-language STT locale resolver.
+ * Maps `kn-en` (Kanglish) to `kn-IN` for speech input so Kannada + English numerals transcribe cleanly.
+ */
+export function resolveSttLocale(lang: VaaniLang): string {
+  switch (lang) {
+    case 'kn-IN':
+    case 'kn-en':
+      return 'kn-IN';
+    case 'te-IN':
+      return 'te-IN';
+    case 'ta-IN':
+      return 'ta-IN';
+    case 'ml-IN':
+      return 'ml-IN';
+    case 'hi-IN':
+      return 'hi-IN';
+    case 'en-IN':
+    default:
+      return 'en-IN';
+  }
+}
+
+/**
+ * Explicit 7-language TTS locale resolver.
+ * Never substitutes English or Kannada when a specific regional language (e.g. `ta-IN`) is requested.
+ */
+export function resolveTtsLocale(lang: VaaniLang, chunkText?: string): string {
+  if (lang === 'kn-en') {
+    return chunkText && /[\u0C80-\u0CFF]/.test(chunkText) ? 'kn-IN' : 'en-IN';
+  }
+  switch (lang) {
+    case 'kn-IN':
+      return 'kn-IN';
+    case 'te-IN':
+      return 'te-IN';
+    case 'ta-IN':
+      return 'ta-IN';
+    case 'ml-IN':
+      return 'ml-IN';
+    case 'hi-IN':
+      return 'hi-IN';
+    case 'en-IN':
+    default:
+      return toSpeechLocale(lang);
+  }
+}
+
+// --- Centralized Global Voice Coordinator (Single Owner / Mutex) ---
+let activeVoiceOwnerId: string | null = null;
+let ttsSpeakingActive = false;
+let lastSttStoppedAt = 0;
+let lastTtsEndedAt = 0;
+const ownerYieldCallbacks = new Map<string, () => void>();
+
+export function registerVoiceOwnerYield(ownerId: string, onYield: () => void): () => void {
+  ownerYieldCallbacks.set(ownerId, onYield);
+  return () => {
+    if (ownerYieldCallbacks.get(ownerId) === onYield) {
+      ownerYieldCallbacks.delete(ownerId);
+    }
+  };
+}
+
+export function getActiveVoiceOwner(): string | null {
+  return activeVoiceOwnerId;
+}
+
+export function isSpeaking(): boolean {
+  return ttsSpeakingActive;
+}
+
+export function isListeningActive(): boolean {
+  return Boolean(activeWebRecognition || activeNativeSubscriptions.length > 0);
+}
+
+function claimVoiceOwner(nextOwnerId?: string): string {
+  const owner = nextOwnerId || 'global';
+  if (activeVoiceOwnerId && activeVoiceOwnerId !== owner) {
+    const prevOwner = activeVoiceOwnerId;
+    activeVoiceOwnerId = owner;
+    cleanupActiveRecognition(true);
+    stopActiveVoiceSession();
+    stopSpeakingInternal();
+    const yieldCb = ownerYieldCallbacks.get(prevOwner);
+    try {
+      yieldCb?.();
+    } catch {
+      // ignore owner UI cleanup error
+    }
+  } else {
+    activeVoiceOwnerId = owner;
+  }
+  return owner;
+}
+
+/**
+ * Stops active STT and TTS globally (or only if `ownerId` matches the current active owner).
+ * Safe to call on modal close, tab blur, or component unmount without disrupting another active owner.
+ */
+export function stopAllVoiceActivity(ownerId?: string): void {
+  if (ownerId && activeVoiceOwnerId && activeVoiceOwnerId !== ownerId) {
+    return;
+  }
+  const prevOwner = activeVoiceOwnerId;
+  activeVoiceOwnerId = null;
+  cleanupActiveRecognition(true);
+  stopActiveVoiceSession();
+  stopSpeakingInternal();
+  if (prevOwner && !ownerId) {
+    const yieldCb = ownerYieldCallbacks.get(prevOwner);
+    try {
+      yieldCb?.();
+    } catch {
+      // ignore
+    }
+  }
+}
 
 // --- Web Speech Recognition minimal types ---
 interface WebSpeechRecognitionAlternative {
@@ -226,6 +348,8 @@ function mapErrorCode(code: string | undefined, lang: VaaniLang): string | null 
     case 'not-allowed':
     case 'service-not-allowed':
       return msgs.permissionDenied;
+    case 'audio-capture':
+      return msgs.permissionDenied;
     case 'no-speech':
     case 'speech-timeout':
       return msgs.noSpeech;
@@ -253,6 +377,12 @@ const FEMALE_VOICE_PRIORITIES = [
   'kanya',
   'aditi',
   'kalpana',
+  'google हिन्दी',
+  'google ಕನ್ನಡ',
+  'google తెలుగు',
+  'google தமிழ்',
+  'google മലയാളം',
+  'google english',
   'female',
   'kn-in-x-knf',
   'te-in-x-tef',
@@ -389,16 +519,72 @@ interface WebSpeechSynthesisLike {
 
 interface WebAudioElementLike {
   src: string;
+  preload?: string;
+  muted?: boolean;
+  playsInline?: boolean;
+  currentTime: number;
   referrerPolicy?: string;
   playbackRate: number;
   volume: number;
   onplaying: (() => void) | null;
+  ontimeupdate?: (() => void) | null;
   onended: (() => void) | null;
   onerror: (() => void) | null;
   onstalled: (() => void) | null;
   onabort: (() => void) | null;
   play: () => Promise<void>;
   pause: () => void;
+  load?: () => void;
+}
+
+export type AudioPlaybackEngine =
+  | 'web_neural'
+  | 'web_audio_stream'
+  | 'native_speech'
+  | 'blocked';
+
+export interface AudioPlaybackStatus {
+  engine: AudioPlaybackEngine;
+  voiceName?: string;
+  blockedByAutoplay?: boolean;
+  locale?: string;
+  timestamp: number;
+}
+
+export interface AudioSelfTestResult {
+  ok: boolean;
+  phrase: string;
+  status: AudioPlaybackStatus;
+  diagnosticMessage: string;
+}
+
+let lastAudioPlaybackStatus: AudioPlaybackStatus | null = null;
+const audioStatusListeners = new Set<(status: AudioPlaybackStatus) => void>();
+
+function emitAudioPlaybackStatus(status: Omit<AudioPlaybackStatus, 'timestamp'>): AudioPlaybackStatus {
+  const full: AudioPlaybackStatus = { ...status, timestamp: Date.now() };
+  lastAudioPlaybackStatus = full;
+  audioStatusListeners.forEach((cb) => {
+    try {
+      cb(full);
+    } catch {
+      // ignore subscriber error
+    }
+  });
+  return full;
+}
+
+export function subscribeAudioPlaybackStatus(
+  listener: (status: AudioPlaybackStatus) => void
+): () => void {
+  audioStatusListeners.add(listener);
+  return () => {
+    audioStatusListeners.delete(listener);
+  };
+}
+
+export function getLastAudioPlaybackStatus(): AudioPlaybackStatus | null {
+  return lastAudioPlaybackStatus;
 }
 
 function getWebSpeechSynthesis(): {
@@ -418,8 +604,14 @@ function getWebSpeechSynthesis(): {
   return { synth: win.speechSynthesis, UtteranceCtor: win.SpeechSynthesisUtterance };
 }
 
-// --- Chrome / Edge Web Audio Activation & GC Pinning ---
-const pinnedWebUtterances = new Set<WebSpeechSynthesisUtteranceLike>();
+// --- Persistent Web Audio Activation, Gesture Unlock & GC Pinning ---
+const SILENT_WAV_DATA_URI =
+  'data:audio/wav;base64,UklGRigAAABXQVZFZm10IBIAAAABAAEARKwAAIhYAQACABAAAABkYXRhAgAAAAEA';
+const activeUtteranceHolders: WebSpeechSynthesisUtteranceLike[] = [];
+let sharedWebAudioEl: WebAudioElementLike | null = null;
+let sharedWebAudioPrimed = false;
+let webAudioStreamBusy = false;
+let globalGestureUnlockAttached = false;
 let sharedWebAudioCtx: {
   state?: string;
   resume?: () => Promise<void>;
@@ -431,11 +623,40 @@ let sharedWebAudioCtx: {
   };
   destination?: unknown;
 } | null = null;
-let webSpeechWarmedUp = false;
-let activeWebAudioElement: WebAudioElementLike | null = null;
 let activeChromeKeepAliveTimer: ReturnType<typeof setInterval> | null = null;
 let activeWebSpeakDelayTimer: ReturnType<typeof setTimeout> | null = null;
 let activeWebStartCheckTimer: ReturnType<typeof setTimeout> | null = null;
+
+function pinWebUtterance(utterance: WebSpeechSynthesisUtteranceLike): void {
+  activeUtteranceHolders.push(utterance);
+}
+
+function unpinWebUtterance(utterance: WebSpeechSynthesisUtteranceLike): void {
+  const idx = activeUtteranceHolders.indexOf(utterance);
+  if (idx >= 0) {
+    activeUtteranceHolders.splice(idx, 1);
+  }
+}
+
+function getOrCreateSharedWebAudioEl(): WebAudioElementLike | null {
+  if (Platform.OS !== 'web' || typeof window === 'undefined') return null;
+  if (sharedWebAudioEl) return sharedWebAudioEl;
+  const AudioCtor = (window as unknown as { Audio?: new (src?: string) => WebAudioElementLike })
+    .Audio;
+  if (!AudioCtor) return null;
+  try {
+    const el = new AudioCtor();
+    el.preload = 'auto';
+    el.volume = 1.0;
+    el.muted = false;
+    el.playsInline = true;
+    el.referrerPolicy = 'no-referrer';
+    sharedWebAudioEl = el;
+    return el;
+  } catch {
+    return null;
+  }
+}
 
 function clearWebTtsTimers(): void {
   if (activeChromeKeepAliveTimer) {
@@ -453,17 +674,17 @@ function clearWebTtsTimers(): void {
 }
 
 function stopActiveWebAudioElement(): void {
-  if (activeWebAudioElement) {
-    const el = activeWebAudioElement;
-    activeWebAudioElement = null;
+  webAudioStreamBusy = false;
+  if (sharedWebAudioEl) {
+    const el = sharedWebAudioEl;
     el.onplaying = null;
+    el.ontimeupdate = null;
     el.onended = null;
     el.onerror = null;
     el.onstalled = null;
     el.onabort = null;
     try {
       el.pause();
-      el.src = '';
     } catch {
       // ignore
     }
@@ -478,7 +699,7 @@ function stopActiveWebAudioElement(): void {
 export function unlockWebAudio(): void {
   if (Platform.OS !== 'web' || typeof window === 'undefined') return;
 
-  // 1. Create / resume AudioContext with a silent 1-sample pulse
+  // 1. Create / resume persistent AudioContext with a silent 1-sample pulse
   try {
     const win = window as unknown as {
       AudioContext?: new () => typeof sharedWebAudioCtx;
@@ -509,20 +730,48 @@ export function unlockWebAudio(): void {
     // Non-fatal
   }
 
-  // 2. Resume speechSynthesis and fire a 0-volume warm-up utterance once
+  // 2. Prime the persistent shared HTMLAudioElement once (guarded so active speech is NEVER interrupted)
+  try {
+    const el = getOrCreateSharedWebAudioEl();
+    if (el && !sharedWebAudioPrimed && !ttsSpeakingActive && !webAudioStreamBusy) {
+      sharedWebAudioPrimed = true;
+      el.muted = false;
+      el.volume = 1.0;
+      el.playsInline = true;
+      el.referrerPolicy = 'no-referrer';
+      el.src = SILENT_WAV_DATA_URI;
+      const playPromise = el.play();
+      if (playPromise && typeof playPromise.then === 'function') {
+        void playPromise
+          .then(() => {
+            if (!webAudioStreamBusy && !ttsSpeakingActive) {
+              try {
+                el.pause();
+                el.currentTime = 0;
+              } catch {
+                // ignore
+              }
+            }
+          })
+          .catch(() => {
+            // Allow retry on next user gesture if autoplay blocked this attempt
+            sharedWebAudioPrimed = false;
+          });
+      }
+    }
+  } catch {
+    sharedWebAudioPrimed = false;
+  }
+
+  // 3. Warm up speechSynthesis voices and resume if paused (without cancelling or speaking dummy text)
   try {
     const api = getWebSpeechSynthesis();
     if (api) {
-      api.synth.resume();
-      if (!webSpeechWarmedUp) {
-        webSpeechWarmedUp = true;
-        const warm = new api.UtteranceCtor(' ');
-        warm.volume = 0;
-        warm.rate = 2;
-        pinnedWebUtterances.add(warm);
-        warm.onend = () => pinnedWebUtterances.delete(warm);
-        warm.onerror = () => pinnedWebUtterances.delete(warm);
-        api.synth.speak(warm);
+      const voices = api.synth.getVoices();
+      if (voices && voices.length > 0) {
+        cachedWebVoices = voices;
+      }
+      if (api.synth.paused) {
         api.synth.resume();
       }
     }
@@ -531,7 +780,35 @@ export function unlockWebAudio(): void {
   }
 }
 
-function splitForNetworkTts(text: string, maxLen: number = 175): string[] {
+function attachGlobalWebGestureUnlock(): void {
+  if (Platform.OS !== 'web' || typeof window === 'undefined' || globalGestureUnlockAttached) {
+    return;
+  }
+  globalGestureUnlockAttached = true;
+  const onGesture = () => {
+    unlockWebAudio();
+    if (sharedWebAudioPrimed && sharedWebAudioCtx?.state === 'running') {
+      try {
+        window.removeEventListener('pointerdown', onGesture, true);
+        window.removeEventListener('touchstart', onGesture, true);
+        window.removeEventListener('keydown', onGesture, true);
+      } catch {
+        // ignore
+      }
+    }
+  };
+  try {
+    window.addEventListener('pointerdown', onGesture, { capture: true, passive: true });
+    window.addEventListener('touchstart', onGesture, { capture: true, passive: true });
+    window.addEventListener('keydown', onGesture, { capture: true, passive: true });
+  } catch {
+    // ignore on non-standard environments
+  }
+}
+
+attachGlobalWebGestureUnlock();
+
+function splitForNetworkTts(text: string, maxLen: number = 160): string[] {
   const clean = text.trim();
   if (!clean) return [];
   if (clean.length <= maxLen) return [clean];
@@ -550,82 +827,106 @@ function splitForNetworkTts(text: string, maxLen: number = 175): string[] {
   return parts;
 }
 
+interface WebAudioPlayOutcome {
+  ok: boolean;
+  blockedByAutoplay?: boolean;
+}
+
 function playSingleWebAudioUrl(
   url: string,
   rate: number,
   playbackId: number
-): Promise<boolean> {
+): Promise<WebAudioPlayOutcome> {
   if (Platform.OS !== 'web' || typeof window === 'undefined') {
-    return Promise.resolve(false);
+    return Promise.resolve({ ok: false });
   }
-  const AudioCtor = (window as unknown as { Audio?: new (src?: string) => WebAudioElementLike })
-    .Audio;
-  if (!AudioCtor) return Promise.resolve(false);
+  const el = getOrCreateSharedWebAudioEl();
+  if (!el) return Promise.resolve({ ok: false });
 
   return new Promise((resolve) => {
     if (speechGenId !== playbackId) {
-      resolve(false);
+      resolve({ ok: false });
       return;
     }
     stopActiveWebAudioElement();
+    webAudioStreamBusy = true;
     let settled = false;
-    let startedPlaying = false;
-    let startTimeout: ReturnType<typeof setTimeout> | null = null;
+    let hasProgressed = false;
+    let progressTimeout: ReturnType<typeof setTimeout> | null = null;
 
-    const finish = (ok: boolean) => {
+    const finish = (ok: boolean, blockedByAutoplay?: boolean) => {
       if (settled) return;
       settled = true;
       clearTimeout(guardTimer);
-      if (startTimeout) {
-        clearTimeout(startTimeout);
-        startTimeout = null;
+      if (progressTimeout) {
+        clearTimeout(progressTimeout);
+        progressTimeout = null;
       }
       stopActiveWebAudioElement();
-      resolve(ok);
+      resolve({ ok, blockedByAutoplay });
     };
 
     const guardTimer = setTimeout(() => finish(false), 18000);
-    // Fail over quickly (2500ms) if HTML5 Audio stalls, gets 429'd, or is blocked by autoplay
-    startTimeout = setTimeout(() => {
-      startTimeout = null;
-      if (!startedPlaying && !settled) {
+    // Strict 2800ms progress watchdog: verifies currentTime > 0 (not just onplaying)
+    progressTimeout = setTimeout(() => {
+      progressTimeout = null;
+      if (!settled && (!hasProgressed && (el.currentTime || 0) <= 0)) {
         finish(false);
       }
-    }, 2500);
+    }, 2800);
+
+    const markProgressedIfAdvancing = () => {
+      if (speechGenId !== playbackId) {
+        finish(false);
+        return;
+      }
+      if ((el.currentTime || 0) > 0) {
+        hasProgressed = true;
+        if (progressTimeout) {
+          clearTimeout(progressTimeout);
+          progressTimeout = null;
+        }
+      }
+    };
 
     try {
-      const audio = new AudioCtor();
-      audio.referrerPolicy = 'no-referrer';
-      audio.src = url;
-      audio.playbackRate = Math.max(0.75, Math.min(1.25, rate || VAANI_RATE_NORMAL));
-      audio.volume = 1;
-      activeWebAudioElement = audio;
-      audio.onplaying = () => {
+      el.referrerPolicy = 'no-referrer';
+      el.muted = false;
+      el.volume = 1.0;
+      el.playsInline = true;
+      el.playbackRate = Math.max(0.75, Math.min(1.25, rate || VAANI_RATE_NORMAL));
+      el.onplaying = () => {
         if (speechGenId !== playbackId) {
           finish(false);
           return;
         }
-        startedPlaying = true;
-        if (startTimeout) {
-          clearTimeout(startTimeout);
-          startTimeout = null;
-        }
+        markProgressedIfAdvancing();
       };
-      audio.onended = () => {
+      el.ontimeupdate = () => {
+        markProgressedIfAdvancing();
+      };
+      el.onended = () => {
         if (speechGenId !== playbackId) {
           finish(false);
           return;
         }
         finish(true);
       };
-      audio.onerror = () => finish(false);
-      audio.onstalled = () => {
-        if (!startedPlaying) finish(false);
+      el.onerror = () => finish(false);
+      el.onstalled = () => {
+        if (!hasProgressed && (el.currentTime || 0) <= 0) {
+          finish(false);
+        }
       };
-      audio.onabort = () => finish(false);
-      const p = audio.play();
+      el.onabort = () => finish(false);
+      el.src = url;
+      el.load?.();
+      const p = el.play();
       if (p && typeof p.catch === 'function') {
-        p.catch(() => finish(false));
+        p.catch((err: unknown) => {
+          const errName = err instanceof Error ? err.name : '';
+          finish(false, errName === 'NotAllowedError');
+        });
       }
     } catch {
       finish(false);
@@ -638,20 +939,20 @@ async function playRegionalWebAudioFallback(
   targetLocale: string,
   rate: number,
   playbackId: number
-): Promise<boolean> {
+): Promise<WebAudioPlayOutcome> {
   const lang2 = targetLocale.toLowerCase().split(/[-_]/)[0] || 'en';
-  const subParts = splitForNetworkTts(chunkText, 175);
-  if (subParts.length === 0) return true;
+  const subParts = splitForNetworkTts(chunkText, 160);
+  if (subParts.length === 0) return { ok: true };
 
   for (const part of subParts) {
-    if (speechGenId !== playbackId) return false;
+    if (speechGenId !== playbackId) return { ok: false };
     const url =
       `https://translate.google.com/translate_tts?ie=UTF-8&client=tw-ob` +
       `&tl=${encodeURIComponent(lang2)}&q=${encodeURIComponent(part)}`;
-    const ok = await playSingleWebAudioUrl(url, rate, playbackId);
-    if (!ok) return false;
+    const outcome = await playSingleWebAudioUrl(url, rate, playbackId);
+    if (!outcome.ok) return outcome;
   }
-  return true;
+  return { ok: true };
 }
 
 export function getTestAudioPhrase(lang: VaaniLang): string {
@@ -674,10 +975,44 @@ export function getTestAudioPhrase(lang: VaaniLang): string {
 }
 
 let cachedWebVoices: WebSpeechSynthesisVoiceLike[] = [];
+let webVoicesListenerAttached = false;
 
-async function loadWebVoices(): Promise<WebSpeechSynthesisVoiceLike[]> {
+function ensureWebVoicesListener(): void {
+  if (webVoicesListenerAttached || Platform.OS !== 'web') return;
+  const api = getWebSpeechSynthesis();
+  if (!api) return;
+  webVoicesListenerAttached = true;
+  const refresh = () => {
+    try {
+      const list = api.synth.getVoices() || [];
+      if (list.length > 0) {
+        cachedWebVoices = list;
+      }
+    } catch {
+      // ignore
+    }
+  };
+  refresh();
+  const emitter = api.synth as unknown as {
+    addEventListener?: (type: string, cb: () => void) => void;
+  };
+  if (typeof emitter.addEventListener === 'function') {
+    try {
+      emitter.addEventListener('voiceschanged', refresh);
+    } catch {
+      // ignore
+    }
+  }
+}
+
+ensureWebVoicesListener();
+
+export async function waitForWebVoices(
+  timeoutMs: number = 1200
+): Promise<WebSpeechSynthesisVoiceLike[]> {
   const api = getWebSpeechSynthesis();
   if (!api) return [];
+  ensureWebVoicesListener();
 
   const immediate = api.synth.getVoices();
   if (immediate && immediate.length > 0) {
@@ -700,7 +1035,7 @@ async function loadWebVoices(): Promise<WebSpeechSynthesisVoiceLike[]> {
       resolve(list);
     };
 
-    const timer = setTimeout(finish, 1200);
+    const timer = setTimeout(finish, timeoutMs);
     const prevHandler = api.synth.onvoiceschanged;
     api.synth.onvoiceschanged = () => {
       clearTimeout(timer);
@@ -713,6 +1048,10 @@ async function loadWebVoices(): Promise<WebSpeechSynthesisVoiceLike[]> {
       finish();
     };
   });
+}
+
+async function loadWebVoices(): Promise<WebSpeechSynthesisVoiceLike[]> {
+  return waitForWebVoices(1200);
 }
 
 // --- Native Android/iOS voice loader with cold-start warmup retry ---
@@ -740,8 +1079,6 @@ export function cleanTextForSpeech(raw: string, lang: VaaniLang = 'en-IN'): stri
   return formatTextForSpeech(raw, lang);
 }
 
-const KANNADA_UNICODE_RE = /[\u0C80-\u0CFF]/;
-
 /**
  * Splits long replies into natural sentence chunks (splitting on `. `, `? `, `! `,
  * `। `, and newlines) and expands units/measurements per chunk in the active language
@@ -765,14 +1102,23 @@ export function splitIntoSpeechChunks(rawText: string, lang: VaaniLang = 'en-IN'
       })
       .filter(Boolean);
 
+    // Keep Web chunks <= 150 chars to defeat Chrome's 14-second speechSynthesis cutoff bug
+    const maxChunkLen = Platform.OS === 'web' ? 150 : 220;
     for (const sentence of rawSentences) {
-      if (sentence.length <= 220) {
+      if (sentence.length <= maxChunkLen) {
         chunks.push(sentence);
       } else {
-        const subParts = sentence.split(/,\s+/);
+        const subParts = sentence.split(/[,;:]\s+/);
         let buf = '';
         for (const part of subParts) {
-          if (buf && buf.length + part.length + 2 > 210) {
+          if (part.length > maxChunkLen) {
+            if (buf.trim()) {
+              chunks.push(buf.trim());
+              buf = '';
+            }
+            const wordChunks = splitForNetworkTts(part, maxChunkLen);
+            chunks.push(...wordChunks);
+          } else if (buf && buf.length + part.length + 2 > maxChunkLen) {
             chunks.push(buf.trim());
             buf = part;
           } else {
@@ -787,10 +1133,7 @@ export function splitIntoSpeechChunks(rawText: string, lang: VaaniLang = 'en-IN'
 }
 
 function resolveChunkLocale(chunk: string, lang: VaaniLang): string {
-  if (lang === 'kn-en') {
-    return KANNADA_UNICODE_RE.test(chunk) ? 'kn-IN' : 'en-IN';
-  }
-  return toSpeechLocale(lang);
+  return resolveTtsLocale(lang, chunk);
 }
 
 // --- Monotonic Speech Generation Token (`speechGenId`) & Watchdog ---
@@ -811,12 +1154,17 @@ function estimateChunkWatchdogMs(chunkText: string, rate: number): number {
   return Math.max(5500, Math.min(35000, estMs));
 }
 
-export function stopSpeaking(): void {
+function stopSpeakingInternal(): void {
+  const wasSpeaking = ttsSpeakingActive;
+  ttsSpeakingActive = false;
+  if (wasSpeaking) {
+    lastTtsEndedAt = Date.now();
+  }
   speechGenId += 1;
   clearTtsWatchdog();
   clearWebTtsTimers();
   stopActiveWebAudioElement();
-  pinnedWebUtterances.clear();
+  activeUtteranceHolders.length = 0;
   if (Platform.OS === 'web') {
     const api = getWebSpeechSynthesis();
     try {
@@ -832,6 +1180,13 @@ export function stopSpeaking(): void {
   }
 }
 
+export function stopSpeaking(ownerId?: string): void {
+  if (ownerId && activeVoiceOwnerId && activeVoiceOwnerId !== ownerId) {
+    return;
+  }
+  stopSpeakingInternal();
+}
+
 export function triggerMicHaptic(): void {
   if (Platform.OS === 'web') return;
   try {
@@ -845,12 +1200,15 @@ export function speakText(
   text: string,
   lang: VaaniLang,
   onDone?: () => void,
-  rate: number = VAANI_RATE_NORMAL
+  rate: number = VAANI_RATE_NORMAL,
+  ownerId?: string
 ): void {
+  claimVoiceOwner(ownerId);
   // Echo Guard: ALWAYS stop active STT before starting TTS so Vaani never transcribes herself
   const hadActiveRec = Boolean(activeWebRecognition || activeNativeSubscriptions.length > 0);
   cleanupActiveRecognition(true);
-  stopSpeaking();
+  stopActiveVoiceSession();
+  stopSpeakingInternal();
   const playbackId = ++speechGenId;
   const chunks = splitIntoSpeechChunks(text, lang).filter((c) => c.trim().length > 0);
 
@@ -858,6 +1216,10 @@ export function speakText(
   const finishOnce = () => {
     if (finished) return;
     finished = true;
+    if (speechGenId === playbackId) {
+      ttsSpeakingActive = false;
+      lastTtsEndedAt = Date.now();
+    }
     clearTtsWatchdog();
     clearWebTtsTimers();
     stopActiveWebAudioElement();
@@ -868,6 +1230,8 @@ export function speakText(
     finishOnce();
     return;
   }
+
+  ttsSpeakingActive = true;
 
   void (async () => {
     if (Platform.OS === 'web') {
@@ -905,9 +1269,11 @@ export function speakText(
         clearTtsWatchdog();
 
         // Clear any stuck speaking/pending queue state before scheduling the next utterance
+        let didCancel = false;
         try {
           if (api.synth.speaking || api.synth.pending) {
             api.synth.cancel();
+            didCancel = true;
           }
         } catch {
           // ignore
@@ -923,9 +1289,7 @@ export function speakText(
           onFinished();
         };
 
-        // Wait 60ms after cancel() so Chrome never silently drops the queued utterance
-        activeWebSpeakDelayTimer = setTimeout(() => {
-          activeWebSpeakDelayTimer = null;
+        const scheduleSpeak = () => {
           if (done || speechGenId !== playbackId) return;
 
           try {
@@ -938,24 +1302,29 @@ export function speakText(
               utterance.voice = voiceToUse;
             }
 
-            // Pin utterance in module Set so Chrome GC never drops it mid-speech
-            pinnedWebUtterances.add(utterance);
+            // Pin utterance in module array so Chrome GC never kills it mid-sentence
+            pinWebUtterance(utterance);
 
             utterance.onstart = () => {
               if (speechGenId !== playbackId) return;
               started = true;
+              emitAudioPlaybackStatus({
+                engine: 'web_neural',
+                voiceName: voiceToUse?.name || localeToUse,
+                locale: utterance.lang,
+              });
               if (activeWebStartCheckTimer) {
                 clearTimeout(activeWebStartCheckTimer);
                 activeWebStartCheckTimer = null;
               }
             };
             utterance.onend = () => {
-              pinnedWebUtterances.delete(utterance);
+              unpinWebUtterance(utterance);
               if (speechGenId !== playbackId) return;
               completeOnce();
             };
             utterance.onerror = () => {
-              pinnedWebUtterances.delete(utterance);
+              unpinWebUtterance(utterance);
               if (speechGenId !== playbackId) return;
               if (!started && onStalled) {
                 done = true;
@@ -964,48 +1333,61 @@ export function speakText(
                 onStalled();
                 return;
               }
+              if (!started) {
+                emitAudioPlaybackStatus({
+                  engine: 'blocked',
+                  blockedByAutoplay: true,
+                  locale: utterance.lang,
+                });
+              }
               completeOnce();
             };
 
-            // If utterance.onstart fails to fire within 1000ms, trigger audio fallback
-            if (onStalled) {
-              activeWebStartCheckTimer = setTimeout(() => {
-                activeWebStartCheckTimer = null;
-                if (!started && !done && speechGenId === playbackId) {
-                  done = true;
-                  pinnedWebUtterances.delete(utterance);
-                  clearWebTtsTimers();
-                  clearTtsWatchdog();
-                  try {
-                    api.synth.cancel();
-                  } catch {
-                    // ignore
-                  }
-                  onStalled();
+            // Real Audibility Watchdog (2200ms): if onstart never fires, cancel cleanly & advance to fallback
+            activeWebStartCheckTimer = setTimeout(() => {
+              activeWebStartCheckTimer = null;
+              if (!started && !done && speechGenId === playbackId) {
+                done = true;
+                unpinWebUtterance(utterance);
+                clearWebTtsTimers();
+                clearTtsWatchdog();
+                try {
+                  api.synth.cancel();
+                } catch {
+                  // ignore
                 }
-              }, 1000);
-            }
+                if (onStalled) {
+                  onStalled();
+                } else {
+                  emitAudioPlaybackStatus({
+                    engine: 'blocked',
+                    blockedByAutoplay: true,
+                    locale: utterance.lang,
+                  });
+                  onFinished();
+                }
+              }
+            }, 2200);
 
-            // Gentle Chrome keep-alive every 10s for long utterances
+            // Gentle resume-only heartbeat (NEVER call synth.pause() which kills Edge Neural voices)
             activeChromeKeepAliveTimer = setInterval(() => {
               if (speechGenId !== playbackId) {
                 clearWebTtsTimers();
                 return;
               }
               try {
-                if (api.synth.speaking) {
-                  api.synth.pause();
+                if (api.synth.paused) {
                   api.synth.resume();
                 }
               } catch {
                 // ignore
               }
-            }, 10000);
+            }, 3500);
 
             // Safety watchdog if browser drops utterance.onend
             activeTtsWatchdogTimer = setTimeout(() => {
               if (speechGenId !== playbackId) return;
-              pinnedWebUtterances.delete(utterance);
+              unpinWebUtterance(utterance);
               try {
                 api.synth.cancel();
               } catch {
@@ -1014,12 +1396,23 @@ export function speakText(
               completeOnce();
             }, estimateChunkWatchdogMs(cleanChunk, rate));
 
+            if (api.synth.paused) {
+              api.synth.resume();
+            }
             api.synth.speak(utterance);
-            api.synth.resume();
+            if (api.synth.paused) {
+              api.synth.resume();
+            }
           } catch {
             completeOnce();
           }
-        }, 60);
+        };
+
+        // Never call cancel() and speak() in the same synchronous tick: wait 65ms after cancel()
+        activeWebSpeakDelayTimer = setTimeout(() => {
+          activeWebSpeakDelayTimer = null;
+          scheduleSpeak();
+        }, didCancel ? 65 : 20);
       };
 
       const speakChunkAt = (index: number) => {
@@ -1042,35 +1435,52 @@ export function speakText(
 
         const advance = () => speakChunkAt(index + 1);
 
-        const runHtml5ThenEnglishFallback = () => {
+        const runHtml5ThenLocalFallback = () => {
           void playRegionalWebAudioFallback(chunkText, targetLocale, rate, playbackId).then(
-            (playedOk) => {
+            (outcome) => {
               if (speechGenId !== playbackId) return;
-              if (playedOk) {
+              if (outcome.ok) {
+                emitAudioPlaybackStatus({
+                  engine: 'web_audio_stream',
+                  voiceName: `Regional Stream (${targetLocale})`,
+                  locale: targetLocale,
+                });
                 advance();
               } else if (api) {
-                // Always fall back to clearest local en-IN / en / browser default voice (even if null)
-                speakLocalUtterance(chunkText, fallbackEnglishVoice, 'en-IN', advance);
+                // Graceful fallback to Web Speech API if stream is blocked/offline
+                const offlineFallbackVoice = bestVoice ?? fallbackEnglishVoice;
+                speakLocalUtterance(
+                  chunkText,
+                  offlineFallbackVoice,
+                  bestVoice ? targetLocale : offlineFallbackVoice?.lang || targetLocale,
+                  advance
+                );
               } else {
+                emitAudioPlaybackStatus({
+                  engine: 'blocked',
+                  blockedByAutoplay: Boolean(outcome.blockedByAutoplay),
+                  locale: targetLocale,
+                });
                 advance();
               }
             }
           );
         };
 
-        // Critical Windows/Desktop Chrome fix: if NO matching regional voice is installed locally,
-        // play via HTML5 Audio regional TTS queue immediately (with en-IN/default local fallback).
+        // Smart Engine Routing on Web:
+        // 1) If browser has a genuine installed voice matching target language -> Web Speech API FIRST
+        // 2) If missing installed voice for regional script -> persistent unlocked sharedWebAudioEl FIRST
         if (!api || (isRegional && !bestVoice)) {
-          runHtml5ThenEnglishFallback();
+          runHtml5ThenLocalFallback();
           return;
         }
 
         speakLocalUtterance(
           chunkText,
-          bestVoice ?? fallbackEnglishVoice,
+          bestVoice ?? (isRegional ? null : fallbackEnglishVoice),
           targetLocale,
           advance,
-          runHtml5ThenEnglishFallback
+          runHtml5ThenLocalFallback
         );
       };
 
@@ -1078,10 +1488,14 @@ export function speakText(
       return;
     }
 
-    // Native Android / iOS via expo-speech with best female voice identifier
-    // Allow brief 90ms audio-focus release if STT was just aborted so Android never clips/mutes first chunk
-    if (hadActiveRec) {
-      await new Promise((resolve) => setTimeout(resolve, 90));
+    // Native Android / iOS via expo-speech with best female voice identifier.
+    // Enforce the full 220ms Android AudioFocus release gap after stopping STT so the first chunk never clips/mutes.
+    const elapsedSinceStt = Date.now() - lastSttStoppedAt;
+    const neededGapMs = hadActiveRec
+      ? NATIVE_AUDIO_FOCUS_GAP_MS
+      : Math.max(0, NATIVE_AUDIO_FOCUS_GAP_MS - elapsedSinceStt);
+    if (neededGapMs > 0) {
+      await new Promise((resolve) => setTimeout(resolve, neededGapMs));
       if (speechGenId !== playbackId) return;
     }
 
@@ -1131,6 +1545,14 @@ export function speakText(
           ...(bestVoice?.identifier ? { voice: bestVoice.identifier } : {}),
           pitch: VAANI_FEMALE_PITCH,
           rate,
+          onStart: () => {
+            if (speechGenId !== playbackId) return;
+            emitAudioPlaybackStatus({
+              engine: 'native_speech',
+              voiceName: bestVoice?.name || targetLocale,
+              locale: bestVoice?.language || targetLocale,
+            });
+          },
           onDone: () => {
             if (speechGenId !== playbackId) return;
             advanceOnce();
@@ -1155,13 +1577,92 @@ export function speakText(
   })();
 }
 
+function formatAudioSelfTestDiagnostic(
+  lang: VaaniLang,
+  status: AudioPlaybackStatus
+): string {
+  const voiceLabel = status.voiceName || status.locale || lang;
+  if (status.engine === 'blocked') {
+    const blockedText: Record<VaaniLang, string> = {
+      'en-IN': 'Browser blocked audio — tap here to enable sound.',
+      'kn-IN': 'ಬ್ರೌಸರ್ ಧ್ವನಿಯನ್ನು ತಡೆದಿದೆ — ಧ್ವನಿ ಸಕ್ರಿಯಗೊಳಿಸಲು ಇಲ್ಲಿ ಒತ್ತಿ.',
+      'kn-en': 'Browser audio block maadide — sound enable maadakke illi otti.',
+      'te-IN': 'బ్రౌజర్ ఆడియోను ఆపింది — శబ్దాన్ని ఆన్ చేయడానికి ఇక్కడ నొక్కండి.',
+      'ta-IN': 'உலாவி ஒலியைத் தடுத்துள்ளது — ஒலியை இயக்க இங்கே தட்டவும்.',
+      'ml-IN': 'ബ്രൗസർ ശബ്ദം തടഞ്ഞു — ശബ്ദം ഓണാക്കാൻ ഇവിടെ ടാപ്പ് ചെയ്യുക.',
+      'hi-IN': 'ब्राउज़र ने आवाज़ रोकी है — ध्वनि चालू करने के लिए यहाँ टैप करें।',
+    };
+    return blockedText[lang] || blockedText['en-IN'];
+  }
+  const activeText: Record<VaaniLang, string> = {
+    'en-IN': `Audio Active: ${voiceLabel}`,
+    'kn-IN': `ಧ್ವನಿ ಸಕ್ರಿಯವಾಗಿದೆ: ${voiceLabel}`,
+    'kn-en': `Audio Active: ${voiceLabel}`,
+    'te-IN': `ఆడియో సక్రియంగా ఉంది: ${voiceLabel}`,
+    'ta-IN': `ஒலி செயலில் உள்ளது: ${voiceLabel}`,
+    'ml-IN': `ശബ്ദം സജീവമാണ്: ${voiceLabel}`,
+    'hi-IN': `आवाज़ सक्रिय है: ${voiceLabel}`,
+  };
+  return activeText[lang] || activeText['en-IN'];
+}
+
+/**
+ * Synchronously unlocks audio, speaks a short localized test sentence in the active language,
+ * and returns exact diagnostic status (engine + voice name, or actionable blocked message).
+ */
+export function runAudioSelfTest(
+  lang: VaaniLang,
+  rate: number = VAANI_RATE_NORMAL,
+  ownerId: string = 'vaani_assistant'
+): Promise<AudioSelfTestResult> {
+  unlockWebAudio();
+  const phrase = formatTextForSpeech(getTestAudioPhrase(lang), lang);
+  return new Promise((resolve) => {
+    let observedStatus: AudioPlaybackStatus | null = null;
+    const unsub = subscribeAudioPlaybackStatus((status) => {
+      observedStatus = status;
+    });
+    const finish = () => {
+      unsub();
+      const finalStatus: AudioPlaybackStatus = observedStatus ?? {
+        engine: Platform.OS === 'web' ? 'blocked' : 'native_speech',
+        blockedByAutoplay: Platform.OS === 'web',
+        locale: resolveTtsLocale(lang, phrase),
+        timestamp: Date.now(),
+      };
+      resolve({
+        ok: finalStatus.engine !== 'blocked',
+        phrase,
+        status: finalStatus,
+        diagnosticMessage: formatAudioSelfTestDiagnostic(lang, finalStatus),
+      });
+    };
+    speakText(phrase, lang, finish, rate, ownerId);
+  });
+}
+
+// Register external pre-start stopper so any field VoiceTextInput mic cleanly stops BS Vaani STT/TTS
+registerVoiceInputPreStartHook(() => {
+  stopAllVoiceActivity();
+});
+
 // --- Active recognition session state (shared by imperative API and hook) ---
 let activeWebRecognition: WebSpeechRecognitionInstance | null = null;
 let activeNativeSubscriptions: NativeEventSubscription[] = [];
 let activeSessionToken = 0;
+let activeSttWatchdogTimer: ReturnType<typeof setTimeout> | null = null;
+
+function clearSttWatchdog(): void {
+  if (activeSttWatchdogTimer) {
+    clearTimeout(activeSttWatchdogTimer);
+    activeSttWatchdogTimer = null;
+  }
+}
 
 function cleanupActiveRecognition(abortActive: boolean): void {
+  const hadActive = Boolean(activeWebRecognition || activeNativeSubscriptions.length > 0);
   activeSessionToken += 1;
+  clearSttWatchdog();
 
   if (activeWebRecognition) {
     const rec = activeWebRecognition;
@@ -1191,38 +1692,100 @@ function cleanupActiveRecognition(abortActive: boolean): void {
       // ignore
     }
   }
+
+  if (hadActive) {
+    lastSttStoppedAt = Date.now();
+  }
+}
+
+export interface StartVoiceListeningOptions {
+  ownerId?: string;
+  /** When true (hands-free / auto-relay loops), enforces the 300ms post-TTS echo-guard cooldown. */
+  respectEchoGuard?: boolean;
 }
 
 export async function startVoiceListening(
   lang: VaaniLang,
   onResult: (transcript: string, isFinal: boolean) => void,
   onEnd: () => void,
-  onError: (msg: string, errorCode?: string) => void
+  onError: (msg: string, errorCode?: string) => void,
+  options?: StartVoiceListeningOptions
 ): Promise<void> {
-  stopSpeaking();
+  claimVoiceOwner(options?.ownerId);
+  if (isSpeaking()) {
+    stopSpeakingInternal();
+  } else {
+    stopSpeakingInternal();
+  }
   stopActiveVoiceSession();
   cleanupActiveRecognition(true);
 
   const sessionToken = ++activeSessionToken;
   const msgs = VOICE_ERRORS[lang] || VOICE_ERRORS['en-IN'];
+  const sttLocale = resolveSttLocale(lang);
+
+  // Enforce 300ms post-TTS echo-guard cooldown for hands-free loops so the mic never records speaker tail
+  if (options?.respectEchoGuard && lastTtsEndedAt > 0) {
+    const elapsedSinceTts = Date.now() - lastTtsEndedAt;
+    if (elapsedSinceTts < POST_TTS_ECHO_GUARD_MS) {
+      await new Promise((resolve) =>
+        setTimeout(resolve, POST_TTS_ECHO_GUARD_MS - elapsedSinceTts)
+      );
+      if (activeSessionToken !== sessionToken) return;
+    }
+  }
+
+  // Deduplicate rapid duplicate `isFinal` callbacks fired by Chrome/Android
+  let lastFinalNormalized = '';
+  const emitResultSafely = (rawTranscript: string, isFinal: boolean) => {
+    const trimmed = rawTranscript.trim();
+    if (!trimmed) return;
+    if (isFinal) {
+      const normKey = trimmed.toLowerCase();
+      if (normKey === lastFinalNormalized) {
+        return;
+      }
+      lastFinalNormalized = normKey;
+    }
+    onResult(trimmed, isFinal);
+  };
+
+  let ended = false;
+  const finishEndOnce = () => {
+    if (ended) return;
+    ended = true;
+    clearSttWatchdog();
+    onEnd();
+  };
+
+  const armStallWatchdog = () => {
+    clearSttWatchdog();
+    activeSttWatchdogTimer = setTimeout(() => {
+      activeSttWatchdogTimer = null;
+      if (activeSessionToken !== sessionToken) return;
+      cleanupActiveRecognition(true);
+      finishEndOnce();
+    }, STT_STALL_WATCHDOG_MS);
+  };
 
   if (Platform.OS === 'web') {
     const SpeechRec = getWebSpeechRecognitionConstructor();
     if (!SpeechRec) {
       onError(msgs.browserUnsupported, 'unsupported');
-      onEnd();
+      finishEndOnce();
       return;
     }
 
     try {
       const rec = new SpeechRec();
-      rec.lang = toSpeechLocale(lang);
+      rec.lang = sttLocale;
       rec.interimResults = true;
       rec.continuous = false;
       rec.maxAlternatives = 1;
 
       rec.onresult = (event: WebSpeechRecognitionEvent) => {
         if (activeSessionToken !== sessionToken) return;
+        armStallWatchdog();
         let combined = '';
         let anyFinal = false;
         for (let i = 0; i < event.results.length; i += 1) {
@@ -1236,7 +1799,7 @@ export async function startVoiceListening(
           }
         }
         if (combined.trim()) {
-          onResult(combined.trim(), anyFinal);
+          emitResultSafely(combined, anyFinal);
         }
       };
 
@@ -1248,16 +1811,17 @@ export async function startVoiceListening(
         if (mapped) {
           onError(mapped, code);
         }
-        onEnd();
+        finishEndOnce();
       };
 
       rec.onend = () => {
         if (activeSessionToken !== sessionToken) return;
         cleanupActiveRecognition(false);
-        onEnd();
+        finishEndOnce();
       };
 
       activeWebRecognition = rec;
+      armStallWatchdog();
       rec.start();
     } catch (err) {
       cleanupActiveRecognition(true);
@@ -1267,7 +1831,7 @@ export async function startVoiceListening(
       } else {
         onError(msgs.permissionDenied, 'not-allowed');
       }
-      onEnd();
+      finishEndOnce();
     }
     return;
   }
@@ -1276,7 +1840,7 @@ export async function startVoiceListening(
   const nativeModule = getNativeSpeechModule();
   if (!nativeModule) {
     onError(msgs.expoGoUnsupported, 'unsupported');
-    onEnd();
+    finishEndOnce();
     return;
   }
 
@@ -1284,13 +1848,13 @@ export async function startVoiceListening(
     if (typeof nativeModule.isRecognitionAvailable === 'function') {
       if (!nativeModule.isRecognitionAvailable()) {
         onError(msgs.deviceUnavailable, 'unavailable');
-        onEnd();
+        finishEndOnce();
         return;
       }
     }
   } catch {
     onError(msgs.expoGoUnsupported, 'unsupported');
-    onEnd();
+    finishEndOnce();
     return;
   }
 
@@ -1300,7 +1864,7 @@ export async function startVoiceListening(
     granted = Boolean(perm?.granted);
   } catch {
     onError(msgs.permissionDenied, 'not-allowed');
-    onEnd();
+    finishEndOnce();
     return;
   }
 
@@ -1310,16 +1874,17 @@ export async function startVoiceListening(
 
   if (!granted) {
     onError(msgs.permissionDenied, 'not-allowed');
-    onEnd();
+    finishEndOnce();
     return;
   }
 
   activeNativeSubscriptions = attachNativeSpeechListeners(nativeModule, {
     onResult: (event) => {
       if (activeSessionToken !== sessionToken) return;
+      armStallWatchdog();
       const transcript = event?.results?.[0]?.transcript ?? '';
       if (transcript.trim()) {
-        onResult(transcript.trim(), Boolean(event.isFinal));
+        emitResultSafely(transcript, Boolean(event.isFinal));
       }
     },
     onError: (event) => {
@@ -1330,18 +1895,19 @@ export async function startVoiceListening(
       if (mapped) {
         onError(mapped, code);
       }
-      onEnd();
+      finishEndOnce();
     },
     onEnd: () => {
       if (activeSessionToken !== sessionToken) return;
       cleanupActiveRecognition(false);
-      onEnd();
+      finishEndOnce();
     },
   });
 
   try {
+    armStallWatchdog();
     nativeModule.start({
-      lang: toSpeechLocale(lang),
+      lang: sttLocale,
       interimResults: true,
       continuous: false,
       maxAlternatives: 1,
@@ -1350,11 +1916,15 @@ export async function startVoiceListening(
   } catch {
     cleanupActiveRecognition(false);
     onError(msgs.generic, 'start-failed');
-    onEnd();
+    finishEndOnce();
   }
 }
 
-export function stopVoiceListening(): void {
+export function stopVoiceListening(ownerId?: string): void {
+  if (ownerId && activeVoiceOwnerId && activeVoiceOwnerId !== ownerId) {
+    return;
+  }
+  clearSttWatchdog();
   if (Platform.OS === 'web') {
     if (activeWebRecognition) {
       try {
@@ -1380,9 +1950,11 @@ export function stopVoiceListening(): void {
 
 /** 3-minute continuous silence battery safety cap for hands-free Live Talk */
 export const VAANI_SILENCE_SAFETY_CAP_MS = 180_000;
-const AUTO_RESTART_DEBOUNCE_MS = 350;
+const AUTO_RESTART_DEBOUNCE_MS = POST_TTS_ECHO_GUARD_MS;
 
 export interface UseVaaniVoiceOptions {
+  /** Unique screen/modal owner ID for the global voice mutex (e.g. 'vaani_assistant', 'trade_bridge', 'home_vaani') */
+  ownerId?: string;
   lang: VaaniLang;
   speechRate?: number;
   /** True while Live Talk is ON or a confirmation/follow-up slot awaits reply */
@@ -1399,7 +1971,7 @@ export interface UseVaaniVoiceResult {
   voiceError: string | null;
   isSpeaking: boolean;
   speakingMessageId: string | null;
-  startListening: (overrideLang?: VaaniLang) => Promise<void>;
+  startListening: (overrideLang?: VaaniLang, respectEchoGuard?: boolean) => Promise<void>;
   stopListening: () => void;
   toggleListening: () => Promise<void>;
   speakMessage: (
@@ -1415,6 +1987,7 @@ export interface UseVaaniVoiceResult {
 }
 
 export function useVaaniVoice({
+  ownerId = 'vaani_hook',
   lang,
   speechRate = VAANI_RATE_NORMAL,
   liveTalkActive = false,
@@ -1429,6 +2002,7 @@ export function useVaaniVoice({
   const [speakingMessageId, setSpeakingMessageId] = useState<string | null>(null);
 
   const mountedRef = useRef(true);
+  const ownerIdRef = useRef(ownerId);
   const langRef = useRef(lang);
   const liveTalkActiveRef = useRef(liveTalkActive);
   const isSpeakingRef = useRef(false);
@@ -1447,6 +2021,10 @@ export function useVaaniVoice({
   const startListeningInternalRef = useRef<
     (overrideLang?: VaaniLang, silentRestart?: boolean) => Promise<void>
   >(async () => {});
+
+  useEffect(() => {
+    ownerIdRef.current = ownerId;
+  }, [ownerId]);
 
   useEffect(() => {
     langRef.current = lang;
@@ -1532,10 +2110,28 @@ export function useVaaniVoice({
     [clearAutoRestartTimer]
   );
 
+  // Register yield callback so if another screen/modal claims voice ownership, this hook resets UI cleanly
+  useEffect(() => {
+    return registerVoiceOwnerYield(ownerId, () => {
+      speakSeqRef.current += 1;
+      clearAutoRestartTimer();
+      clearStopGraceTimer();
+      isSpeakingRef.current = false;
+      isListeningRef.current = false;
+      latestTranscriptRef.current = '';
+      if (mountedRef.current) {
+        setIsSpeaking(false);
+        setSpeakingMessageId(null);
+        setIsListening(false);
+        setInterimTranscript('');
+      }
+    });
+  }, [clearAutoRestartTimer, clearStopGraceTimer, ownerId]);
+
   const stopAudio = useCallback(() => {
     speakSeqRef.current += 1;
     isSpeakingRef.current = false;
-    stopSpeaking();
+    stopSpeaking(ownerIdRef.current);
     if (mountedRef.current) {
       setIsSpeaking(false);
       setSpeakingMessageId(null);
@@ -1580,7 +2176,7 @@ export function useVaaniVoice({
             setIsSpeaking(false);
             setSpeakingMessageId(null);
             onDone?.();
-            // Auto-resume interactive listening 350ms after Vaani finishes speaking
+            // Auto-resume interactive listening after 300ms post-TTS echo guard
             if (
               (liveTalkActiveRef.current || autoResumeAfter) &&
               !manualStopRef.current &&
@@ -1590,7 +2186,8 @@ export function useVaaniVoice({
             }
           }
         },
-        overrideRate ?? speechRate
+        overrideRate ?? speechRate,
+        ownerIdRef.current
       );
     },
     [clearAutoRestartTimer, clearStopGraceTimer, scheduleSilentRestart, speechRate]
@@ -1694,6 +2291,10 @@ export function useVaaniVoice({
           if (msg) {
             setVoiceError(msg);
           }
+        },
+        {
+          ownerId: ownerIdRef.current,
+          respectEchoGuard: silentRestart,
         }
       );
     },
@@ -1705,8 +2306,8 @@ export function useVaaniVoice({
   }, [startListeningInternal]);
 
   const startListening = useCallback(
-    async (overrideLang?: VaaniLang) => {
-      await startListeningInternal(overrideLang, false);
+    async (overrideLang?: VaaniLang, respectEchoGuard: boolean = false) => {
+      await startListeningInternal(overrideLang, respectEchoGuard);
     },
     [startListeningInternal]
   );
@@ -1715,7 +2316,7 @@ export function useVaaniVoice({
     manualStopRef.current = true;
     clearAutoRestartTimer();
     triggerMicHaptic();
-    stopVoiceListening();
+    stopVoiceListening(ownerIdRef.current);
     clearStopGraceTimer();
     stopGraceTimerRef.current = setTimeout(() => {
       cleanupActiveRecognition(true);
@@ -1727,27 +2328,27 @@ export function useVaaniVoice({
   const toggleListening = useCallback(async () => {
     if (isSpeakingRef.current) {
       stopAudio();
-      await startListening(langRef.current);
+      await startListening(langRef.current, false);
       return;
     }
     if (isListeningRef.current) {
       stopListening();
     } else {
-      await startListening(langRef.current);
+      await startListening(langRef.current, false);
     }
   }, [startListening, stopAudio, stopListening]);
 
-  // Cleanup audio & speech recognition on unmount
+  // Cleanup audio & speech recognition on unmount (scoped to this ownerId so we never clobber another active modal)
   useEffect(() => {
     mountedRef.current = true;
+    const myOwner = ownerId;
     return () => {
       mountedRef.current = false;
       clearStopGraceTimer();
       clearAutoRestartTimer();
-      cleanupActiveRecognition(true);
-      stopSpeaking();
+      stopAllVoiceActivity(myOwner);
     };
-  }, [clearAutoRestartTimer, clearStopGraceTimer]);
+  }, [clearAutoRestartTimer, clearStopGraceTimer, ownerId]);
 
   return {
     isListening,

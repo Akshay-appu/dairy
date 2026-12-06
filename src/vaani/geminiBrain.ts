@@ -1,3 +1,4 @@
+import { normalizeIndicDigits } from '../utils/billing';
 import { localizePlaceLabel } from './locationService';
 import { VaaniLang, VaaniLocation } from './types';
 
@@ -285,10 +286,55 @@ export async function askScopedGemini(
 
 const TRADE_BRIDGE_TRANSLATE_TIMEOUT_MS = 3500;
 
+const TARGET_SCRIPT_RE: Partial<Record<VaaniLang, RegExp>> = {
+  'kn-IN': /[\u0C80-\u0CFF]/,
+  'te-IN': /[\u0C00-\u0C7F]/,
+  'ta-IN': /[\u0B80-\u0BFF]/,
+  'ml-IN': /[\u0D00-\u0D7F]/,
+  'hi-IN': /[\u0900-\u097F]/,
+};
+
+const LANG_DISPLAY_NAMES: Record<VaaniLang, string> = {
+  'en-IN': 'Indian English',
+  'kn-IN': 'Kannada (ಕನ್ನಡ)',
+  'kn-en': 'Kanglish (Kannada + English)',
+  'te-IN': 'Telugu (తెలుగు)',
+  'ta-IN': 'Tamil (தமிழ்)',
+  'ml-IN': 'Malayalam (മലയാളം)',
+  'hi-IN': 'Hindi (हिन्दी)',
+};
+
+function validateTranslatedTargetOutput(
+  translated: string,
+  sourceLang: VaaniLang,
+  targetLang: VaaniLang,
+  lockedNumbers?: number[]
+): boolean {
+  const clean = translated.trim();
+  if (!clean) return false;
+
+  // Verify target regional script is actually present when translating across scripts
+  const targetScriptRe = TARGET_SCRIPT_RE[targetLang];
+  if (targetScriptRe && sourceLang !== targetLang && !targetScriptRe.test(clean)) {
+    return false;
+  }
+
+  // Verify all locked numeric values (quantities, rates, percentages) survived verbatim
+  if (lockedNumbers && lockedNumbers.length > 0) {
+    const normalizedDigits = normalizeIndicDigits(clean);
+    for (const num of lockedNumbers) {
+      if (!normalizedDigits.includes(String(num))) {
+        return false;
+      }
+    }
+  }
+  return true;
+}
+
 /**
- * Fast 3.5-second scoped Gemini translator for free-form Border-Mandi trade negotiation
- * utterances that do not fit a rigid numeric offer template. Locks extracted numbers &
- * crop names so they are never mangled; returns `null` when unconfigured or offline.
+ * Fast 3.5-second scoped Gemini translator for Border-Mandi trade negotiation
+ * utterances. Locks extracted numbers & crop names so they are never mangled, validates
+ * target-script fidelity, and returns `null` when unconfigured, offline, or invalid.
  */
 export async function translateTradeUtteranceWithGemini(params: {
   utterance: string;
@@ -304,11 +350,13 @@ export async function translateTradeUtteranceWithGemini(params: {
   const clean = params.utterance.trim();
   if (!clean) return null;
 
+  const sourceName = LANG_DISPLAY_NAMES[params.sourceLang] || 'the source language';
+  const targetName = LANG_DISPLAY_NAMES[params.targetLang] || 'the target language';
   const targetRule = LANG_INSTRUCTIONS[params.targetLang] || LANG_INSTRUCTIONS['en-IN'];
   const locks = [
     params.lockedCropLocalized ? `Exact crop name in target language: "${params.lockedCropLocalized}".` : '',
     params.lockedNumbers && params.lockedNumbers.length > 0
-      ? `Locked numbers that MUST appear verbatim: ${params.lockedNumbers.join(', ')}.`
+      ? `Locked numbers that MUST appear verbatim in 0-9 digits: ${params.lockedNumbers.join(', ')}.`
       : '',
   ]
     .filter(Boolean)
@@ -316,10 +364,11 @@ export async function translateTradeUtteranceWithGemini(params: {
 
   const systemInstruction = [
     'You are a real-time Indian APMC mandi trade interpreter between a Seller and a Buyer.',
-    `Translate the ${params.speaker.toUpperCase()}'s exact meaning faithfully and concisely (1-2 short natural spoken sentences) into the target language.`,
+    `Translate the ${params.speaker.toUpperCase()}'s exact meaning faithfully and concisely (1-2 short natural spoken sentences) from ${sourceName} into ${targetName}.`,
     `TARGET LANGUAGE RULE: ${targetRule}`,
+    'NEVER echo untranslated source-language text. Write the output ONLY in the target language script (keep prices/quantities in clear 0-9 digits).',
     locks,
-    'NEVER invent rates, quantities, or crops that were not spoken. Return strict JSON: {"translation":"..."}',
+    'NEVER invent rates, quantities, or crops that were not spoken. ZERO emojis. Return strict JSON: {"translation":"..."}',
   ].join('\n');
 
   const controller = new AbortController();
@@ -351,7 +400,7 @@ export async function translateTradeUtteranceWithGemini(params: {
           systemInstruction: { parts: [{ text: systemInstruction }] },
           contents: [{ role: 'user', parts: [{ text: clean }] }],
           generationConfig: {
-            temperature: 0.15,
+            temperature: 0.12,
             maxOutputTokens: 200,
             responseMimeType: 'application/json',
           },
@@ -364,10 +413,16 @@ export async function translateTradeUtteranceWithGemini(params: {
     const data = (await response.json()) as Record<string, unknown>;
     let jsonText = '';
     if (typeof data.translation === 'string') {
-      return data.translation.trim() || null;
+      const candidate = data.translation.trim();
+      return validateTranslatedTargetOutput(candidate, params.sourceLang, params.targetLang, params.lockedNumbers)
+        ? candidate
+        : null;
     }
     if (typeof data.reply === 'string') {
-      return data.reply.trim() || null;
+      const candidate = data.reply.trim();
+      return validateTranslatedTargetOutput(candidate, params.sourceLang, params.targetLang, params.lockedNumbers)
+        ? candidate
+        : null;
     }
     const candidates = Array.isArray(data.candidates)
       ? (data.candidates as { content?: { parts?: { text?: string }[] } }[])
@@ -382,7 +437,17 @@ export async function translateTradeUtteranceWithGemini(params: {
         : typeof parsed.reply === 'string'
           ? parsed.reply.trim()
           : '';
-    return translated || null;
+    if (
+      !validateTranslatedTargetOutput(
+        translated,
+        params.sourceLang,
+        params.targetLang,
+        params.lockedNumbers
+      )
+    ) {
+      return null;
+    }
+    return translated;
   } catch {
     return null;
   } finally {
@@ -514,6 +579,138 @@ export async function analyzeCowDungPhotoWithGemini(
       undigestedGrain,
       summary,
       actionTip,
+    };
+  } catch {
+    return null;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+export interface ProduceFreshnessVisionResult {
+  item: string;
+  freshnessGrade: 'fresh' | 'use_soon' | 'avoid';
+  buyingTip: string;
+  storageTip: string;
+}
+
+const PRODUCE_FRESHNESS_TIMEOUT_MS = 8000;
+
+/**
+ * Multimodal Gemini Vision fruit/vegetable freshness inspector for Customer Hub.
+ * Strictly guarded by an 8-second AbortController timeout; returns `null` cleanly
+ * whenever unconfigured, offline, timed out, or malformed so callers fall back
+ * seamlessly to the 100% offline 25-crop freshness guide.
+ */
+export async function analyzeProduceFreshnessWithGemini(
+  base64Image: string,
+  mimeType: string,
+  lang: VaaniLang
+): Promise<ProduceFreshnessVisionResult | null> {
+  const { apiKey, proxyUrl, model } = getGeminiConfig();
+  if (!apiKey && !proxyUrl) return null;
+
+  const cleanBase64 = base64Image.replace(/^data:[^;]+;base64,/, '').trim();
+  if (!cleanBase64) return null;
+  const safeMime = mimeType && mimeType.startsWith('image/') ? mimeType : 'image/jpeg';
+  const langRule = LANG_INSTRUCTIONS[lang] || LANG_INSTRUCTIONS['en-IN'];
+
+  const systemInstruction = [
+    'You are an Indian household vegetable and fruit freshness expert inspecting a photo taken at a market stall or kitchen.',
+    'STRICT SCOPE: Identify the visible vegetable/fruit, assess visual freshness (firmness, skin sheen, bruising, wilting, mold, unnatural artificial polish/dye signs), and give practical buying & home storage tips.',
+    'FRESHNESS GRADE VALUES: "fresh" (crisp, firm, good for 3+ days), "use_soon" (ripe/soft, cook within 1-2 days), or "avoid" (moldy, rotten, mushy, heavily damaged).',
+    `LANGUAGE RULE: ${langRule}`,
+    'VOICE-FRIENDLY STYLE: Keep "buyingTip" and "storageTip" concise (1-2 short sentences each), smooth for TTS, with ZERO emojis and ZERO markdown symbols.',
+    'RETURN STRICT JSON ONLY matching this exact schema:',
+    '{"item":"...","freshnessGrade":"fresh|use_soon|avoid","buyingTip":"...","storageTip":"..."}',
+  ].join('\n');
+
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), PRODUCE_FRESHNESS_TIMEOUT_MS);
+
+  try {
+    let response: Response;
+    if (proxyUrl) {
+      response = await fetch(proxyUrl, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          mode: 'produce_freshness_vision',
+          lang,
+          mimeType: safeMime,
+          base64Image: cleanBase64,
+          systemInstruction,
+          model,
+        }),
+        signal: controller.signal,
+      });
+    } else {
+      const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`;
+      response = await fetch(endpoint, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'x-goog-api-key': apiKey,
+        },
+        body: JSON.stringify({
+          systemInstruction: {
+            parts: [{ text: systemInstruction }],
+          },
+          contents: [
+            {
+              role: 'user',
+              parts: [
+                {
+                  inlineData: {
+                    mimeType: safeMime,
+                    data: cleanBase64,
+                  },
+                },
+                {
+                  text: 'Inspect this produce photo for freshness grade, buying tip, and kitchen storage tip. Return strict JSON.',
+                },
+              ],
+            },
+          ],
+          generationConfig: {
+            temperature: 0.15,
+            maxOutputTokens: 320,
+            responseMimeType: 'application/json',
+          },
+        }),
+        signal: controller.signal,
+      });
+    }
+
+    if (!response.ok) return null;
+    const data = (await response.json()) as Record<string, unknown>;
+
+    let rawJsonText = '';
+    if (typeof data.item === 'string' && typeof data.freshnessGrade === 'string') {
+      rawJsonText = JSON.stringify(data);
+    } else {
+      const candidates = Array.isArray(data.candidates)
+        ? (data.candidates as { content?: { parts?: { text?: string }[] } }[])
+        : [];
+      rawJsonText =
+        candidates[0]?.content?.parts?.find((part) => typeof part?.text === 'string')?.text || '';
+    }
+    if (!rawJsonText) return null;
+
+    const parsed = JSON.parse(extractJsonString(rawJsonText)) as Record<string, unknown>;
+    const item = typeof parsed.item === 'string' ? parsed.item.trim() : '';
+    const rawGrade = typeof parsed.freshnessGrade === 'string' ? parsed.freshnessGrade.trim().toLowerCase() : '';
+    const freshnessGrade: 'fresh' | 'use_soon' | 'avoid' =
+      rawGrade === 'avoid' ? 'avoid' : rawGrade === 'use_soon' ? 'use_soon' : 'fresh';
+    const buyingTip = typeof parsed.buyingTip === 'string' ? parsed.buyingTip.trim() : '';
+    const storageTip = typeof parsed.storageTip === 'string' ? parsed.storageTip.trim() : '';
+
+    if (!item || !buyingTip || !storageTip) return null;
+    return {
+      item,
+      freshnessGrade,
+      buyingTip,
+      storageTip,
     };
   } catch {
     return null;

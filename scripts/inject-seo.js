@@ -6,6 +6,11 @@ let html = fs.readFileSync(indexPath, 'utf8');
 
 const seoHead = `
   <title>BS Diary — Smart Farm Diary, Khata &amp; Google Drive Backup | BhoomiShakti</title>
+  <link rel="icon" type="image/svg+xml" href="/favicon.svg?v=2" />
+  <link rel="icon" type="image/png" sizes="512x512" href="/favicon.png?v=2" />
+  <link rel="apple-touch-icon" href="/apple-touch-icon.png?v=2" />
+  <link rel="manifest" href="/site.webmanifest" />
+  <meta name="theme-color" content="#14532d" />
   <meta name="description" content="BS Diary (BhoomiShakti Diary) is a smart digital farm diary, voice log, crop schedule, khata billing, and Google Drive backup app founded by Akshay Kumar K N." />
   <meta name="keywords" content="BS Diary, BhoomiShakti Diary, BS Diary app, BhoomiShakti, Akshay Kumar K N, farm diary app India, farmer khata app, agriculture diary" />
   <meta name="author" content="Akshay Kumar K N" />

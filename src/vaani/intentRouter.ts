@@ -1,7 +1,10 @@
+import { hasSmartAlarmSignal } from '../services/smartAlarmsService';
 import { hasVetFinderSignal } from '../services/vetFinderService';
 import { hasAuctionCopilotSignal } from './auctionCopilot';
 import { hasCrateCustodySignal } from './crateCustodyEngine';
 import { hasCreditPassportSignal } from './creditPassportEngine';
+import { hasCustomerHubSignal } from './customerHubEngine';
+import { hasDailyPulseSignal } from './dailyActivityAggregator';
 import { hasDairyShieldSignal } from './dairyShieldEngine';
 import { hasGlutRadarSignal } from './glutRadarEngine';
 import { hasGradeSplitSignal } from './gradeSplitSimulator';
@@ -17,6 +20,7 @@ import { hasSafeHarvestCheckSignal } from './safeHarvestGuard';
 import { normalizeSpeechQuery } from './speechNormalizer';
 import { hasSpoilageShieldSignal } from './spoilageShield';
 import { hasTempoPoolSignal } from './tempoPoolCalculator';
+import { hasWholesaleOrdersSignal } from './tradeRelayEngine';
 import { VaaniIntent } from './types';
 import { hasIrrigationSignal, hasThiForecastSignal } from './weatherService';
 
@@ -124,6 +128,26 @@ export function detectIntent(query: string): VaaniIntent {
   // 0g-pre2. Zero-Sensor Smart Irrigation, Soil Moisture & 7-Day Dairy THI Forecast
   if (hasIrrigationSignal(normalized, raw) || hasThiForecastSignal(normalized, raw)) {
     return 'irrigation';
+  }
+
+  // 0g-pre2a. Smart Role Alarms & Voice Reminders (confirm-first)
+  if (hasSmartAlarmSignal(normalized, raw)) {
+    return 'smart_alarm';
+  }
+
+  // 0g-pre2a2. Live Daily Activity Pulse & Spoken Briefing (direct SQLite figures before Gemini fallback)
+  if (hasDailyPulseSignal(normalized, raw)) {
+    return 'daily_pulse';
+  }
+
+  // 0g-pre2b. Wholesaler Supplier Book, Voice POs, 5 AM Gate-Check & 4-Role Order Relay
+  if (hasWholesaleOrdersSignal(normalized, raw)) {
+    return 'wholesale_orders';
+  }
+
+  // 0g-pre3. Customer Hub (Fair-Price Radar, FSSAI DART Pure-Plate, Stall Bill & Change, Kitchen Guard, Bulk Split)
+  if (hasCustomerHubSignal(normalized, raw)) {
+    return 'customer_hub';
   }
 
   // 0g. Dairy Shield (Milk Pour Passbook, FAT/SNF Slip-Doctor, AMCS Check, Cow Radar & Withdrawal Guard)

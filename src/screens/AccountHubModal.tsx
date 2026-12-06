@@ -25,6 +25,7 @@ import {
   subscribeOwnerLockConfig,
 } from '../services/ownerLock';
 import { GREEN, INK, MUTED } from '../theme';
+import { BrandLogo } from '../components/BrandLogo';
 import { AppLanguageDropdown } from '../components/LanguageDropdown';
 import { AccountSection } from './AccountSection';
 import { GoogleDriveBackupCard } from './BackupSection';
@@ -131,11 +132,7 @@ export function AccountHubModal({
 
             <View style={styles.headerTextWrap}>
               <View style={styles.headerTitleRow}>
-                <Ionicons
-                  name={ownerLockEnabled ? 'shield-checkmark' : 'person-circle-outline'}
-                  size={19}
-                  color={GREEN}
-                />
+                <BrandLogo size="sm" accessibilityLabel={t.accountHubTitle} />
                 <Text style={styles.headerTitle} numberOfLines={1}>
                   {t.accountHubTitle}
                 </Text>

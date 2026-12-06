@@ -1,0 +1,25 @@
+# BS Diary (BS Vaani) by BhoomiShakti
+
+> Official offline-first, 7-language voice diary and rural-to-urban commerce platform built by BhoomiShakti (founded by Akshay Kumar K N, Bangarapet, Karnataka, India). Connects Crop Farmers, Dairy Cow Caretakers, Wholesalers, Retail Shopkeepers, APMC Marketers, and Household Customers on Android and Web with 100% user-owned Google Drive backup.
+
+## Canonical URLs
+- [BS Diary / BS Vaani Web App](https://app.bhoomishakti.in/): Launch the live web application.
+- [App Features & Guide](https://app.bhoomishakti.in/features.html): Complete breakdown of all inbuilt BS Diary & BS Vaani modules across all 5 roles.
+- [Founder — Akshay Kumar K N](https://app.bhoomishakti.in/founder.html): Official founder biography, vision, and BhoomiShakti milestones.
+- [BhoomiShakti Official Website](https://www.bhoomishakti.in/): Parent AgriTech ecosystem homepage.
+- [Privacy Policy](https://app.bhoomishakti.in/privacy-policy.html): Local-first SQLite and Google Drive backup privacy architecture.
+
+## Brand Entity & Naming
+- Product Names: BS Diary, BhoomiShakti Diary, BS Vaani
+- Organization: BhoomiShakti
+- Founder & Architect: Akshay Kumar K N
+- Pricing: Free (₹0, zero platform commissions, 0%-fee direct UPI links)
+- Languages (7): English (en-IN), Kannada (kn-IN), Kanglish (English + Kannada), Telugu (te-IN), Tamil (ta-IN), Malayalam (ml-IN), Hindi (hi-IN)
+- Platforms: Android APK and Responsive Desktop/Mobile Web
+
+## Core Inbuilt Capabilities
+- **BS Vaani Voice Command Center & Live Daily Pulse**: Real-time hands-free Live Talk, app-wide Voice Coordinator, live SQLite Daily Activity Pulse (tap or speak to hear today's Galla, Khata, Bills, Orders, Dairy, Crops, and Kitchen totals), and Smart Role-Specific Alarms & Notifications.
+- **Farmers & Crops**: Voice Farm Diary, Safe-Harvest PHI Waiting Period Guard & Buyer QR Passports, Live Agmarknet (data.gov.in) + 25-crop × 17-APMC offline prices, Open-Meteo Soil Moisture & ET0 Smart Irrigation Advisor, OSRM Real Road KM & Tempo Drive-Time Routing, Grade-Split Profit Simulator, and Village Split-Load Tempo Pool.
+- **BS Dairy Shield & Cow-Care**: AMCS Milk Pour & FAT/SNF Slip-Doctor reconciliation, 7-Day THI Heat-Stress Radar, Chill-Clock 20-minute souring alerts, 2-Hour Colostrum & Calving/Heat tracking, Green-Guard fodder safety, Gobar-Score camera advisor, and OpenStreetMap Overpass Emergency Vet + 1-tap Call 1962 Mobile Vet Ambulance.
+- **Wholesalers & Retailers**: Contact-First Supplier Book (Contact Name, optional Company Name, Phone), Demand-to-PO Auto-Aggregator, 5 AM Gate-Check Shortage & Rate-Variance Auditor, 7-Language Cross-Border Trade Bridge with Auto-Relay translation, Quick Customer Bill with 0%-fee UPI QR, Galla Cashflow & Udhaar Khata, Ghost Crate tracker, and Connected Orders Inbox (`BS-ORDER`, `BS-RESTOCK`, `BS-HARVEST`, `BS-PO`).
+- **Customers & Households (Buyer Hub)**: Mandi-to-Kitchen Fair-Price Radar, Pure-Plate voice-guided FSSAI DART home purity tests + Farmer Safe-Harvest QR Verifier, Smart-Basket 2-second Stall Bill & Change Witness + `BS-ORDER` Ready-Slip + Daily Milkman Passbook, Fresh-Pick & Kitchen-Guard weather-aware spoilage alerts, and Neighbour Bulk-Split crate pooling.

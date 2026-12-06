@@ -20,6 +20,11 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import * as SQLite from 'expo-sqlite';
 import { BillQrModal } from '../components/BillQrModal';
 import { CustomerKhataModal } from '../components/CustomerKhataModal';
+import {
+  WholesaleProcurementModal,
+  type QuickBillOrderPrefill,
+} from '../components/WholesaleProcurementModal';
+import { getTradeRelayUiStrings } from '../vaani/tradeRelayI18n';
 import { FormField, VoiceTextInput } from '../components/FormField';
 import { FreshStockShareModal } from '../components/FreshStockShareModal';
 import { GallaSummaryModal } from '../components/GallaSummaryModal';
@@ -80,6 +85,7 @@ import {
   fromRateBookUnit,
   getReadySlipUiStrings,
   localizeReadySlipUnit,
+  normalizeReadySlipUnit,
   parseReadySlipText,
   toRateBookUnit,
   type ParsedReadySlipItem,
@@ -89,11 +95,14 @@ import { shareTextMessage } from '../utils/share';
 import { uuidv4 } from '../utils/uuid';
 import { formatTextForSpeech } from '../vaani/ttsFormatter';
 import {
+  registerVoiceOwnerYield,
   speakText,
   startVoiceListening,
+  stopAllVoiceActivity,
   stopSpeaking,
   stopVoiceListening,
   unlockWebAudio,
+  VAANI_RATE_NORMAL,
 } from '../vaani/voiceService';
 
 type BillRowDraft = {
@@ -144,9 +153,11 @@ export function QuickBillModal({
   visible,
   isMobile,
   db,
+  ownerId = null,
   workspaceId,
   workspaceName,
   farmProfile,
+  initialOrderPrefill = null,
   onRefreshProfile,
   t,
   language,
@@ -156,9 +167,11 @@ export function QuickBillModal({
   visible: boolean;
   isMobile: boolean;
   db: SQLite.SQLiteDatabase | null;
+  ownerId?: string | null;
   workspaceId: string;
   workspaceName: string;
   farmProfile?: FarmProfile | null;
+  initialOrderPrefill?: QuickBillOrderPrefill | null;
   onRefreshProfile?: () => void | Promise<void>;
   t: Copy;
   language: Language;
@@ -218,6 +231,8 @@ export function QuickBillModal({
   const [showRateBookModal, setShowRateBookModal] = useState(false);
   const [showGallaModal, setShowGallaModal] = useState(false);
   const [showKhataModal, setShowKhataModal] = useState(false);
+  const [showWholesaleOrdersModal, setShowWholesaleOrdersModal] = useState(false);
+  const tradeRelayUi = getTradeRelayUiStrings(vaaniLang);
   const [pendingProtectedModal, setPendingProtectedModal] = useState<'galla' | 'khata' | null>(
     null
   );
@@ -267,19 +282,65 @@ export function QuickBillModal({
     }
   }, [db, workspaceId]);
 
+  const appliedPrefillRef = useRef<string | null>(null);
+  useEffect(() => {
+    if (!visible) {
+      appliedPrefillRef.current = null;
+      return;
+    }
+    if (!initialOrderPrefill) return;
+    const sig = `${initialOrderPrefill.customerName}|${initialOrderPrefill.customerPhone}|${initialOrderPrefill.items.length}|${initialOrderPrefill.items[0]?.name || ''}`;
+    if (appliedPrefillRef.current === sig) return;
+    appliedPrefillRef.current = sig;
+    let alive = true;
+    void Promise.resolve().then(() => {
+      if (!alive) return;
+      if (initialOrderPrefill.customerName) setCustomerName(initialOrderPrefill.customerName);
+      if (initialOrderPrefill.customerPhone) setCustomerPhone(initialOrderPrefill.customerPhone);
+      setPricingTier(initialOrderPrefill.pricingTier);
+      if (initialOrderPrefill.items.length > 0) {
+        setRows(
+          initialOrderPrefill.items.map((it) => {
+            const qty = Math.max(0.01, Number(it.qty) || 1);
+            const rate = it.rate && it.rate > 0 ? Number(it.rate) : null;
+            const total = rate ? round2(qty * rate) : null;
+            return {
+              key: uuidv4(),
+              name: it.name,
+              qtyText: String(qty),
+              priceText: total ? String(total) : '',
+              rateBookItemId: null,
+              unitRate: rate,
+              unitCostPrice: null,
+              unit: null,
+              slipUnit: normalizeReadySlipUnit(it.unit),
+            };
+          })
+        );
+      }
+    });
+    return () => {
+      alive = false;
+    };
+  }, [visible, initialOrderPrefill]);
+
   useStopVoiceOnHide(visible);
 
   useEffect(() => {
     if (!visible) {
-      stopVoiceListening();
-      stopSpeaking();
+      stopAllVoiceActivity('quick_bill');
     }
   }, [visible]);
 
   useEffect(() => {
+    const unreg = registerVoiceOwnerYield('quick_bill', () => {
+      setSlipListening(false);
+      setSlipInterimText('');
+      setSlipSpeaking(false);
+    });
     return () => {
-      stopVoiceListening();
-      stopSpeaking();
+      unreg();
+      stopAllVoiceActivity('quick_bill');
     };
   }, []);
 
@@ -540,7 +601,7 @@ export function QuickBillModal({
         })
       );
     },
-    [pricingTier]
+    [pricingTier, setRows]
   );
 
   const handleRateBookChip = (item: RateBookItem) => {
@@ -622,7 +683,7 @@ export function QuickBillModal({
       });
       setValidationError('');
     },
-    [customerName]
+    [customerName, setCustomerName, setRows]
   );
 
   const commitSpokenReadySlip = useCallback(
@@ -653,15 +714,22 @@ export function QuickBillModal({
     ]
   );
 
+  const vaaniLangRef = useRef(vaaniLang);
+  const commitSpokenReadySlipRef = useRef(commitSpokenReadySlip);
+  useEffect(() => {
+    vaaniLangRef.current = vaaniLang;
+    commitSpokenReadySlipRef.current = commitSpokenReadySlip;
+  }, [commitSpokenReadySlip, vaaniLang]);
+
   const handleToggleSpeakFullList = async () => {
     unlockWebAudio();
     setSlipVoiceError('');
     if (slipListening) {
-      stopVoiceListening();
+      stopVoiceListening('quick_bill');
       setSlipListening(false);
       if (!slipProcessedRef.current && slipLatestTranscriptRef.current.trim()) {
         slipProcessedRef.current = true;
-        commitSpokenReadySlip(slipLatestTranscriptRef.current);
+        commitSpokenReadySlipRef.current(slipLatestTranscriptRef.current);
       }
       setSlipInterimText('');
       return;
@@ -673,7 +741,7 @@ export function QuickBillModal({
     setSlipListening(true);
 
     await startVoiceListening(
-      vaaniLang,
+      vaaniLangRef.current,
       (transcript, isFinal) => {
         slipLatestTranscriptRef.current = transcript;
         setSlipInterimText(transcript);
@@ -681,14 +749,14 @@ export function QuickBillModal({
           slipProcessedRef.current = true;
           setSlipListening(false);
           setSlipInterimText('');
-          commitSpokenReadySlip(transcript);
+          commitSpokenReadySlipRef.current(transcript);
         }
       },
       () => {
         setSlipListening(false);
         if (!slipProcessedRef.current && slipLatestTranscriptRef.current.trim()) {
           slipProcessedRef.current = true;
-          commitSpokenReadySlip(slipLatestTranscriptRef.current);
+          commitSpokenReadySlipRef.current(slipLatestTranscriptRef.current);
         }
         setSlipInterimText('');
       },
@@ -696,7 +764,8 @@ export function QuickBillModal({
         setSlipListening(false);
         setSlipInterimText('');
         if (errMsg) setSlipVoiceError(errMsg);
-      }
+      },
+      { ownerId: 'quick_bill' }
     );
   };
 
@@ -734,7 +803,7 @@ export function QuickBillModal({
   const handleReadSlipAloud = () => {
     unlockWebAudio();
     if (slipSpeaking) {
-      stopSpeaking();
+      stopSpeaking('quick_bill');
       setSlipSpeaking(false);
       return;
     }
@@ -747,9 +816,15 @@ export function QuickBillModal({
     );
     const formattedSpeech = formatTextForSpeech(rawSpeech, vaaniLang);
     setSlipSpeaking(true);
-    speakText(formattedSpeech, vaaniLang, () => {
-      setSlipSpeaking(false);
-    });
+    speakText(
+      formattedSpeech,
+      vaaniLang,
+      () => {
+        setSlipSpeaking(false);
+      },
+      VAANI_RATE_NORMAL,
+      'quick_bill'
+    );
   };
 
   const handleShareReadySlipWhatsApp = async () => {
@@ -1043,7 +1118,7 @@ export function QuickBillModal({
 
   const handleCloseModal = () => {
     if (showReadySlipOverlay) {
-      stopSpeaking();
+      stopSpeaking('quick_bill');
       setSlipSpeaking(false);
       setShowReadySlipOverlay(false);
       return;
@@ -1058,13 +1133,13 @@ export function QuickBillModal({
       showRateBookModal ||
       showGallaModal ||
       showKhataModal ||
+      showWholesaleOrdersModal ||
       pendingProtectedModal !== null
     ) {
       return;
     }
     Keyboard.dismiss();
-    stopVoiceListening();
-    stopSpeaking();
+    stopAllVoiceActivity('quick_bill');
     setSlipListening(false);
     setSlipInterimText('');
     setSlipSpeaking(false);
@@ -1258,6 +1333,33 @@ export function QuickBillModal({
                   </Text>
                 </TouchableOpacity>
               </View>
+              <TouchableOpacity
+                onPress={() => {
+                  unlockWebAudio();
+                  stopAllVoiceActivity('quick_bill');
+                  setShowWholesaleOrdersModal(true);
+                }}
+                style={{
+                  marginTop: 8,
+                  flexDirection: 'row',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  gap: 6,
+                  paddingVertical: 8,
+                  paddingHorizontal: 12,
+                  borderRadius: 10,
+                  backgroundColor: '#E8F5E9',
+                  borderWidth: 1,
+                  borderColor: '#A5D6A7',
+                }}
+                accessibilityRole="button"
+                accessibilityLabel={tradeRelayUi.headerPillBtn}
+              >
+                <Ionicons name="business-outline" size={15} color="#1B5E20" />
+                <Text style={{ fontSize: 12.5, fontWeight: '800', color: '#1B5E20' }}>
+                  {tradeRelayUi.headerPillBtn}
+                </Text>
+              </TouchableOpacity>
             </View>
 
             {/* Optional Customer Name & WhatsApp Number */}
@@ -2627,7 +2729,7 @@ export function QuickBillModal({
               </View>
               <TouchableOpacity
                 onPress={() => {
-                  stopSpeaking();
+                  stopSpeaking('quick_bill');
                   setSlipSpeaking(false);
                   setShowReadySlipOverlay(false);
                 }}
@@ -2889,6 +2991,44 @@ export function QuickBillModal({
         language={language}
         onClose={() => setShowGallaModal(false)}
         onError={onError}
+      />
+
+      {/* Wholesaler Supplier Book & 4-Role Order Relay Hub */}
+      <WholesaleProcurementModal
+        visible={showWholesaleOrdersModal}
+        db={db}
+        ownerId={ownerId}
+        workspaceId={workspaceId}
+        workspaceName={workspaceName}
+        farmProfile={farmProfile}
+        initialTab={pricingTier === 'wholesale' ? 'suppliers' : 'inbox'}
+        onOpenInQuickBill={(prefill) => {
+          setShowWholesaleOrdersModal(false);
+          if (prefill.customerName) setCustomerName(prefill.customerName);
+          if (prefill.customerPhone) setCustomerPhone(prefill.customerPhone);
+          setPricingTier(prefill.pricingTier);
+          if (prefill.items.length > 0) {
+            setRows(
+              prefill.items.map((it) => {
+                const qty = Math.max(0.01, Number(it.qty) || 1);
+                const rate = it.rate && it.rate > 0 ? Number(it.rate) : null;
+                const total = rate ? round2(qty * rate) : null;
+                return {
+                  key: uuidv4(),
+                  name: it.name,
+                  qtyText: String(qty),
+                  priceText: total ? String(total) : '',
+                  rateBookItemId: null,
+                  unitRate: rate,
+                  unitCostPrice: null,
+                  unit: null,
+                  slipUnit: normalizeReadySlipUnit(it.unit),
+                };
+              })
+            );
+          }
+        }}
+        onClose={() => setShowWholesaleOrdersModal(false)}
       />
 
       {/* Customer Khata (Grouped Udhaar Ledger) Modal */}

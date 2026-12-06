@@ -8,6 +8,11 @@ import { listLivestockAnimals, LivestockAnimal } from '../db/farmUtilityRepo';
 import { listVaultDocuments, VaultDocument } from '../db/vaultRepo';
 import { computeCropProfile, CropGrowthProfile } from '../data/cropProfiles';
 import { Copy, Language } from '../i18n/copy';
+import {
+  ALARM_RINGTONE_PROFILES,
+  normalizeAlarmRingtoneId,
+  type AlarmRingtoneId,
+} from './alarmRingtoneService';
 
 const DAILY_REMINDER_KEY = '@bhoomi_daily_reminder_enabled';
 const MORNING_WEATHER_ALERT_KEY = '@bhoomi_morning_weather_alert_enabled';
@@ -97,6 +102,77 @@ export async function setupNotificationChannels(): Promise<void> {
       });
     } catch (fallbackErr) {
       console.warn('Failed to set up farm-alarms-v3 notification channel:', fallbackErr);
+    }
+  }
+
+  // Register dedicated per-ringtone Android Notification Channels for Smart Role Alarms
+  const ringtoneChannelDefs: {
+    id: string;
+    name: string;
+    vibrationPattern: number[];
+    sound: string | null;
+  }[] = [
+    {
+      id: 'bs_alarm_temple',
+      name: 'BS Alarm — Temple Bell',
+      vibrationPattern: ALARM_RINGTONE_PROFILES.temple_bell.vibrationPattern,
+      sound: FARM_ALARM_SOUND,
+    },
+    {
+      id: 'bs_alarm_mandi',
+      name: 'BS Alarm — Mandi Auction Bell',
+      vibrationPattern: ALARM_RINGTONE_PROFILES.mandi_bell.vibrationPattern,
+      sound: FARM_ALARM_SOUND,
+    },
+    {
+      id: 'bs_alarm_dawn',
+      name: 'BS Alarm — Gentle Dawn Chime',
+      vibrationPattern: ALARM_RINGTONE_PROFILES.dawn_flute.vibrationPattern,
+      sound: 'default',
+    },
+    {
+      id: 'bs_alarm_urgent',
+      name: 'BS Alarm — Urgent Alert Pulse',
+      vibrationPattern: ALARM_RINGTONE_PROFILES.urgent_pulse.vibrationPattern,
+      sound: FARM_ALARM_SOUND,
+    },
+    {
+      id: 'bs_alarm_default',
+      name: 'BS Alarm — System Default',
+      vibrationPattern: ALARM_RINGTONE_PROFILES.device_default.vibrationPattern,
+      sound: 'default',
+    },
+    {
+      id: 'bs_alarm_vibrate',
+      name: 'BS Alarm — Vibrate Only',
+      vibrationPattern: ALARM_RINGTONE_PROFILES.vibrate_silent.vibrationPattern,
+      sound: null,
+    },
+  ];
+
+  for (const ch of ringtoneChannelDefs) {
+    try {
+      await Notifications.setNotificationChannelAsync(ch.id, {
+        name: ch.name,
+        importance: Notifications.AndroidImportance.MAX,
+        vibrationPattern: ch.vibrationPattern,
+        lightColor: '#1B5E20',
+        sound: ch.sound,
+        enableLights: true,
+        enableVibrate: true,
+        showBadge: true,
+        lockscreenVisibility: Notifications.AndroidNotificationVisibility.PUBLIC,
+        audioAttributes: {
+          usage: Notifications.AndroidAudioUsage.ALARM,
+          contentType: Notifications.AndroidAudioContentType.SONIFICATION,
+          flags: {
+            enforceAudibility: true,
+            requestHardwareAudioVideoSynchronization: false,
+          },
+        },
+      });
+    } catch {
+      // Non-fatal on older Android versions
     }
   }
 }
@@ -1127,5 +1203,111 @@ export async function notifyBhoomiEmailService(
     return { sent: false, reason };
   } finally {
     clearTimeout(timer);
+  }
+}
+
+export async function cancelSmartAlarmNotification(
+  notificationId: string | null | undefined
+): Promise<void> {
+  if (!notificationId || Platform.OS === 'web') return;
+  try {
+    await Notifications.cancelScheduledNotificationAsync(notificationId);
+  } catch {
+    // Non-fatal if already cancelled or expired
+  }
+}
+
+/**
+ * Schedules a daily repeating or one-shot Smart Role Alarm via `expo-notifications`
+ * on Android/iOS (returns the scheduled notification identifier, or `null` on Web
+ * where the foreground Smart Alarm watcher handles live alerts).
+ */
+export async function scheduleSmartAlarmNotification(params: {
+  alarmId: string;
+  title: string;
+  body: string;
+  triggerTimeHhmm: string;
+  triggerDate?: string | null;
+  repeatDaily: boolean;
+  ringtoneId?: AlarmRingtoneId;
+  previousNotificationId?: string | null;
+}): Promise<string | null> {
+  if (Platform.OS === 'web') {
+    return null;
+  }
+
+  if (params.previousNotificationId) {
+    await cancelSmartAlarmNotification(params.previousNotificationId);
+  }
+
+  const granted = await requestNotificationPermissions();
+  if (!granted) return null;
+  await setupNotificationChannels();
+
+  const [hhRaw, mmRaw] = params.triggerTimeHhmm.split(':');
+  const hour = Math.max(0, Math.min(23, Number(hhRaw) || 8));
+  const minute = Math.max(0, Math.min(59, Number(mmRaw) || 0));
+  const identifier = `bs-smart-alarm-${params.alarmId}`;
+  await cancelSmartAlarmNotification(identifier);
+
+  const safeTone = normalizeAlarmRingtoneId(params.ringtoneId);
+  const toneProfile = ALARM_RINGTONE_PROFILES[safeTone];
+  const notificationSound: string | boolean =
+    toneProfile.soundMode === 'silent'
+      ? false
+      : toneProfile.soundMode === 'system_default'
+        ? 'default'
+        : FARM_ALARM_SOUND;
+
+  try {
+    if (params.repeatDaily || !params.triggerDate) {
+      return await Notifications.scheduleNotificationAsync({
+        identifier,
+        content: {
+          title: params.title,
+          body: params.body,
+          sound: notificationSound,
+          priority: Notifications.AndroidNotificationPriority.MAX,
+          vibrate: toneProfile.vibrationPattern,
+          interruptionLevel: 'timeSensitive',
+          color: '#1B5E20',
+          data: { type: 'smart_alarm', alarmId: params.alarmId, ringtoneId: safeTone },
+        },
+        trigger: {
+          type: Notifications.SchedulableTriggerInputTypes.DAILY,
+          hour,
+          minute,
+          channelId: toneProfile.channelId,
+        },
+      });
+    }
+
+    const [y, m, d] = params.triggerDate.split('-').map(Number);
+    const targetDate = new Date(y, (m || 1) - 1, d || 1, hour, minute, 0, 0);
+    if (Number.isNaN(targetDate.getTime()) || targetDate.getTime() <= Date.now()) {
+      return null;
+    }
+
+    return await Notifications.scheduleNotificationAsync({
+      identifier,
+      content: {
+        title: params.title,
+        body: params.body,
+        sound: notificationSound,
+        priority: Notifications.AndroidNotificationPriority.MAX,
+        vibrate: toneProfile.vibrationPattern,
+        interruptionLevel: 'timeSensitive',
+        color: '#1B5E20',
+        data: { type: 'smart_alarm', alarmId: params.alarmId, ringtoneId: safeTone },
+      },
+      trigger: {
+        type: Notifications.SchedulableTriggerInputTypes.DATE,
+        date: targetDate,
+        channelId: toneProfile.channelId,
+      },
+    });
+  } catch (err) {
+    console.warn('Failed to schedule smart alarm notification:', err);
+    return null;
   }
 }

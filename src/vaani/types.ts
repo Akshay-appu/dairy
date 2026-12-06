@@ -9,7 +9,7 @@ export type VaaniLang =
   | 'ml-IN'
   | 'hi-IN';
 
-export type VaaniRole = 'farmer' | 'retail' | 'wholesaler' | 'market';
+export type VaaniRole = 'farmer' | 'retail' | 'wholesaler' | 'market' | 'customer';
 
 export type TrustBadge =
   | 'ready'
@@ -49,6 +49,10 @@ export type VaaniIntent =
   | 'dairy_shield'
   | 'vet_finder'
   | 'irrigation'
+  | 'customer_hub'
+  | 'wholesale_orders'
+  | 'daily_pulse'
+  | 'smart_alarm'
   | 'ambiguous'
   | 'out_of_scope';
 
@@ -355,6 +359,58 @@ export interface SuggestedIrrigationCard {
   isOfflineCache: boolean;
 }
 
+export type CustomerHubTabId =
+  | 'fair_price'
+  | 'pure_plate'
+  | 'smart_basket'
+  | 'kitchen_guard'
+  | 'bulk_split';
+
+export interface SuggestedCustomerHubCard {
+  tab: CustomerHubTabId;
+  title: string;
+  badgeLabel: string;
+  severity: 'good' | 'caution' | 'alert' | 'info';
+  summary: string;
+  whatsappText?: string;
+}
+
+export type WholesaleHubTabId = 'suppliers' | 'pos' | 'inbox';
+
+export interface SuggestedTradeRelayCard {
+  tab: WholesaleHubTabId;
+  title: string;
+  badgeLabel: string;
+  summary: string;
+  whatsappText?: string;
+  prefillPoText?: string;
+  openFarmerBroadcast?: boolean;
+}
+
+export interface SuggestedSmartAlarm {
+  roleScope: 'farmer' | 'retailer' | 'wholesaler' | 'marketer' | 'customer' | 'all';
+  category:
+    | 'galla_close'
+    | 'khata_followup'
+    | 'po_gatecheck'
+    | 'order_dispatch'
+    | 'restock'
+    | 'spoilage_clearance'
+    | 'milk_pour'
+    | 'cow_care'
+    | 'phi_harvest'
+    | 'mandi_auction'
+    | 'crate_return'
+    | 'kitchen_cook'
+    | 'milkman_log'
+    | 'custom';
+  title: string;
+  voiceMessage: string;
+  triggerTimeHhmm: string;
+  triggerDate?: string | null;
+  repeatDaily: boolean;
+}
+
 export interface VaaniReply {
   intent: VaaniIntent;
   text: string;
@@ -376,9 +432,15 @@ export interface VaaniReply {
   suggestedCowWeight?: SuggestedCowWeight;
   suggestedVetCard?: SuggestedVetEmergencyCard;
   suggestedIrrigationCard?: SuggestedIrrigationCard;
+  suggestedCustomerHub?: SuggestedCustomerHubCard;
+  suggestedTradeRelay?: SuggestedTradeRelayCard;
+  suggestedSmartAlarm?: SuggestedSmartAlarm;
   openNegotiationBridge?: { buyerLang?: VaaniLang | null };
   openDairyShield?: boolean;
   openDairyShieldTab?: DairyShieldTab;
+  openCustomerHubTab?: CustomerHubTabId;
+  openWholesaleHubTab?: WholesaleHubTabId;
+  openSmartAlarms?: boolean;
   auditStatus?: PattiAuditStatus;
   pattiAudit?: PattiAuditInfo;
   shareText?: string;
@@ -413,6 +475,9 @@ export interface ChatMessage {
   suggestedCowWeight?: SuggestedCowWeight;
   suggestedVetCard?: SuggestedVetEmergencyCard;
   suggestedIrrigationCard?: SuggestedIrrigationCard;
+  suggestedCustomerHub?: SuggestedCustomerHubCard;
+  suggestedTradeRelay?: SuggestedTradeRelayCard;
+  suggestedSmartAlarm?: SuggestedSmartAlarm;
   auditStatus?: PattiAuditStatus;
   pattiAudit?: PattiAuditInfo;
   shareText?: string;

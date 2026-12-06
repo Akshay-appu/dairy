@@ -136,6 +136,15 @@ interface ActiveVoiceSession {
 
 let nextSessionId = 1;
 let activeSession: ActiveVoiceSession | null = null;
+let preStartExternalStopHook: (() => void) | null = null;
+
+/**
+ * Registers an external audio/STT stopper (e.g. from `voiceService`) called right
+ * before any field mic starts so field dictation and BS Vaani TTS/STT never collide.
+ */
+export function registerVoiceInputPreStartHook(hook: () => void): void {
+  preStartExternalStopHook = hook;
+}
 
 /**
  * Stops and cleans up whichever voice recognition session is currently active.
@@ -447,6 +456,13 @@ export function useVoiceInput({
 
   const startListening = useCallback(async () => {
     clearError();
+
+    // Stop any active BS Vaani / modal TTS or STT before opening a field mic
+    try {
+      preStartExternalStopHook?.();
+    } catch {
+      // non-fatal
+    }
 
     // Stop any currently active session (including our own trailing stop grace window)
     if (activeSession) {

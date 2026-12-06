@@ -29,6 +29,7 @@ import {
 } from '../db/passportRepo';
 import type { Crop, FarmProfile } from '../db/schema';
 import { useStopVoiceOnHide } from '../hooks/useVoiceInput';
+import { stopAllVoiceActivity } from '../vaani/voiceService';
 import type { Copy, Language } from '../i18n/copy';
 import { quickVegetableNames } from '../i18n/vocab';
 import {
@@ -131,6 +132,18 @@ export function SafeHarvestPassportModal({
     listeningLabel: string;
     errorMessage: string | null;
   }>({ isListening: false, listeningLabel: '', errorMessage: null });
+
+  useEffect(() => {
+    if (!visible) {
+      stopAllVoiceActivity('safe_harvest_passport');
+    }
+  }, [visible]);
+
+  useEffect(() => {
+    return () => {
+      stopAllVoiceActivity('safe_harvest_passport');
+    };
+  }, []);
 
   const [prevOpenKey, setPrevOpenKey] = useState<string | null>(null);
   const currentOpenKey = visible ? `open::${initialCropName?.trim() || ''}` : null;

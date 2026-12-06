@@ -40,7 +40,7 @@ const DEFAULT_VAANI_PREFS: VaaniPreferences = {
 };
 
 const VALID_LANGS: VaaniLang[] = ['en-IN', 'kn-IN', 'kn-en', 'te-IN', 'ta-IN', 'ml-IN', 'hi-IN'];
-const VALID_ROLES: VaaniRole[] = ['farmer', 'retail', 'wholesaler', 'market'];
+const VALID_ROLES: VaaniRole[] = ['farmer', 'retail', 'wholesaler', 'market', 'customer'];
 
 export function sanitizeVaaniPreferences(raw: unknown): VaaniPreferences {
   if (!raw || typeof raw !== 'object') {

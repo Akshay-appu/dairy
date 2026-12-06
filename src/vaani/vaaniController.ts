@@ -1,5 +1,6 @@
 import { defaultDepositForContainer } from '../db/crateCustodyRepo';
 import { extractIndianPincode } from '../services/pincodeService';
+import { handleSmartAlarmVaaniQuery } from '../services/smartAlarmsService';
 import { getUpiSettings } from '../services/upiService';
 import {
   findNearbyVets,
@@ -22,7 +23,13 @@ import {
   buildCrateReminderSlip,
 } from './crateCustodyEngine';
 import { buildCreditPassportReply } from './creditPassportEngine';
+import { handleCustomerHubVaaniQuery } from './customerHubEngine';
+import {
+  answerSpecificActivityQuery,
+  collectDailyActivitySnapshot,
+} from './dailyActivityAggregator';
 import { handleDairyShieldQuery } from './dairyShieldEngine';
+import { handleWholesaleOrdersVaaniQuery } from './tradeRelayEngine';
 import {
   askScopedGemini,
   type GeminiBrainResult,
@@ -873,6 +880,82 @@ async function processVaaniQueryInLanguage(
       trustBadge: soilData.isOfflineCache ? 'offline_cache' : 'live_api',
       suggestedIrrigationCard: formatted.card,
     };
+  }
+
+  // 0g-pre2a. Smart Role Alarms & Voice Reminders (confirm-first)
+  if (intent === 'smart_alarm') {
+    if (!skipSlotMutation) sessionMemory.lastIntent = 'smart_alarm';
+    const alarmReply = await handleSmartAlarmVaaniQuery(
+      query,
+      lang,
+      ledgerContext?.activeRole ?? 'farmer',
+      ledgerContext
+    );
+    if (!skipSlotMutation && alarmReply.suggestedSmartAlarm) {
+      setPendingSlot('finance_confirm', {}, 2);
+    }
+    if (skipSlotMutation && alarmReply.openSmartAlarms) {
+      return { ...alarmReply, openSmartAlarms: undefined };
+    }
+    return alarmReply;
+  }
+
+  // 0g-pre2a2. Unified Live Daily Activity Pulse & Spoken Briefing (live SQLite figures)
+  if (intent === 'daily_pulse') {
+    if (!skipSlotMutation) sessionMemory.lastIntent = 'daily_pulse';
+    const snapshot = await collectDailyActivitySnapshot(
+      ledgerContext?.db ?? null,
+      ledgerContext?.ownerId ?? null,
+      ledgerContext?.workspaceId ?? 'default',
+      ledgerContext?.activeRole ?? 'farmer',
+      lang
+    );
+    const ans = answerSpecificActivityQuery(query, snapshot, lang);
+    return {
+      intent: 'daily_pulse',
+      text: ans.text,
+      spokenText: ans.spokenText,
+      sources: [],
+      trustBadge: 'local_ledger',
+    };
+  }
+
+  // 0g-pre2b. Wholesaler Supplier Book, Voice POs & 4-Role Order Relay
+  if (intent === 'wholesale_orders') {
+    if (!skipSlotMutation) sessionMemory.lastIntent = 'wholesale_orders';
+    const orderReply = await handleWholesaleOrdersVaaniQuery(
+      query,
+      normalized,
+      lang,
+      ledgerContext
+    );
+    if (skipSlotMutation && orderReply.openWholesaleHubTab) {
+      return {
+        ...orderReply,
+        openWholesaleHubTab: undefined,
+      };
+    }
+    return orderReply;
+  }
+
+  // 0g-pre3. Customer Hub (Fair-Price Radar, Pure-Plate FSSAI DART, Smart-Basket, Kitchen Guard, Neighbour Bulk-Split)
+  if (intent === 'customer_hub') {
+    if (!skipSlotMutation) sessionMemory.lastIntent = 'customer_hub';
+    const targetLoc = await resolveQueryLocation();
+    const customerReply = await handleCustomerHubVaaniQuery(
+      query,
+      normalized,
+      lang,
+      ledgerContext,
+      targetLoc
+    );
+    if (skipSlotMutation && customerReply.openCustomerHubTab) {
+      return {
+        ...customerReply,
+        openCustomerHubTab: undefined,
+      };
+    }
+    return customerReply;
   }
 
   // 0g. Dairy Shield (Milk Pour Passbook, FAT/SNF Slip-Doctor, AMCS Check, Cow Radar & Cow-Care Suite)

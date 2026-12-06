@@ -13,6 +13,8 @@ export interface LocalizedUnitLabels {
   perQtl: string;
   perCrate: string;
   perBag: string;
+  litre: string;
+  days: string;
   approx: string;
   morning: string;
   afternoon: string;
@@ -42,6 +44,8 @@ const UNITS_BY_LANG: Record<VaaniLang, LocalizedUnitLabels> = {
     perQtl: '/qtl',
     perCrate: '/crate',
     perBag: '/bag',
+    litre: 'L',
+    days: 'd',
     approx: 'approx.',
     morning: 'Morning',
     afternoon: 'Afternoon',
@@ -69,6 +73,8 @@ const UNITS_BY_LANG: Record<VaaniLang, LocalizedUnitLabels> = {
     perQtl: '/ಕ್ವಿಂಟಾಲ್',
     perCrate: '/ಕ್ರೇಟ್',
     perBag: '/ಚೀಲ',
+    litre: 'ಲೀ',
+    days: 'ದಿನ',
     approx: 'ಸುಮಾರು',
     morning: 'ಬೆಳಿಗ್ಗೆ',
     afternoon: 'ಮಧ್ಯಾಹ್ನ',
@@ -96,6 +102,8 @@ const UNITS_BY_LANG: Record<VaaniLang, LocalizedUnitLabels> = {
     perQtl: '/qtl',
     perCrate: '/crate',
     perBag: '/bag',
+    litre: 'L',
+    days: 'dinagalu',
     approx: 'approx.',
     morning: 'Beligge (Morning)',
     afternoon: 'Madhyahna (Afternoon)',
@@ -123,6 +131,8 @@ const UNITS_BY_LANG: Record<VaaniLang, LocalizedUnitLabels> = {
     perQtl: '/క్వింటాల్',
     perCrate: '/క్రేట్',
     perBag: '/బస్తా',
+    litre: 'లీ',
+    days: 'రోజులు',
     approx: 'సుమారు',
     morning: 'ఉదయం',
     afternoon: 'మధ్యాహ్నం',
@@ -150,6 +160,8 @@ const UNITS_BY_LANG: Record<VaaniLang, LocalizedUnitLabels> = {
     perQtl: '/குவிண்டால்',
     perCrate: '/கிரேட்',
     perBag: '/மூட்டை',
+    litre: 'லி',
+    days: 'நாட்கள்',
     approx: 'சுமார்',
     morning: 'காலை',
     afternoon: 'மதியம்',
@@ -177,6 +189,8 @@ const UNITS_BY_LANG: Record<VaaniLang, LocalizedUnitLabels> = {
     perQtl: '/ക്വിന്റൽ',
     perCrate: '/ക്രേറ്റ്',
     perBag: '/ചാക്ക്',
+    litre: 'ലി',
+    days: 'ദിവസം',
     approx: 'ഏകദേശം',
     morning: 'രാവിലെ',
     afternoon: 'ഉച്ചയ്ക്ക്',
@@ -204,6 +218,8 @@ const UNITS_BY_LANG: Record<VaaniLang, LocalizedUnitLabels> = {
     perQtl: '/क्विंटल',
     perCrate: '/क्रेट',
     perBag: '/बोरी',
+    litre: 'ली',
+    days: 'दिन',
     approx: 'लगभग',
     morning: 'सुबह',
     afternoon: 'दोपहर',

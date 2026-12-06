@@ -10,13 +10,14 @@ import { listCustomerWallets } from '../db/customerWalletsRepo';
 import { listFinanceEntries } from '../db/financeRepo';
 import { listRateBookItems } from '../db/rateBookRepo';
 import { formatINR, todayDateString } from '../utils/format';
-import { VaaniLang, VaaniReply } from './types';
+import { VaaniLang, VaaniReply, VaaniRole } from './types';
 import { localizeUnitWord } from './vaaniI18n';
 
 export interface VaaniLedgerContext {
   db: SQLite.SQLiteDatabase | null;
   ownerId: string | null;
   workspaceId: string;
+  activeRole?: VaaniRole;
 }
 
 export interface VaaniSavedSnapshot {

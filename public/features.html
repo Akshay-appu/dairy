@@ -1,0 +1,308 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <link rel="icon" type="image/svg+xml" href="/favicon.svg?v=2" />
+  <link rel="icon" type="image/png" sizes="512x512" href="/favicon.png?v=2" />
+  <link rel="apple-touch-icon" href="/apple-touch-icon.png?v=2" />
+  <link rel="manifest" href="/site.webmanifest" />
+  <meta name="theme-color" content="#14532d" />
+  <title>BS Diary (BS Vaani) Features — Complete Guide to BhoomiShakti's 7-Language Agri, Trade &amp; Household App</title>
+  <meta
+    name="description"
+    content="Explore all inbuilt features of BS Diary (BS Vaani) by BhoomiShakti: 7-language Voice AI, Live Daily Pulse, Smart Role Alarms, BS Dairy Shield, Trade Bridge, Wholesaler Supplier Book, Customer Fair-Price Radar, FSSAI DART home tests, and offline SQLite + Google Drive backup."
+  />
+  <meta name="robots" content="index, follow, max-image-preview:large, max-snippet:-1" />
+  <link rel="canonical" href="https://app.bhoomishakti.in/features.html" />
+  <meta property="og:type" content="article" />
+  <meta property="og:title" content="BS Diary (BS Vaani) — All Inbuilt Features &amp; Capabilities" />
+  <meta property="og:description" content="Complete guide to BS Diary (BS Vaani) by BhoomiShakti across Farmers, Dairy Sheds, Wholesalers, Retailers, APMC Marketers, and Household Customers." />
+  <meta property="og:url" content="https://app.bhoomishakti.in/features.html" />
+  <meta property="og:image" content="https://raw.githubusercontent.com/Akshay-appu/BHOOMIIMAGE/main/team/akshay.jpeg" />
+
+  <style>
+    :root {
+      --bg: #f4f7f5;
+      --surface: #ffffff;
+      --soft: #f0fdf4;
+      --forest-950: #0b2e1a;
+      --forest-900: #14532d;
+      --forest-800: #166534;
+      --forest-700: #15803d;
+      --border: #d9e6de;
+      --text: #111827;
+      --muted: #4b5563;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.65;
+    }
+    .topbar {
+      position: sticky; top: 0; z-index: 20;
+      background: rgba(255,255,255,0.94); backdrop-filter: blur(10px);
+      border-bottom: 1px solid var(--border);
+    }
+    .topbar-inner {
+      max-width: 1040px; margin: 0 auto; padding: 12px 20px;
+      display: flex; align-items: center; justify-content: space-between; gap: 12px;
+    }
+    .brand { font-weight: 800; color: var(--forest-900); text-decoration: none; font-size: 1rem; }
+    .nav-cta {
+      padding: 8px 14px; border-radius: 999px; background: var(--forest-800);
+      color: #fff; text-decoration: none; font-weight: 600; font-size: 0.86rem;
+    }
+    .container { max-width: 1040px; margin: 0 auto; padding: 28px 20px 64px; }
+    .hero {
+      background: linear-gradient(135deg, #0b2e1a, #14532d 60%, #166534);
+      color: #fff; border-radius: 22px; padding: 36px 32px; margin-bottom: 24px;
+    }
+    .hero h1 { font-size: clamp(1.75rem, 3.4vw, 2.45rem); line-height: 1.18; margin-bottom: 12px; }
+    .hero p { color: rgba(255,255,255,0.92); max-width: 780px; margin-bottom: 18px; }
+    .badges { display: flex; flex-wrap: wrap; gap: 8px; }
+    .badge {
+      padding: 5px 12px; border-radius: 999px; font-size: 0.82rem; font-weight: 600;
+      background: rgba(255,255,255,0.14); border: 1px solid rgba(255,255,255,0.24); color: #dcfce7;
+    }
+    .section {
+      background: var(--surface); border: 1px solid var(--border);
+      border-radius: 18px; padding: 28px; margin-bottom: 20px;
+    }
+    .tag {
+      display: inline-block; font-size: 0.74rem; font-weight: 700; text-transform: uppercase;
+      letter-spacing: 0.05em; color: var(--forest-700); background: var(--soft);
+      border: 1px solid #bbf7d0; padding: 3px 10px; border-radius: 999px; margin-bottom: 8px;
+    }
+    h2 { font-size: 1.38rem; color: var(--forest-950); margin-bottom: 10px; }
+    .lead { color: var(--muted); margin-bottom: 16px; }
+    .grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
+    .card {
+      background: #fafcfb; border: 1px solid #e6efe9; border-radius: 12px; padding: 16px 18px;
+    }
+    .card h3 { font-size: 1rem; color: var(--forest-900); margin-bottom: 6px; }
+    .card p { font-size: 0.91rem; color: var(--muted); }
+    .faq-item { border-top: 1px solid #e6efe9; padding: 14px 0; }
+    .faq-item:first-of-type { border-top: none; padding-top: 4px; }
+    .faq-item h3 { font-size: 1.02rem; color: var(--forest-950); margin-bottom: 6px; }
+    .faq-item p { font-size: 0.93rem; color: var(--muted); }
+    footer {
+      text-align: center; padding: 24px 16px; color: #6b7280; font-size: 0.86rem;
+      border-top: 1px solid var(--border);
+    }
+    footer a { color: var(--forest-800); text-decoration: none; font-weight: 600; margin: 0 8px; }
+    @media (max-width: 720px) {
+      .grid { grid-template-columns: 1fr; }
+      .hero, .section { padding: 22px 18px; }
+    }
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <a class="brand" href="https://app.bhoomishakti.in/">BS Diary (BS Vaani) &middot; BhoomiShakti</a>
+      <a class="nav-cta" href="https://app.bhoomishakti.in/">Open App</a>
+    </div>
+  </header>
+
+  <main class="container">
+    <section class="hero">
+      <h1>BS Diary (BS Vaani) — Complete Inbuilt Features Guide</h1>
+      <p>
+        <strong>BS Diary (BS Vaani)</strong> by <strong>BhoomiShakti</strong> is a free, offline-first, 7-language
+        voice diary and closed-loop agricultural commerce platform. Built for India's real village, mandi, shop, and
+        kitchen workflows, it connects Farmers, Dairy Sheds, Wholesalers, Retailers, Marketers, and Household Customers
+        with zero hardware and zero platform commissions.
+      </p>
+      <div class="badges">
+        <span class="badge">7 Indian Languages</span>
+        <span class="badge">5 Connected Roles</span>
+        <span class="badge">Offline-First SQLite</span>
+        <span class="badge">User-Owned Google Drive Backup</span>
+        <span class="badge">Zero Platform Fees</span>
+      </div>
+    </section>
+
+    <!-- 1. Voice AI, Live Daily Pulse & Smart Alarms -->
+    <section class="section">
+      <span class="tag">Core Voice Command Center</span>
+      <h2>1. BS Vaani Voice AI, Live Daily Activity Pulse &amp; Smart Role Alarms</h2>
+      <p class="lead">
+        BS Vaani turns every record entered anywhere in BS Diary into a live, speakable daily command center across
+        English, Kannada, Kanglish, Telugu, Tamil, Malayalam, and Hindi.
+      </p>
+      <div class="grid">
+        <article class="card">
+          <h3>Today's Live Daily Activity Pulse</h3>
+          <p>Automatically aggregates today's Galla cashflow, pending Udhaar Khata, Quick Bills, Supplier POs, Incoming Orders, Milk Pours, Crops, Crates, and Kitchen logs—tap any tile or ask aloud for an exact spoken briefing.</p>
+        </article>
+        <article class="card">
+          <h3>Smart Role-Specific Alarms &amp; Notifications</h3>
+          <p>Pre-built and voice-created daily alarms tailored to all 5 roles: 5:00 AM PO Gate-Check, 5:30 AM Milk Pour &amp; Chill-Clock, 6:00 AM APMC Auction Bell, 4:30 PM Kitchen Cook-Today alert, and 9:00 PM Galla Closing Tally.</p>
+        </article>
+        <article class="card">
+          <h3>Real-Time Hands-Free Live Talk</h3>
+          <p>Continuous voice conversation with instant barge-in, anti-echo cooldown, confirm-first spoken actions, and a unified app-wide Voice Coordinator across Android, iOS, and Desktop/Mobile browsers.</p>
+        </article>
+        <article class="card">
+          <h3>7-Language Cross-Border Trade Bridge</h3>
+          <p>Live two-way voice translation with Auto-Relay for mandi negotiations (such as Kannada seller to Tamil buyer), locking numbers, weights, and localized crop names accurately even offline.</p>
+        </article>
+      </div>
+    </section>
+
+    <!-- 2. Farmers & Crop Intelligence -->
+    <section class="section">
+      <span class="tag">For Crop Farmers</span>
+      <h2>2. Farm Diary, Live Mandi Intelligence &amp; Zero-Sensor Agronomy</h2>
+      <p class="lead">
+        Gives small and marginal farmers live market clarity, residue-safe harvest proof, and weather-backed field
+        decisions directly from a standard smartphone.
+      </p>
+      <div class="grid">
+        <article class="card">
+          <h3>Live Agmarknet + 25-Crop &times; 17-APMC Offline Rates</h3>
+          <p>Fetches official daily mandi prices from data.gov.in (Agmarknet) with seamless offline fallback, paired with OSRM real road kilometres and tempo drive-time arbitrage calculations.</p>
+        </article>
+        <article class="card">
+          <h3>Zero-Sensor Smart Irrigation Advisor</h3>
+          <p>Uses Open-Meteo topsoil/root-zone soil moisture, FAO evapotranspiration (ET0), and 48-hour rain forecasts to advise whether to irrigate today, run evening drip, or skip to save borewell power.</p>
+        </article>
+        <article class="card">
+          <h3>Safe-Harvest PHI Guard &amp; QR Passports</h3>
+          <p>Tracks pesticide Pre-Harvest Interval (PHI) waiting periods by voice and generates buyer-verifiable Safe-Harvest QR Passports proving residue-safe harvest clearance.</p>
+        </article>
+        <article class="card">
+          <h3>Grade-Split Profit &amp; Village Tempo Pool</h3>
+          <p>Simulates net profit across Grade A/B/C sorting with real transit heat-shrinkage, plus shared Village Split-Load Tempo pooling and India Post 6-digit PIN lookup.</p>
+        </article>
+      </div>
+    </section>
+
+    <!-- 3. BS Dairy Shield & Cow-Care -->
+    <section class="section">
+      <span class="tag">For Dairy Farmers &amp; Cow Caretakers</span>
+      <h2>3. BS Dairy Shield &amp; Complete Cow-Care Suite</h2>
+      <p class="lead">
+        Protects dairy farmers from borderline FAT/SNF payout losses, heat-stress milk drops, milk souring, and
+        nighttime livestock emergencies.
+      </p>
+      <div class="grid">
+        <article class="card">
+          <h3>AMCS Milk Pour Ledger &amp; Slip-Doctor</h3>
+          <p>Voice-logs morning and evening milk pours, audits FAT/SNF/CLR slips against dairy rate charts, tracks unpaid state subsidies, and flags hidden revenue leaks immediately.</p>
+        </article>
+        <article class="card">
+          <h3>7-Day Dairy THI Heat-Stress Radar</h3>
+          <p>Forecasts daily Temperature-Humidity Index (THI) 7 days ahead so dairy caretakers prepare cooling water, shade, and mineral mix 2–3 days before milk yield drops.</p>
+        </article>
+        <article class="card">
+          <h3>Chill-Clock, Colostrum, Green-Guard &amp; Gobar-Score</h3>
+          <p>20-minute post-milking souring timers, 2-hour newborn calf colostrum alerts, repeat-heat/calving/antibiotic withdrawal locks, fodder nitrate/HCN safety checks, and AI Gobar-Score dung analysis.</p>
+        </article>
+        <article class="card">
+          <h3>Emergency Vet Finder &amp; 1-Tap Call 1962</h3>
+          <p>Uses OpenStreetMap Overpass API to locate nearby veterinary hospitals and pharmacies within 25 km with Google Maps directions and a 1-tap Call 1962 Mobile Vet Ambulance button.</p>
+        </article>
+      </div>
+    </section>
+
+    <!-- 4. Wholesalers, Retailers & Marketers -->
+    <section class="section">
+      <span class="tag">For Wholesalers, Retailers &amp; Mandi Marketers</span>
+      <h2>4. Supplier Book, Smart Procurement &amp; Closed-Loop Trade Relay</h2>
+      <p class="lead">
+        Eliminates paper-slip errors, unreturned crate losses, and morning delivery shortages while connecting
+        customers, farmers, retailers, and wholesalers directly via WhatsApp handshake codes.
+      </p>
+      <div class="grid">
+        <article class="card">
+          <h3>Contact-First Supplier Book (Optional Company Name)</h3>
+          <p>Stores Contact Person Name, Phone Number, optional Company/Firm Name, supplier type (Company, Farmer/FPO, Mandi Agent, Transport), supplied items, and UPI ID with 1-tap Call, WhatsApp, and Repeat PO.</p>
+        </article>
+        <article class="card">
+          <h3>Demand-to-PO Aggregator &amp; 5 AM Gate-Check</h3>
+          <p>Merges all pending Customer (BS-ORDER) and Retailer (BS-RESTOCK) orders into one consolidated Supplier PO (BS-PO), then audits morning truck arrivals for shortage qty, damage, and rate variance with 1-tap WhatsApp shortage slips.</p>
+        </article>
+        <article class="card">
+          <h3>Quick Customer Bill, Galla &amp; Udhaar Khata</h3>
+          <p>Fast voice or tap retail/wholesale billing with Rate Book prices, instant Galla daily cashbook, customer Udhaar Khata reminders, and 0%-fee direct UPI QR payment links.</p>
+        </article>
+        <article class="card">
+          <h3>Mandi Patti &amp; Ghost Crate Custody Tracker</h3>
+          <p>Tracks outgoing plastic crates and deposit risk per buyer, records Farmer Harvest Offers (BS-HARVEST), and speeds up transparent APMC Mandi Patti settlements.</p>
+        </article>
+      </div>
+    </section>
+
+    <!-- 5. Dedicated Customer / Household Hub -->
+    <section class="section">
+      <span class="tag">For Everyday Customers &amp; Households</span>
+      <h2>5. Dedicated Customer Hub (Buyer Tab)</h2>
+      <p class="lead">
+        Closes the Farm-to-Kitchen loop with five everyday tools accessible immediately from the bottom navigation bar.
+      </p>
+      <div class="grid">
+        <article class="card">
+          <h3>Fair-Price Radar (Mandi-to-Kitchen Check)</h3>
+          <p>Compares local retail prices against live nearby APMC modal rates to verify whether a quoted rate is Fair or Overpriced, and highlights the top 3 best-value seasonal vegetables.</p>
+        </article>
+        <article class="card">
+          <h3>Pure-Plate: FSSAI DART Home Tests &amp; QR Verifier</h3>
+          <p>Voice-guided FSSAI DART kitchen tests for milk water/detergent/starch, malachite green dye on vegetables, and spice purity—plus 1-tap FSSAI 1800-11-2100 helpline and Farmer Safe-Harvest QR verification.</p>
+        </article>
+        <article class="card">
+          <h3>Smart-Basket, Stall Witness &amp; Milkman Passbook</h3>
+          <p>2-second spoken stall bill and return-change calculator, 1-breath BS-ORDER WhatsApp shopping slips, and a daily doorstep Milkman Passbook that auto-calculates exact month-end bills.</p>
+        </article>
+        <article class="card">
+          <h3>Fresh-Pick Kitchen-Guard &amp; Neighbour Bulk-Split</h3>
+          <p>25-crop freshness buying guide with Gemini Vision check, weather-adjusted Cook-Today spoilage reminders, and Neighbour Bulk-Split crate pooling with 0%-fee UPI collection slips.</p>
+        </article>
+      </div>
+    </section>
+
+    <!-- 6. Privacy & Architecture -->
+    <section class="section">
+      <span class="tag">Privacy &amp; Architecture</span>
+      <h2>6. Built Offline-First with Full User Data Ownership</h2>
+      <p class="lead">
+        Every diary log, bill, khata entry, cow record, supplier PO, and smart alarm is stored locally in SQLite on the
+        user's device. Backups sync strictly to the user's personal Google Drive—never sold, never locked behind a
+        subscription, and fully portable across Android smartphones, tablets, and desktop web browsers.
+      </p>
+    </section>
+
+    <!-- 7. Frequently Asked Questions (AI & Search Grounding) -->
+    <section class="section">
+      <span class="tag">Frequently Asked Questions</span>
+      <h2>Key Questions About BS Diary (BS Vaani)</h2>
+
+      <div class="faq-item">
+        <h3>What is the difference between BS Diary and BS Vaani?</h3>
+        <p>BS Vaani is the upgraded voice-first generation of BS Diary (BhoomiShakti Diary) within the same unified application at app.bhoomishakti.in. It retains every core farm diary, billing, Galla, Khata, and Google Drive backup workflow while adding 7-language hands-free voice control, Live Daily Activity Pulse, BS Dairy Shield, Wholesaler Supplier Book, Smart Alarms, and the Customer Buyer Hub.</p>
+      </div>
+      <div class="faq-item">
+        <h3>Is BS Diary by BhoomiShakti free to use?</h3>
+        <p>Yes. BS Diary (BS Vaani) is free to use on Android and Web with zero platform commissions and direct 0%-fee UPI QR links between buyers, farmers, retailers, and wholesalers.</p>
+      </div>
+      <div class="faq-item">
+        <h3>Who founded BhoomiShakti and built BS Diary?</h3>
+        <p>BhoomiShakti and BS Diary (BS Vaani) were founded and architected by Akshay Kumar K N in Bangarapet, Karnataka, India. Read more on the official <a href="https://app.bhoomishakti.in/founder.html">Founder Profile Page</a>.</p>
+      </div>
+    </section>
+  </main>
+
+  <footer>
+    <div>
+      <a href="https://app.bhoomishakti.in/">Open BS Diary (BS Vaani)</a>
+      <a href="https://app.bhoomishakti.in/founder.html">Founder</a>
+      <a href="https://www.bhoomishakti.in/" target="_blank" rel="noopener">BhoomiShakti.in</a>
+      <a href="https://app.bhoomishakti.in/privacy-policy.html">Privacy Policy</a>
+    </div>
+    <p style="margin-top: 10px;">&copy; 2026 BhoomiShakti &middot; BS Diary (BS Vaani) &middot; Last Updated: December 2026</p>
+  </footer>
+</body>
+</html>

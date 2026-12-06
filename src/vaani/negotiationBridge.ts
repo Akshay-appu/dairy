@@ -1,3 +1,4 @@
+import { normalizeIndicDigits } from '../utils/billing';
 import { formatINR } from '../utils/format';
 import {
   isGeminiConfigured,
@@ -48,6 +49,7 @@ export interface ParsedTradeUtterance {
   commissionPct: number | null;
   transportAmount: number | null;
   intent: NegotiationIntent;
+  hasQualityNote: boolean;
   totalAmount: number | null;
 }
 
@@ -112,16 +114,16 @@ const ACCEPT_RE =
   /\b(?:deal|ok|okay|done|agreed|agree|accept|accepted|confirm|confirmed|lock\s+it|final\s+deal|yes\s+deal|sari|haudu)\b|ಸರಿ\s*ಡೀಲ್|ಒಪ್ಪಿಗೆ|ಡೀಲ್\s*ಫೈನಲ್|సరే\s*డీల్|ఒప్పుకున్నా|சரி\s*டீல்|சம்மதம்|ശരി\s*ഡീൽ|സമ്മതം|सौदा\s*पक्का|मंजूर|ठीक\s*है\s*पक्का/i;
 
 const REJECT_RE =
-  /\b(?:no\s+deal|too\s+low|too\s+high|cannot|can't\s+sell|not\s+possible|reject|cancel\s+deal|less\s+rate|aagalla|beda)\b|ಆಗಲ್ಲ|ಕಡಿಮೆ\s*ಆಯ್ತು|ಬೇಡ|కాదు|తక్కువ|முடியாது|குறைவு|പറ്റില്ല|കുറവാണ്|नहीं\s*होगा|बहुत\s*कम/i;
+  /\b(?:no\s+deal|too\s+low|too\s+high|cannot|can't\s+sell|can't\s+reduce|not\s+possible|reject|cancel\s+deal|less\s+rate|aagalla|beda|kadime\s+aagalla)\b|ಆಗಲ್ಲ|ಕಡಿಮೆ\s*(?:ಆಯ್ತು|ಮಾಡೋಕೆ\s*ಆಗಲ್ಲ|ಮಾಡಲು\s*ಸಾಧ್ಯವಿಲ್ಲ|ಸಾಧ್ಯವಿಲ್ಲ)|ಬೇಡ|కాదు|తక్కువ|తగ్గించలేను|முடியாது|குறைவு|குறைக்க\s*முடியாது|പറ്റില്ല|കുറവാണ്|കുറയ്ക്കാൻ\s*കഴിയില്ല|नहीं\s*होगा|बहुत\s*कम|कम\s*नहीं\s*होगा/i;
 
 const FINAL_RE =
   /\b(?:final|last\s+rate|last\s+price|not\s+less\s+than|fixed)\b|ಫೈನಲ್|ಕೊನೆಯ\s*ದರ|ಕೊನೆ\s*ಬೆಲೆ|ఫైనల్|చివరి\s*ధర|ஃபைனல்|இறுதி\s*விலை|ഫൈനൽ|അവസാന\s*വില|फाइनल|आखिरी\s*भाव/i;
 
 const INQUIRY_RE =
-  /\b(?:how\s+much|what\s+rate|what\s+price|available|have\s+you|do\s+you\s+have|today'?s?\s+rate|rate\s+please|price\s+please|eshtu|entha|evvalavu|ethra|kitna)\b|\?$|ಎಷ್ಟು|ಇದೆಯೇ|ದರ\s*ಎಷ್ಟು|ఎంత|ఉందా|எவ்வளவு|இருக்கா|എത്ര|ഉണ്ടോ|कितना|क्या\s*भाव|है\s*क्या/i;
+  /\b(?:how\s+much|what\s+rate|what\s+price|available|have\s+you|do\s+you\s+have|today'?s?\s+rate|rate\s+please|price\s+please|eshtu|entha|evvalavu|ethra|kitna)\b|\?$|ಎಷ್ಟು|ಇದೆಯೇ|ದರ\s*ಎಷ್ಟು|ಬೆಲೆ\s*ಎಷ್ಟು|ఎంత|ఉందా|ధర\s*ఎంత|எவ்வளவு|இருக்கா|விலை\s*என்ன|എത്ര|ഉണ്ടോ|വില\s*എത്ര|कितना|क्या\s*भाव|है\s*क्या/i;
 
 const QUALITY_RE =
-  /\b(?:quality|fresh|grade|ripeness|size|good\s+stock|super\s+quality|first\s+quality|clean\s+lot|sorted)\b|ಕ್ವಾಲಿಟಿ|ಗುಣಮಟ್ಟ|ತಾಜಾ|క్వాలిటీ|నాణ్యత|தரம்|புதிய|ഗുണനിലവാരം|ഫ്രഷ്|क्वालिटी|ताजा|बढ़िया\s*माल/i;
+  /\b(?:quality|fresh|grade|ripeness|size|good\s+stock|super\s+quality|first\s+quality|clean\s+lot|sorted|channagide|nalla\s+quality)\b|ಕ್ವಾಲಿಟಿ|ಗುಣಮಟ್ಟ|ಚೆನ್ನಾಗಿದೆ|ತಾಜಾ|క్వాలిటీ|నాణ్యత|బాగుంది|தரம்|புதிய|நல்ல\s*தரம்|ഗുണനിലവാരം|ഫ്രഷ്|നല്ല\s*സാധനം|क्वालिटी|ताजा|बढ़िया\s*माल|अच्छा\s*माल/i;
 
 const TRANSPORT_RE =
   /\b(?:transport|tempo|hamali|loading|unloading|commission|comm|weighing)\b|ಬಾಡಿಗೆ|ಟೆಂಪೋ|ಹಮಾಲಿ|ಕಮಿಷನ್|రవాణా|టెంపో|హమాలీ|கமிஷன்|டெம்போ|சுமைக்கூலி|ടെമ്പോ|കമ്മീഷൻ|भाड़ा|टेम्पो|हमाली|कमीशन/i;
@@ -164,7 +166,7 @@ export function parseTradeUtterance(
   speaker: NegotiationSpeaker,
   currentDeal?: NegotiationDealState
 ): ParsedTradeUtterance {
-  const clean = rawText.trim();
+  const clean = normalizeIndicDigits(rawText.trim());
   const normalized = normalizeSpeechQuery(clean);
   const combined = `${normalized} ${clean.toLowerCase()}`;
 
@@ -308,6 +310,7 @@ export function parseTradeUtterance(
     commissionPct,
     transportAmount,
     intent,
+    hasQualityNote: isQuality,
     totalAmount,
   };
 }
@@ -364,6 +367,7 @@ interface BridgePhrases {
   cropInquiryBuyer: string;
   acceptLine: string;
   rejectLine: string;
+  rejectQualitySuffix: string;
   qualityLine: string;
   transportLine: string;
   totalWord: string;
@@ -374,6 +378,7 @@ interface BridgePhrases {
   askConfirm: string;
   askRateForCrop: string;
   generalFallback: string;
+  offlineGeneralNegotiation: string;
 }
 
 const BRIDGE_PHRASES: Record<VaaniLang, BridgePhrases> = {
@@ -387,6 +392,7 @@ const BRIDGE_PHRASES: Record<VaaniLang, BridgePhrases> = {
     cropInquiryBuyer: 'asks for today’s rate and availability of',
     acceptLine: 'accepts and confirms the deal',
     rejectLine: 'says this rate does not work and asks for a better price',
+    rejectQualitySuffix: 'and highlights that the produce quality is very good',
     qualityLine: 'notes fresh quality and grade',
     transportLine: 'shares transport and mandi cost details',
     totalWord: 'Total',
@@ -397,6 +403,7 @@ const BRIDGE_PHRASES: Record<VaaniLang, BridgePhrases> = {
     askConfirm: 'Do you agree?',
     askRateForCrop: 'What rate works for you?',
     generalFallback: 'says:',
+    offlineGeneralNegotiation: 'would like to discuss the rate and quantity. Please share your offer.',
   },
   'kn-IN': {
     sellerRole: 'ಮಾರಾಟಗಾರರು',
@@ -408,6 +415,7 @@ const BRIDGE_PHRASES: Record<VaaniLang, BridgePhrases> = {
     cropInquiryBuyer: 'ಇಂದಿನ ದರ ಮತ್ತು ಲಭ್ಯತೆ ಕೇಳುತ್ತಿದ್ದಾರೆ:',
     acceptLine: 'ಈ ದರಕ್ಕೆ ಒಪ್ಪಿಗೆ ನೀಡಿ ಡೀಲ್ ಪಕ್ಕಾ ಮಾಡಿದ್ದಾರೆ',
     rejectLine: 'ಈ ದರ ಸಾಧ್ಯವಿಲ್ಲ, ಸ್ವಲ್ಪ ಉತ್ತಮ ದರ ನೀಡಿ ಎಂದು ಕೇಳುತ್ತಿದ್ದಾರೆ',
+    rejectQualitySuffix: 'ಮತ್ತು ಮಾಲಿನ ಗುಣಮಟ್ಟ ತುಂಬಾ ಚೆನ್ನಾಗಿದೆ ಎಂದು ಹೇಳುತ್ತಿದ್ದಾರೆ',
     qualityLine: 'ಮಾಲಿನ ತಾಜಾತನ ಮತ್ತು ಗ್ರೇಡ್ ಬಗ್ಗೆ ಹೇಳುತ್ತಿದ್ದಾರೆ',
     transportLine: 'ಸಾಗಾಟ ಮತ್ತು ಹಮಾಲಿ ವಿವರ ಹೇಳುತ್ತಿದ್ದಾರೆ',
     totalWord: 'ಒಟ್ಟು',
@@ -418,6 +426,7 @@ const BRIDGE_PHRASES: Record<VaaniLang, BridgePhrases> = {
     askConfirm: 'ನಿಮಗೆ ಒಪ್ಪಿಗೆ ಇದೆಯೇ?',
     askRateForCrop: 'ನಿಮ್ಮ ದರ ಎಷ್ಟು?',
     generalFallback: 'ಹೇಳುತ್ತಿದ್ದಾರೆ:',
+    offlineGeneralNegotiation: 'ದರ ಮತ್ತು ಪ್ರಮಾಣದ ಬಗ್ಗೆ ಮಾತನಾಡುತ್ತಿದ್ದಾರೆ. ದಯವಿಟ್ಟು ನಿಮ್ಮ ದರ ತಿಳಿಸಿ.',
   },
   'kn-en': {
     sellerRole: 'Seller',
@@ -429,6 +438,7 @@ const BRIDGE_PHRASES: Record<VaaniLang, BridgePhrases> = {
     cropInquiryBuyer: 'indina rate mattu stock bagge kelta iddare:',
     acceptLine: 'ee rate ge oppige needi deal confirm maadiddare',
     rejectLine: 'ee rate aagalla, swalpa better rate kodi anta helta iddare',
+    rejectQualitySuffix: 'mattu quality tumba channagide anta helta iddare',
     qualityLine: 'stock freshness mattu grade bagge helta iddare',
     transportLine: 'transport mattu hamali details helta iddare',
     totalWord: 'Total',
@@ -439,6 +449,7 @@ const BRIDGE_PHRASES: Record<VaaniLang, BridgePhrases> = {
     askConfirm: 'Deal ok na?',
     askRateForCrop: 'Nimma rate eshtu?',
     generalFallback: 'helta iddare:',
+    offlineGeneralNegotiation: 'rate mattu quantity bagge maatanadta iddare. Dayavittu nimma rate heli.',
   },
   'te-IN': {
     sellerRole: 'అమ్మకందారు',
@@ -450,6 +461,7 @@ const BRIDGE_PHRASES: Record<VaaniLang, BridgePhrases> = {
     cropInquiryBuyer: 'నేటి ధర మరియు లభ్యత అడుగుతున్నారు:',
     acceptLine: 'ఈ ధరకు ఒప్పుకొని డీల్ ఖాయం చేశారు',
     rejectLine: 'ఈ ధర కుదరదు, ఇంకొంచెం మంచి ధర ఇవ్వమని అడుగుతున్నారు',
+    rejectQualitySuffix: 'మరియు సరుకు నాణ్యత చాలా బాగుందని చెబుతున్నారు',
     qualityLine: 'సరుకు నాణ్యత మరియు గ్రేడ్ గురించి చెబుతున్నారు',
     transportLine: 'రవాణా మరియు హమాలీ వివరాలు చెబుతున్నారు',
     totalWord: 'మొత్తం',
@@ -460,6 +472,7 @@ const BRIDGE_PHRASES: Record<VaaniLang, BridgePhrases> = {
     askConfirm: 'మీకు సమ్మతమా?',
     askRateForCrop: 'మీ ధర ఎంత?',
     generalFallback: 'చెబుతున్నారు:',
+    offlineGeneralNegotiation: 'ధర మరియు పరిమాణం గురించి మాట్లాడుతున్నారు. దయచేసి మీ ధర చెప్పండి.',
   },
   'ta-IN': {
     sellerRole: 'விற்பனையாளர்',
@@ -471,6 +484,7 @@ const BRIDGE_PHRASES: Record<VaaniLang, BridgePhrases> = {
     cropInquiryBuyer: 'இன்றைய விலை மற்றும் இருப்பு பற்றி கேட்கிறார்:',
     acceptLine: 'இந்த விலைக்கு சம்மதித்து ஒப்பந்தத்தை உறுதி செய்தார்',
     rejectLine: 'இந்த விலை ஒத்துவராது, சற்று நல்ல விலை கேட்கிறார்',
+    rejectQualitySuffix: 'மற்றும் பொருளின் தரம் மிகவும் நன்றாக உள்ளது என்கிறார்',
     qualityLine: 'பொருளின் தரம் மற்றும் கிரேடு பற்றி சொல்கிறார்',
     transportLine: 'போக்குவரத்து மற்றும் சுமைக்கூலி விவரம் சொல்கிறார்',
     totalWord: 'மொத்தம்',
@@ -481,6 +495,7 @@ const BRIDGE_PHRASES: Record<VaaniLang, BridgePhrases> = {
     askConfirm: 'சம்மதமா?',
     askRateForCrop: 'உங்கள் விலை என்ன?',
     generalFallback: 'சொல்கிறார்:',
+    offlineGeneralNegotiation: 'விலை மற்றும் அளவு குறித்து பேசுகிறார். தயவுசெய்து உங்கள் விலையைச் சொல்லுங்கள்.',
   },
   'ml-IN': {
     sellerRole: 'വിൽപ്പനക്കാരൻ',
@@ -492,6 +507,7 @@ const BRIDGE_PHRASES: Record<VaaniLang, BridgePhrases> = {
     cropInquiryBuyer: 'ഇന്നത്തെ വിലയും ലഭ്യതയും ചോദിക്കുന്നു:',
     acceptLine: 'ഈ വില സമ്മതിച്ച് ഡീൽ ഉറപ്പിച്ചു',
     rejectLine: 'ഈ വിലയ്ക്ക് കഴിയില്ല, അല്പം മെച്ചപ്പെട്ട വില ചോദിക്കുന്നു',
+    rejectQualitySuffix: 'കൂടാതെ സാധനത്തിന്റെ ഗുണനിലവാരം മികച്ചതാണെന്ന് പറയുന്നു',
     qualityLine: 'സാധനത്തിന്റെ ഗുണനിലവാരവും ഗ്രേഡും പറയുന്നു',
     transportLine: 'വാഹന വാടകയും കയറ്റിറക്കു വിവരവും പറയുന്നു',
     totalWord: 'ആകെ',
@@ -502,6 +518,7 @@ const BRIDGE_PHRASES: Record<VaaniLang, BridgePhrases> = {
     askConfirm: 'സമ്മതമാണോ?',
     askRateForCrop: 'നിങ്ങളുടെ വില എത്ര?',
     generalFallback: 'പറയുന്നു:',
+    offlineGeneralNegotiation: 'വിലയും അളവും സംബന്ധിച്ച് സംസാരിക്കുന്നു. ദയവായി നിങ്ങളുടെ വില പറയുക.',
   },
   'hi-IN': {
     sellerRole: 'विक्रेता',
@@ -513,6 +530,7 @@ const BRIDGE_PHRASES: Record<VaaniLang, BridgePhrases> = {
     cropInquiryBuyer: 'आज का भाव और उपलब्धता पूछ रहे हैं:',
     acceptLine: 'इस भाव पर सहमत होकर सौदा पक्का कर रहे हैं',
     rejectLine: 'कह रहे हैं यह भाव नहीं जमेगा, बेहतर भाव दें',
+    rejectQualitySuffix: 'और बता रहे हैं कि माल की क्वालिटी बहुत बढ़िया है',
     qualityLine: 'माल की ताजगी और ग्रेड के बारे में बता रहे हैं',
     transportLine: 'भाड़ा और हमाली की जानकारी दे रहे हैं',
     totalWord: 'कुल',
@@ -523,6 +541,7 @@ const BRIDGE_PHRASES: Record<VaaniLang, BridgePhrases> = {
     askConfirm: 'क्या सौदा पक्का करें?',
     askRateForCrop: 'आप क्या भाव देंगे?',
     generalFallback: 'कह रहे हैं:',
+    offlineGeneralNegotiation: 'भाव और मात्रा पर बात कर रहे हैं। कृपया अपना भाव बताएं।',
   },
 };
 
@@ -582,14 +601,16 @@ export function translateTradeUtterance(
       : `${speakerLabel} ${p.acceptLine}.`;
   } else if (parsed.intent === 'reject') {
     const rateHint = parsed.explicitRate !== null ? ` (${ratePart})` : '';
-    translatedText = `${speakerLabel} ${p.rejectLine}${rateHint}.${extraStr}`;
+    const qualityNote = parsed.hasQualityNote ? ` ${p.rejectQualitySuffix}` : '';
+    const cropContext = cropLabel ? ` (${cropLabel})` : '';
+    translatedText = `${speakerLabel} ${p.rejectLine}${cropContext}${rateHint}${qualityNote}.${extraStr}`;
   } else if (parsed.intent === 'crop_inquiry') {
     const inquiryLead =
       parsed.speaker === 'seller' ? p.cropInquirySeller : p.cropInquiryBuyer;
     const spec = [cropLabel, qtyPart, gradePart].filter(Boolean).join(' ');
     translatedText = spec
       ? `${speakerLabel} ${inquiryLead} ${spec}. ${p.askRateForCrop}`
-      : `${speakerLabel} ${inquiryLead} ${parsed.rawText}`;
+      : `${speakerLabel} ${p.offlineGeneralNegotiation}`;
   } else if (parsed.intent === 'final' || parsed.intent === 'offer' || parsed.intent === 'counter') {
     const lead =
       parsed.intent === 'final'
@@ -598,16 +619,21 @@ export function translateTradeUtterance(
           ? p.counterLead
           : p.offerLead;
     const body = [itemSpec, ratePart, totalPart].filter(Boolean).join(', ');
-    translatedText = `${speakerLabel} ${lead}: ${body}${extraStr}. ${p.askConfirm}`;
+    const qualityNote = parsed.hasQualityNote ? ` ${p.rejectQualitySuffix}.` : '';
+    translatedText = `${speakerLabel} ${lead}: ${body}${extraStr}.${qualityNote} ${p.askConfirm}`.replace(/\s+/g, ' ').trim();
   } else if (parsed.intent === 'quality_query') {
     const about = [cropLabel, gradePart].filter(Boolean).join(' ');
     translatedText = about
       ? `${speakerLabel} ${p.qualityLine}: ${about}.`
       : `${speakerLabel} ${p.qualityLine}.`;
   } else if (parsed.intent === 'transport_note') {
-    translatedText = `${speakerLabel} ${p.transportLine}${extraStr ? ` (${extraParts.join(', ')})` : `: ${parsed.rawText}`}.`;
+    translatedText = `${speakerLabel} ${p.transportLine}${extraStr ? ` (${extraParts.join(', ')})` : ''}.`;
   } else {
-    translatedText = `${speakerLabel} ${p.generalFallback} ${parsed.rawText}`;
+    // Offline/fallback free-form: NEVER echo raw source-language script into a different target language.
+    const detectedParts = [itemSpec, ratePart, totalPart].filter(Boolean).join(', ');
+    translatedText = detectedParts
+      ? `${speakerLabel}: ${detectedParts}. ${p.askRateForCrop}`
+      : `${speakerLabel} ${p.offlineGeneralNegotiation}`;
   }
 
   return {
@@ -618,10 +644,10 @@ export function translateTradeUtterance(
 
 /**
  * Translates a parsed trade utterance into `targetLang`:
- * - Uses deterministic instant translation for structured numeric offers/counters/finals/accepts.
- * - For free-form speech (`general`, `crop_inquiry`, `quality_query`, `transport_note` without fixed numbers)
- *   when Gemini is configured, runs the fast 3.5s scoped translator locking extracted crop & numbers,
- *   falling back cleanly to the deterministic translator offline.
+ * - Uses Gemini's fast 3.5s scoped translator for cross-language free-form, inquiry, quality,
+ *   rejection, and multi-clause utterances — validating that locked numbers & target script are intact.
+ * - Uses deterministic locked translation for pure numeric offer/counter/final/accept turns
+ *   and whenever offline or Gemini returns null, NEVER echoing raw untranslated source script.
  */
 export async function translateTradeUtteranceAsync(
   parsed: ParsedTradeUtterance,
@@ -630,13 +656,27 @@ export async function translateTradeUtteranceAsync(
 ): Promise<{ translatedText: string; spokenTargetText: string }> {
   const deterministic = translateTradeUtterance(parsed, targetLang);
 
-  const isFreeForm =
+  // If seller and buyer speak the exact same language, return clean localized phrasing or original
+  if (sourceLang === targetLang) {
+    if (parsed.intent === 'general') {
+      const p = BRIDGE_PHRASES[targetLang] || BRIDGE_PHRASES['en-IN'];
+      const speakerLabel = parsed.speaker === 'seller' ? p.sellerRole : p.buyerRole;
+      const sameLang = `${speakerLabel} ${p.generalFallback} ${parsed.rawText}`;
+      return { translatedText: sameLang, spokenTargetText: sameLang };
+    }
+    return deterministic;
+  }
+
+  const wordCount = parsed.rawText.trim().split(/\s+/).filter(Boolean).length;
+  const shouldUseAiTranslator =
     parsed.intent === 'general' ||
     parsed.intent === 'crop_inquiry' ||
     parsed.intent === 'quality_query' ||
-    (parsed.intent === 'transport_note' && parsed.transportAmount === null && parsed.commissionPct === null);
+    parsed.intent === 'reject' ||
+    (parsed.intent === 'transport_note' && parsed.transportAmount === null && parsed.commissionPct === null) ||
+    (wordCount >= 6 && parsed.hasQualityNote);
 
-  if (isFreeForm && sourceLang !== targetLang && isGeminiConfigured()) {
+  if (shouldUseAiTranslator && isGeminiConfigured()) {
     const lockedCropLocalized = parsed.cropId
       ? localizeCropByNameOrId(parsed.cropId, targetLang)
       : null;

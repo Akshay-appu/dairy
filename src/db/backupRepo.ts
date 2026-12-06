@@ -26,6 +26,45 @@ import {
   type HarvestIntentRecord,
 } from './glutRadarRepo';
 import {
+  DEFAULT_CUSTOMER_MILK_RATE,
+  ensureCustomerHubTables,
+  listCustomerKitchenItems,
+  listCustomerMilkEntries,
+  normalizeKitchenItemStatus,
+  normalizeKitchenStorageMode,
+  type CustomerKitchenItem,
+  type CustomerMilkEntry,
+} from './customerHubRepo';
+import {
+  cleanIndianPhone,
+  ensureWholesaleOrderTables,
+  generatePoCode,
+  generateRelayCode,
+  listPurchaseOrders,
+  listRelayOrders,
+  listSuppliers,
+  normalizePurchaseOrderStatus,
+  normalizeRelayChannelType,
+  normalizeRelayCounterpartyRole,
+  normalizeRelayDirection,
+  normalizeRelayOrderStatus,
+  normalizeSupplierType,
+  sanitizePoItems,
+  sanitizeRelayItems,
+  type TradeRelayOrder,
+  type WholesalePurchaseOrder,
+  type WholesaleSupplier,
+} from './wholesaleOrdersRepo';
+import {
+  ensureSmartAlarmsTable,
+  listSmartAlarms,
+  normalizeHhmm,
+  normalizeSmartAlarmCategory,
+  normalizeSmartAlarmRole,
+  type SmartAlarmRecord,
+} from './smartAlarmsRepo';
+import { normalizeAlarmRingtoneId } from '../services/alarmRingtoneService';
+import {
   ensureDairyShieldTables,
   listDairyChillSessions,
   listDairyCows,
@@ -140,6 +179,12 @@ export type BackupData = {
   dairyWeightLogs?: DairyWeightLogRecord[];
   dairyDungChecks?: DairyDungCheckRecord[];
   dairyChillSessions?: DairyChillSessionRecord[];
+  customerMilkPassbook?: CustomerMilkEntry[];
+  customerKitchenItems?: CustomerKitchenItem[];
+  wholesaleSuppliers?: WholesaleSupplier[];
+  wholesalePurchaseOrders?: WholesalePurchaseOrder[];
+  tradeRelayOrders?: TradeRelayOrder[];
+  smartAlarms?: SmartAlarmRecord[];
   vaaniPreferences?: VaaniPreferences | null;
 };
 
@@ -172,6 +217,12 @@ export type BackupCounts = {
   dairyWeightLogs: number;
   dairyDungChecks: number;
   dairyChillSessions: number;
+  customerMilkPassbook: number;
+  customerKitchenItems: number;
+  wholesaleSuppliers: number;
+  wholesalePurchaseOrders: number;
+  tradeRelayOrders: number;
+  smartAlarms: number;
 };
 
 type MilkPourDbRow = {
@@ -276,6 +327,12 @@ export function countBackup(data: BackupData): BackupCounts {
     dairyWeightLogs: (data.dairyWeightLogs ?? []).length,
     dairyDungChecks: (data.dairyDungChecks ?? []).length,
     dairyChillSessions: (data.dairyChillSessions ?? []).length,
+    customerMilkPassbook: (data.customerMilkPassbook ?? []).length,
+    customerKitchenItems: (data.customerKitchenItems ?? []).length,
+    wholesaleSuppliers: (data.wholesaleSuppliers ?? []).length,
+    wholesalePurchaseOrders: (data.wholesalePurchaseOrders ?? []).length,
+    tradeRelayOrders: (data.tradeRelayOrders ?? []).length,
+    smartAlarms: (data.smartAlarms ?? []).length,
   };
 }
 
@@ -313,6 +370,12 @@ export async function buildBackup(db: SQLite.SQLiteDatabase, ownerId: string | n
     dairyWeightLogs,
     dairyDungChecks,
     dairyChillSessions,
+    customerMilkPassbook,
+    customerKitchenItems,
+    wholesaleSuppliers,
+    wholesalePurchaseOrders,
+    tradeRelayOrders,
+    smartAlarms,
     vaaniPreferences,
   ] = await Promise.all([
     getProfile(db, ownerId, workspaceId),
@@ -345,6 +408,12 @@ export async function buildBackup(db: SQLite.SQLiteDatabase, ownerId: string | n
     listDairyWeightLogs(db, ownerId, workspaceId),
     listDairyDungChecks(db, ownerId, workspaceId),
     listDairyChillSessions(db, ownerId, workspaceId),
+    listCustomerMilkEntries(db, ownerId, workspaceId, 500),
+    listCustomerKitchenItems(db, ownerId, workspaceId, 500),
+    listSuppliers(db, workspaceId),
+    listPurchaseOrders(db, workspaceId, 500),
+    listRelayOrders(db, workspaceId, 500),
+    listSmartAlarms(db, workspaceId),
     loadVaaniPreferences(),
   ]);
   return {
@@ -381,6 +450,12 @@ export async function buildBackup(db: SQLite.SQLiteDatabase, ownerId: string | n
     dairyWeightLogs,
     dairyDungChecks,
     dairyChillSessions,
+    customerMilkPassbook,
+    customerKitchenItems,
+    wholesaleSuppliers,
+    wholesalePurchaseOrders,
+    tradeRelayOrders,
+    smartAlarms,
     vaaniPreferences,
   };
 }
@@ -426,7 +501,13 @@ export function parseBackup(text: string): BackupData {
     (obj.dairyCows !== undefined && !Array.isArray(obj.dairyCows)) ||
     (obj.dairyWeightLogs !== undefined && !Array.isArray(obj.dairyWeightLogs)) ||
     (obj.dairyDungChecks !== undefined && !Array.isArray(obj.dairyDungChecks)) ||
-    (obj.dairyChillSessions !== undefined && !Array.isArray(obj.dairyChillSessions))
+    (obj.dairyChillSessions !== undefined && !Array.isArray(obj.dairyChillSessions)) ||
+    (obj.customerMilkPassbook !== undefined && !Array.isArray(obj.customerMilkPassbook)) ||
+    (obj.customerKitchenItems !== undefined && !Array.isArray(obj.customerKitchenItems)) ||
+    (obj.wholesaleSuppliers !== undefined && !Array.isArray(obj.wholesaleSuppliers)) ||
+    (obj.wholesalePurchaseOrders !== undefined && !Array.isArray(obj.wholesalePurchaseOrders)) ||
+    (obj.tradeRelayOrders !== undefined && !Array.isArray(obj.tradeRelayOrders)) ||
+    (obj.smartAlarms !== undefined && !Array.isArray(obj.smartAlarms))
   ) {
     throw new Error('invalid-shape');
   }
@@ -472,6 +553,24 @@ export function parseBackup(text: string): BackupData {
     dairyChillSessions: Array.isArray(obj.dairyChillSessions)
       ? (obj.dairyChillSessions as DairyChillSessionRecord[])
       : [],
+    customerMilkPassbook: Array.isArray(obj.customerMilkPassbook)
+      ? (obj.customerMilkPassbook as CustomerMilkEntry[])
+      : [],
+    customerKitchenItems: Array.isArray(obj.customerKitchenItems)
+      ? (obj.customerKitchenItems as CustomerKitchenItem[])
+      : [],
+    wholesaleSuppliers: Array.isArray(obj.wholesaleSuppliers)
+      ? (obj.wholesaleSuppliers as WholesaleSupplier[])
+      : [],
+    wholesalePurchaseOrders: Array.isArray(obj.wholesalePurchaseOrders)
+      ? (obj.wholesalePurchaseOrders as WholesalePurchaseOrder[])
+      : [],
+    tradeRelayOrders: Array.isArray(obj.tradeRelayOrders)
+      ? (obj.tradeRelayOrders as TradeRelayOrder[])
+      : [],
+    smartAlarms: Array.isArray(obj.smartAlarms)
+      ? (obj.smartAlarms as SmartAlarmRecord[])
+      : [],
     vaaniPreferences:
       obj.vaaniPreferences && typeof obj.vaaniPreferences === 'object'
         ? sanitizeVaaniPreferences(obj.vaaniPreferences)
@@ -485,6 +584,9 @@ export async function restoreBackup(db: SQLite.SQLiteDatabase, data: BackupData,
   await ensureCrateCustodyTable(db);
   await ensureHarvestIntentsTable(db);
   await ensureDairyShieldTables(db);
+  await ensureCustomerHubTables(db);
+  await ensureWholesaleOrderTables(db);
+  await ensureSmartAlarmsTable(db);
   await db.withTransactionAsync(async () => {
     await db.runAsync(
       'DELETE FROM market_vegetable_items WHERE recordId IN (SELECT id FROM market_records WHERE (userId IS ?) AND workspaceId = ?)',
@@ -550,6 +652,20 @@ export async function restoreBackup(db: SQLite.SQLiteDatabase, data: BackupData,
       workspaceId,
       ownerId
     );
+    await db.runAsync(
+      'DELETE FROM customer_milk_passbook WHERE workspace_id = ? AND (owner_id IS ? OR owner_id IS NULL)',
+      workspaceId,
+      ownerId
+    );
+    await db.runAsync(
+      'DELETE FROM customer_kitchen_items WHERE workspace_id = ? AND (owner_id IS ? OR owner_id IS NULL)',
+      workspaceId,
+      ownerId
+    );
+    await db.runAsync('DELETE FROM wholesale_suppliers WHERE workspace_id = ?', workspaceId);
+    await db.runAsync('DELETE FROM wholesale_purchase_orders WHERE workspace_id = ?', workspaceId);
+    await db.runAsync('DELETE FROM trade_relay_orders WHERE workspace_id = ?', workspaceId);
+    await db.runAsync('DELETE FROM smart_alarms WHERE workspace_id = ?', workspaceId);
     await db.runAsync('DELETE FROM crop_schedules WHERE workspaceId = ?', workspaceId);
     await db.runAsync('DELETE FROM vault_documents WHERE workspaceId = ?', workspaceId);
     await db.runAsync('DELETE FROM harvests WHERE (userId IS ?) AND workspaceId = ?', ownerId, workspaceId);
@@ -1378,11 +1494,184 @@ export async function restoreBackup(db: SQLite.SQLiteDatabase, data: BackupData,
         sess.createdAt || now
       );
     }
+
+    for (const milk of data.customerMilkPassbook ?? []) {
+      if (!milk || typeof milk !== 'object') continue;
+      const skipped = Boolean(milk.skipped);
+      const morningL = skipped ? 0 : safeNonNeg(milk.morningLitres);
+      const eveningL = skipped ? 0 : safeNonNeg(milk.eveningLitres);
+      const rate = safeNonNeg(milk.ratePerLitre) || DEFAULT_CUSTOMER_MILK_RATE;
+      const createdAt = milk.createdAt || now;
+      await db.runAsync(
+        `INSERT OR REPLACE INTO customer_milk_passbook (
+           id, owner_id, workspace_id, entry_date, morning_litres, evening_litres,
+           rate_per_litre, skipped, vendor_name, notes, created_at, updated_at
+         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        milk.id || uuidv4(),
+        ownerId,
+        workspaceId,
+        String(milk.entryDate ?? '').trim() || now.slice(0, 10),
+        morningL,
+        eveningL,
+        rate,
+        skipped ? 1 : 0,
+        String(milk.vendorName ?? '').trim(),
+        String(milk.notes ?? '').trim(),
+        createdAt,
+        milk.updatedAt || createdAt
+      );
+    }
+
+    for (const kitem of data.customerKitchenItems ?? []) {
+      if (!kitem || typeof kitem !== 'object') continue;
+      const cropName = String(kitem.cropName ?? '').trim();
+      if (!cropName) continue;
+      const shelfDays = Math.max(1, Math.round(Number(kitem.shelfDays) || 4));
+      await db.runAsync(
+        `INSERT OR REPLACE INTO customer_kitchen_items (
+           id, owner_id, workspace_id, crop_name, qty_text,
+           bought_date, storage_mode, shelf_days, status, created_at
+         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        kitem.id || uuidv4(),
+        ownerId,
+        workspaceId,
+        cropName,
+        String(kitem.qtyText ?? '').trim(),
+        String(kitem.boughtDate ?? '').trim() || now.slice(0, 10),
+        normalizeKitchenStorageMode(kitem.storageMode),
+        shelfDays,
+        normalizeKitchenItemStatus(kitem.status),
+        kitem.createdAt || now
+      );
+    }
+
+    for (const sup of data.wholesaleSuppliers ?? []) {
+      if (!sup || typeof sup !== 'object') continue;
+      const contactName = String(sup.contactName ?? '').trim();
+      const phone = cleanIndianPhone(sup.phone);
+      if (!contactName || phone.length < 10) continue;
+      const createdAt = sup.createdAt || now;
+      await db.runAsync(
+        `INSERT OR REPLACE INTO wholesale_suppliers (
+           id, owner_id, workspace_id, contact_name, company_name, phone,
+           supplier_type, items_supplied, upi_id, notes, created_at, updated_at
+         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        sup.id || uuidv4(),
+        ownerId,
+        workspaceId,
+        contactName,
+        sup.companyName ? String(sup.companyName).trim() || null : null,
+        phone,
+        normalizeSupplierType(sup.supplierType),
+        sup.itemsSupplied ? String(sup.itemsSupplied).trim() || null : null,
+        sup.upiId ? String(sup.upiId).trim() || null : null,
+        sup.notes ? String(sup.notes).trim() || null : null,
+        createdAt,
+        sup.updatedAt || createdAt
+      );
+    }
+
+    for (const po of data.wholesalePurchaseOrders ?? []) {
+      if (!po || typeof po !== 'object') continue;
+      const contactName = String(po.contactName ?? '').trim();
+      const items = sanitizePoItems(po.items);
+      if (!contactName || items.length === 0) continue;
+      const orderedAt = po.orderedAt || now;
+      await db.runAsync(
+        `INSERT OR REPLACE INTO wholesale_purchase_orders (
+           id, owner_id, workspace_id, po_code, supplier_id, contact_name, company_name, phone,
+           items_json, expected_total, actual_total, paid_amount, status, notes, ordered_at, received_at, updated_at
+         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        po.id || uuidv4(),
+        ownerId,
+        workspaceId,
+        String(po.poCode ?? '').trim() || generatePoCode(),
+        po.supplierId ? String(po.supplierId).trim() || null : null,
+        contactName,
+        po.companyName ? String(po.companyName).trim() || null : null,
+        cleanIndianPhone(po.phone),
+        JSON.stringify(items),
+        safeNonNeg(po.expectedTotal),
+        po.actualTotal != null ? safeNonNeg(po.actualTotal) : null,
+        safeNonNeg(po.paidAmount),
+        normalizePurchaseOrderStatus(po.status),
+        po.notes ? String(po.notes).trim() || null : null,
+        orderedAt,
+        po.receivedAt ? String(po.receivedAt).trim() || null : null,
+        po.updatedAt || orderedAt
+      );
+    }
+
+    for (const ord of data.tradeRelayOrders ?? []) {
+      if (!ord || typeof ord !== 'object') continue;
+      const items = sanitizeRelayItems(ord.items);
+      if (items.length === 0) continue;
+      const channelType = normalizeRelayChannelType(ord.channelType);
+      const createdAt = ord.createdAt || now;
+      await db.runAsync(
+        `INSERT OR REPLACE INTO trade_relay_orders (
+           id, owner_id, workspace_id, relay_code, direction, channel_type,
+           counterparty_role, counterparty_name, counterparty_company, counterparty_phone,
+           items_json, estimated_total, phi_safe_badge, status, notes, created_at, updated_at
+         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        ord.id || uuidv4(),
+        ownerId,
+        workspaceId,
+        String(ord.relayCode ?? '').trim() || generateRelayCode(channelType),
+        normalizeRelayDirection(ord.direction),
+        channelType,
+        normalizeRelayCounterpartyRole(ord.counterpartyRole),
+        String(ord.counterpartyName ?? '').trim() || 'Counterparty',
+        ord.counterpartyCompany ? String(ord.counterpartyCompany).trim() || null : null,
+        ord.counterpartyPhone ? cleanIndianPhone(ord.counterpartyPhone) || null : null,
+        JSON.stringify(items),
+        safeNonNeg(ord.estimatedTotal),
+        ord.phiSafeBadge ? 1 : 0,
+        normalizeRelayOrderStatus(ord.status),
+        ord.notes ? String(ord.notes).trim() || null : null,
+        createdAt,
+        ord.updatedAt || createdAt
+      );
+    }
+
+    for (const alarm of data.smartAlarms ?? []) {
+      if (!alarm || typeof alarm !== 'object') continue;
+      const title = String(alarm.title ?? '').trim();
+      if (!title) continue;
+      const createdAt = alarm.createdAt || now;
+      await db.runAsync(
+        `INSERT OR REPLACE INTO smart_alarms (
+           id, owner_id, workspace_id, role_scope, category, title, voice_message,
+           trigger_time_hhmm, trigger_date, repeat_daily, enabled, ringtone_id, notification_id,
+           linked_entity_type, linked_entity_id, created_at, updated_at
+         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        alarm.id || uuidv4(),
+        ownerId,
+        workspaceId,
+        normalizeSmartAlarmRole(alarm.roleScope),
+        normalizeSmartAlarmCategory(alarm.category),
+        title,
+        String(alarm.voiceMessage ?? title).trim() || title,
+        normalizeHhmm(alarm.triggerTimeHhmm),
+        alarm.triggerDate ? String(alarm.triggerDate).trim() || null : null,
+        alarm.repeatDaily ? 1 : 0,
+        alarm.enabled ? 1 : 0,
+        normalizeAlarmRingtoneId(alarm.ringtoneId),
+        null,
+        alarm.linkedEntityType ? String(alarm.linkedEntityType).trim() || null : null,
+        alarm.linkedEntityId ? String(alarm.linkedEntityId).trim() || null : null,
+        createdAt,
+        alarm.updatedAt || createdAt
+      );
+    }
   });
 
   if (data.vaaniPreferences) {
     await restoreVaaniPreferences(data.vaaniPreferences);
   }
   notifyDataChanged('dairy');
+  notifyDataChanged('customer');
+  notifyDataChanged('orders');
+  notifyDataChanged('alarms');
   notifyDataChanged('backup');
 }

@@ -12,6 +12,9 @@ export type DataChangeScope =
   | 'phi'
   | 'glut'
   | 'dairy'
+  | 'customer'
+  | 'orders'
+  | 'alarms'
   | 'profile'
   | 'backup'
   | 'all';

@@ -18,6 +18,7 @@ import { Ionicons } from '@expo/vector-icons';
 import * as ImagePicker from 'expo-image-picker';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import * as SQLite from 'expo-sqlite';
+import { PortableHorizontalBar } from './PortableHorizontalBar';
 import {
   addDairyDungCheck,
   addDairyWeightLog,
@@ -99,11 +100,14 @@ import { formatTextForSpeech } from '../vaani/ttsFormatter';
 import type { DairyShieldTab, VaaniLocation } from '../vaani/types';
 import { getLocalizedUnits } from '../vaani/vaaniI18n';
 import {
+  registerVoiceOwnerYield,
   speakText,
   startVoiceListening,
+  stopAllVoiceActivity,
   stopSpeaking,
   stopVoiceListening,
   unlockWebAudio,
+  VAANI_RATE_NORMAL,
 } from '../vaani/voiceService';
 import {
   fetchAgriSoilAndIrrigation,
@@ -325,8 +329,7 @@ export function DairyShieldModal({
 
   useEffect(() => {
     if (!visible) {
-      stopVoiceListening();
-      stopSpeaking();
+      stopAllVoiceActivity('dairy_shield');
       return;
     }
     let alive = true;
@@ -371,9 +374,15 @@ export function DairyShieldModal({
   }, [visible, activeChill, colostrumTimer]);
 
   useEffect(() => {
+    const unreg = registerVoiceOwnerYield('dairy_shield', () => {
+      setListeningPour(false);
+      setPourInterim('');
+      setSpeakingDoctor(false);
+      setSpeakingCardId(null);
+    });
     return () => {
-      stopVoiceListening();
-      stopSpeaking();
+      unreg();
+      stopAllVoiceActivity('dairy_shield');
     };
   }, []);
 
@@ -493,15 +502,21 @@ export function DairyShieldModal({
   const speakSuitably = (cardId: string, text: string) => {
     unlockWebAudio();
     if (speakingCardId === cardId) {
-      stopSpeaking();
+      stopSpeaking('dairy_shield');
       setSpeakingCardId(null);
       return;
     }
     setSpeakingDoctor(false);
     setSpeakingCardId(cardId);
-    speakText(formatTextForSpeech(text, vaaniLang), vaaniLang, () => {
-      setSpeakingCardId((cur) => (cur === cardId ? null : cur));
-    });
+    speakText(
+      formatTextForSpeech(text, vaaniLang),
+      vaaniLang,
+      () => {
+        setSpeakingCardId((cur) => (cur === cardId ? null : cur));
+      },
+      VAANI_RATE_NORMAL,
+      'dairy_shield'
+    );
   };
 
   // --- Chill-Clock Handlers ---
@@ -532,7 +547,13 @@ export function DairyShieldModal({
     void scheduleChillClockWarning(session, vaaniLang).catch(() => {});
     const state = computeChillCountdownState(session, vaaniLang);
     showTempToast(cs.chillStartedToast);
-    speakText(formatTextForSpeech(state.spokenSummary, vaaniLang), vaaniLang);
+    speakText(
+      formatTextForSpeech(state.spokenSummary, vaaniLang),
+      vaaniLang,
+      undefined,
+      VAANI_RATE_NORMAL,
+      'dairy_shield'
+    );
     onDataChanged?.();
   };
 
@@ -646,7 +667,13 @@ export function DairyShieldModal({
         await loadAll();
       }
       showTempToast(cs.gobarVisionSuccessToast);
-      speakText(formatTextForSpeech(evaluated.spokenSummary, vaaniLang), vaaniLang);
+      speakText(
+        formatTextForSpeech(evaluated.spokenSummary, vaaniLang),
+        vaaniLang,
+        undefined,
+        VAANI_RATE_NORMAL,
+        'dairy_shield'
+      );
     } catch {
       setAnalyzingDung(false);
       showTempToast(cs.gobarOfflineFallbackToast);
@@ -678,7 +705,13 @@ export function DairyShieldModal({
       );
       setLatestVisionResult(null);
       showTempToast(cs.gobarManualSavedToast);
-      speakText(formatTextForSpeech(evaluated.spokenSummary, vaaniLang), vaaniLang);
+      speakText(
+        formatTextForSpeech(evaluated.spokenSummary, vaaniLang),
+        vaaniLang,
+        undefined,
+        VAANI_RATE_NORMAL,
+        'dairy_shield'
+      );
       onDataChanged?.();
       await loadAll();
     } finally {
@@ -693,7 +726,13 @@ export function DairyShieldModal({
     setColostrumTimer(started);
     setClockTickMs(new Date(started.startedAtIso).getTime());
     showTempToast(cs.colostrumStartedToast);
-    speakText(formatTextForSpeech(`${cs.colostrumActiveTitle}. ${cs.colostrumRuleHint}`, vaaniLang), vaaniLang);
+    speakText(
+      formatTextForSpeech(`${cs.colostrumActiveTitle}. ${cs.colostrumRuleHint}`, vaaniLang),
+      vaaniLang,
+      undefined,
+      VAANI_RATE_NORMAL,
+      'dairy_shield'
+    );
   };
 
   const handleClearColostrum = async () => {
@@ -722,7 +761,13 @@ export function DairyShieldModal({
         workspaceId
       );
       showTempToast(cs.weightSavedToast);
-      speakText(formatTextForSpeech(schaefferPreview.spokenSummary, vaaniLang), vaaniLang);
+      speakText(
+        formatTextForSpeech(schaefferPreview.spokenSummary, vaaniLang),
+        vaaniLang,
+        undefined,
+        VAANI_RATE_NORMAL,
+        'dairy_shield'
+      );
       onDataChanged?.();
       await loadAll();
     } finally {
@@ -735,27 +780,29 @@ export function DairyShieldModal({
     setToast(msg);
   };
 
-  const applySpokenPour = useCallback(
-    (transcript: string) => {
-      const cmd = parseDairyVoiceCommand(transcript, vaaniLang);
-      if (cmd && cmd.kind === 'log_pour') {
-        setShift(cmd.shift);
-        setAnimalType(cmd.animalType);
-        setLitresText(String(cmd.litres));
-        if (cmd.fat > 0) setFatText(String(cmd.fat));
-        if (cmd.snf > 0) setSnfText(String(cmd.snf));
-        if (cmd.clr > 0) setClrText(String(cmd.clr));
-        if (cmd.ratePerLitre > 0) setRateText(String(cmd.ratePerLitre));
-        setErrorMsg('');
-      }
-    },
-    [vaaniLang]
-  );
+  const vaaniLangRef = useRef(vaaniLang);
+  useEffect(() => {
+    vaaniLangRef.current = vaaniLang;
+  }, [vaaniLang]);
+
+  const applySpokenPour = useCallback((transcript: string) => {
+    const cmd = parseDairyVoiceCommand(transcript, vaaniLangRef.current);
+    if (cmd && cmd.kind === 'log_pour') {
+      setShift(cmd.shift);
+      setAnimalType(cmd.animalType);
+      setLitresText(String(cmd.litres));
+      if (cmd.fat > 0) setFatText(String(cmd.fat));
+      if (cmd.snf > 0) setSnfText(String(cmd.snf));
+      if (cmd.clr > 0) setClrText(String(cmd.clr));
+      if (cmd.ratePerLitre > 0) setRateText(String(cmd.ratePerLitre));
+      setErrorMsg('');
+    }
+  }, []);
 
   const handleToggleSpeakPour = async () => {
     unlockWebAudio();
     if (listeningPour) {
-      stopVoiceListening();
+      stopVoiceListening('dairy_shield');
       setListeningPour(false);
       if (!pourProcessedRef.current && pourTranscriptRef.current.trim()) {
         pourProcessedRef.current = true;
@@ -771,7 +818,7 @@ export function DairyShieldModal({
     setListeningPour(true);
 
     await startVoiceListening(
-      vaaniLang,
+      vaaniLangRef.current,
       (transcript, isFinal) => {
         pourTranscriptRef.current = transcript;
         setPourInterim(transcript);
@@ -794,7 +841,8 @@ export function DairyShieldModal({
         setListeningPour(false);
         setPourInterim('');
         if (err) setErrorMsg(err);
-      }
+      },
+      { ownerId: 'dairy_shield' }
     );
   };
 
@@ -806,7 +854,13 @@ export function DairyShieldModal({
     }
     if (activeWithdrawalLocks.length > 0) {
       unlockWebAudio();
-      speakText(formatTextForSpeech(withdrawalWarningText, vaaniLang), vaaniLang);
+      speakText(
+        formatTextForSpeech(withdrawalWarningText, vaaniLang),
+        vaaniLang,
+        undefined,
+        VAANI_RATE_NORMAL,
+        'dairy_shield'
+      );
     }
     setSavingPour(true);
     setErrorMsg('');
@@ -1170,7 +1224,7 @@ export function DairyShieldModal({
   const handleListenDoctorAloud = () => {
     unlockWebAudio();
     if (speakingDoctor) {
-      stopSpeaking();
+      stopSpeaking('dairy_shield');
       setSpeakingDoctor(false);
       return;
     }
@@ -1181,18 +1235,23 @@ export function DairyShieldModal({
     ].filter(Boolean);
     const formatted = formatTextForSpeech(parts.join(' '), vaaniLang);
     setSpeakingDoctor(true);
-    speakText(formatted, vaaniLang, () => setSpeakingDoctor(false));
+    speakText(formatted, vaaniLang, () => setSpeakingDoctor(false), VAANI_RATE_NORMAL, 'dairy_shield');
   };
 
   const handleListenWithdrawalWarning = () => {
     if (!withdrawalWarningText) return;
     unlockWebAudio();
-    speakText(formatTextForSpeech(withdrawalWarningText, vaaniLang), vaaniLang);
+    speakText(
+      formatTextForSpeech(withdrawalWarningText, vaaniLang),
+      vaaniLang,
+      undefined,
+      VAANI_RATE_NORMAL,
+      'dairy_shield'
+    );
   };
 
   const handleClose = () => {
-    stopVoiceListening();
-    stopSpeaking();
+    stopAllVoiceActivity('dairy_shield');
     setListeningPour(false);
     setSpeakingDoctor(false);
     setSpeakingCardId(null);
@@ -1267,9 +1326,8 @@ export function DairyShieldModal({
           </View>
 
           {/* Sub-Tab Switcher */}
-          <ScrollView
-            horizontal
-            showsHorizontalScrollIndicator={false}
+          <PortableHorizontalBar
+            wrapOnDesktop
             style={styles.tabsScroll}
             contentContainerStyle={styles.tabsContent}
           >
@@ -1306,7 +1364,7 @@ export function DairyShieldModal({
                 </TouchableOpacity>
               );
             })}
-          </ScrollView>
+          </PortableHorizontalBar>
 
           <ScrollView
             style={styles.body}

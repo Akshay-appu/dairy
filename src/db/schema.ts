@@ -14,6 +14,9 @@ export * from './rateBookRepo';
 export * from './crateCustodyRepo';
 export * from './glutRadarRepo';
 export * from './dairyShieldRepo';
+export * from './customerHubRepo';
+export * from './wholesaleOrdersRepo';
+export * from './smartAlarmsRepo';
 
 // Sync bookkeeping columns shared by every syncable table:
 //   uuid         - stable cross-device identity; also the Firestore doc id
@@ -109,7 +112,7 @@ export type Harvest = {
   updatedAt: string;
 } & SyncColumns;
 
-const SCHEMA_VERSION = 23;
+const SCHEMA_VERSION = 27;
 
 // Every syncable table except farm_profile (singleton, no uuid/tombstone needed).
 const SYNCABLE_TABLES = ['plots', 'crops', 'diary_entries', 'finance_entries', 'harvests'] as const;
@@ -875,6 +878,119 @@ async function createFreshV8Schema(database: SQLite.SQLiteDatabase): Promise<voi
       created_at TEXT NOT NULL
     );
     CREATE INDEX IF NOT EXISTS idx_dairy_chill_sessions_ws_created ON dairy_chill_sessions(workspace_id, created_at DESC);
+
+    CREATE TABLE IF NOT EXISTS customer_milk_passbook (
+      id TEXT PRIMARY KEY,
+      owner_id TEXT,
+      workspace_id TEXT NOT NULL DEFAULT 'default',
+      entry_date TEXT NOT NULL,
+      morning_litres REAL NOT NULL DEFAULT 0,
+      evening_litres REAL NOT NULL DEFAULT 0,
+      rate_per_litre REAL NOT NULL DEFAULT 56,
+      skipped INTEGER NOT NULL DEFAULT 0,
+      vendor_name TEXT NOT NULL DEFAULT '',
+      notes TEXT NOT NULL DEFAULT '',
+      created_at TEXT NOT NULL,
+      updated_at TEXT NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS idx_customer_milk_passbook_ws_date ON customer_milk_passbook(workspace_id, entry_date DESC);
+
+    CREATE TABLE IF NOT EXISTS customer_kitchen_items (
+      id TEXT PRIMARY KEY,
+      owner_id TEXT,
+      workspace_id TEXT NOT NULL DEFAULT 'default',
+      crop_name TEXT NOT NULL,
+      qty_text TEXT NOT NULL DEFAULT '',
+      bought_date TEXT NOT NULL,
+      storage_mode TEXT NOT NULL DEFAULT 'room' CHECK (storage_mode IN ('room', 'fridge')),
+      shelf_days INTEGER NOT NULL DEFAULT 4,
+      status TEXT NOT NULL DEFAULT 'fresh' CHECK (status IN ('fresh', 'use_soon', 'used')),
+      created_at TEXT NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS idx_customer_kitchen_items_ws_date ON customer_kitchen_items(workspace_id, bought_date DESC, created_at DESC);
+
+    CREATE TABLE IF NOT EXISTS wholesale_suppliers (
+      id TEXT PRIMARY KEY,
+      owner_id TEXT,
+      workspace_id TEXT NOT NULL DEFAULT 'default',
+      contact_name TEXT NOT NULL,
+      company_name TEXT,
+      phone TEXT NOT NULL,
+      supplier_type TEXT NOT NULL DEFAULT 'company',
+      items_supplied TEXT,
+      upi_id TEXT,
+      notes TEXT,
+      created_at TEXT NOT NULL,
+      updated_at TEXT NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS idx_wholesale_suppliers_ws_name
+      ON wholesale_suppliers(workspace_id, contact_name);
+
+    CREATE TABLE IF NOT EXISTS wholesale_purchase_orders (
+      id TEXT PRIMARY KEY,
+      owner_id TEXT,
+      workspace_id TEXT NOT NULL DEFAULT 'default',
+      po_code TEXT NOT NULL,
+      supplier_id TEXT,
+      contact_name TEXT NOT NULL,
+      company_name TEXT,
+      phone TEXT NOT NULL,
+      items_json TEXT NOT NULL DEFAULT '[]',
+      expected_total REAL NOT NULL DEFAULT 0,
+      actual_total REAL,
+      paid_amount REAL NOT NULL DEFAULT 0,
+      status TEXT NOT NULL DEFAULT 'draft',
+      notes TEXT,
+      ordered_at TEXT NOT NULL,
+      received_at TEXT,
+      updated_at TEXT NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS idx_wholesale_po_ws_ordered
+      ON wholesale_purchase_orders(workspace_id, ordered_at DESC);
+
+    CREATE TABLE IF NOT EXISTS trade_relay_orders (
+      id TEXT PRIMARY KEY,
+      owner_id TEXT,
+      workspace_id TEXT NOT NULL DEFAULT 'default',
+      relay_code TEXT NOT NULL,
+      direction TEXT NOT NULL DEFAULT 'incoming',
+      channel_type TEXT NOT NULL DEFAULT 'customer_order',
+      counterparty_role TEXT NOT NULL DEFAULT 'customer',
+      counterparty_name TEXT NOT NULL,
+      counterparty_company TEXT,
+      counterparty_phone TEXT,
+      items_json TEXT NOT NULL DEFAULT '[]',
+      estimated_total REAL NOT NULL DEFAULT 0,
+      phi_safe_badge INTEGER NOT NULL DEFAULT 0,
+      status TEXT NOT NULL DEFAULT 'new',
+      notes TEXT,
+      created_at TEXT NOT NULL,
+      updated_at TEXT NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS idx_trade_relay_orders_ws_created
+      ON trade_relay_orders(workspace_id, created_at DESC);
+
+    CREATE TABLE IF NOT EXISTS smart_alarms (
+      id TEXT PRIMARY KEY,
+      owner_id TEXT,
+      workspace_id TEXT NOT NULL DEFAULT 'default',
+      role_scope TEXT NOT NULL DEFAULT 'all',
+      category TEXT NOT NULL DEFAULT 'custom',
+      title TEXT NOT NULL,
+      voice_message TEXT NOT NULL DEFAULT '',
+      trigger_time_hhmm TEXT NOT NULL DEFAULT '08:00',
+      trigger_date TEXT,
+      repeat_daily INTEGER NOT NULL DEFAULT 1,
+      enabled INTEGER NOT NULL DEFAULT 1,
+      ringtone_id TEXT NOT NULL DEFAULT 'temple_bell',
+      notification_id TEXT,
+      linked_entity_type TEXT,
+      linked_entity_id TEXT,
+      created_at TEXT NOT NULL,
+      updated_at TEXT NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS idx_smart_alarms_ws_role
+      ON smart_alarms(workspace_id, role_scope, trigger_time_hhmm);
   `);
 
   const now = new Date().toISOString();
@@ -1514,6 +1630,145 @@ async function migrateToV23(database: SQLite.SQLiteDatabase): Promise<void> {
   `);
 }
 
+async function migrateToV24(database: SQLite.SQLiteDatabase): Promise<void> {
+  await database.execAsync(`
+    CREATE TABLE IF NOT EXISTS customer_milk_passbook (
+      id TEXT PRIMARY KEY,
+      owner_id TEXT,
+      workspace_id TEXT NOT NULL DEFAULT 'default',
+      entry_date TEXT NOT NULL,
+      morning_litres REAL NOT NULL DEFAULT 0,
+      evening_litres REAL NOT NULL DEFAULT 0,
+      rate_per_litre REAL NOT NULL DEFAULT 56,
+      skipped INTEGER NOT NULL DEFAULT 0,
+      vendor_name TEXT NOT NULL DEFAULT '',
+      notes TEXT NOT NULL DEFAULT '',
+      created_at TEXT NOT NULL,
+      updated_at TEXT NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS idx_customer_milk_passbook_ws_date ON customer_milk_passbook(workspace_id, entry_date DESC);
+
+    CREATE TABLE IF NOT EXISTS customer_kitchen_items (
+      id TEXT PRIMARY KEY,
+      owner_id TEXT,
+      workspace_id TEXT NOT NULL DEFAULT 'default',
+      crop_name TEXT NOT NULL,
+      qty_text TEXT NOT NULL DEFAULT '',
+      bought_date TEXT NOT NULL,
+      storage_mode TEXT NOT NULL DEFAULT 'room' CHECK (storage_mode IN ('room', 'fridge')),
+      shelf_days INTEGER NOT NULL DEFAULT 4,
+      status TEXT NOT NULL DEFAULT 'fresh' CHECK (status IN ('fresh', 'use_soon', 'used')),
+      created_at TEXT NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS idx_customer_kitchen_items_ws_date ON customer_kitchen_items(workspace_id, bought_date DESC, created_at DESC);
+  `);
+}
+
+async function migrateToV25(database: SQLite.SQLiteDatabase): Promise<void> {
+  await database.execAsync(`
+    CREATE TABLE IF NOT EXISTS wholesale_suppliers (
+      id TEXT PRIMARY KEY,
+      owner_id TEXT,
+      workspace_id TEXT NOT NULL DEFAULT 'default',
+      contact_name TEXT NOT NULL,
+      company_name TEXT,
+      phone TEXT NOT NULL,
+      supplier_type TEXT NOT NULL DEFAULT 'company',
+      items_supplied TEXT,
+      upi_id TEXT,
+      notes TEXT,
+      created_at TEXT NOT NULL,
+      updated_at TEXT NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS idx_wholesale_suppliers_ws_name
+      ON wholesale_suppliers(workspace_id, contact_name);
+
+    CREATE TABLE IF NOT EXISTS wholesale_purchase_orders (
+      id TEXT PRIMARY KEY,
+      owner_id TEXT,
+      workspace_id TEXT NOT NULL DEFAULT 'default',
+      po_code TEXT NOT NULL,
+      supplier_id TEXT,
+      contact_name TEXT NOT NULL,
+      company_name TEXT,
+      phone TEXT NOT NULL,
+      items_json TEXT NOT NULL DEFAULT '[]',
+      expected_total REAL NOT NULL DEFAULT 0,
+      actual_total REAL,
+      paid_amount REAL NOT NULL DEFAULT 0,
+      status TEXT NOT NULL DEFAULT 'draft',
+      notes TEXT,
+      ordered_at TEXT NOT NULL,
+      received_at TEXT,
+      updated_at TEXT NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS idx_wholesale_po_ws_ordered
+      ON wholesale_purchase_orders(workspace_id, ordered_at DESC);
+
+    CREATE TABLE IF NOT EXISTS trade_relay_orders (
+      id TEXT PRIMARY KEY,
+      owner_id TEXT,
+      workspace_id TEXT NOT NULL DEFAULT 'default',
+      relay_code TEXT NOT NULL,
+      direction TEXT NOT NULL DEFAULT 'incoming',
+      channel_type TEXT NOT NULL DEFAULT 'customer_order',
+      counterparty_role TEXT NOT NULL DEFAULT 'customer',
+      counterparty_name TEXT NOT NULL,
+      counterparty_company TEXT,
+      counterparty_phone TEXT,
+      items_json TEXT NOT NULL DEFAULT '[]',
+      estimated_total REAL NOT NULL DEFAULT 0,
+      phi_safe_badge INTEGER NOT NULL DEFAULT 0,
+      status TEXT NOT NULL DEFAULT 'new',
+      notes TEXT,
+      created_at TEXT NOT NULL,
+      updated_at TEXT NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS idx_trade_relay_orders_ws_created
+      ON trade_relay_orders(workspace_id, created_at DESC);
+  `);
+}
+
+async function migrateToV26(database: SQLite.SQLiteDatabase): Promise<void> {
+  await database.execAsync(`
+    CREATE TABLE IF NOT EXISTS smart_alarms (
+      id TEXT PRIMARY KEY,
+      owner_id TEXT,
+      workspace_id TEXT NOT NULL DEFAULT 'default',
+      role_scope TEXT NOT NULL DEFAULT 'all',
+      category TEXT NOT NULL DEFAULT 'custom',
+      title TEXT NOT NULL,
+      voice_message TEXT NOT NULL DEFAULT '',
+      trigger_time_hhmm TEXT NOT NULL DEFAULT '08:00',
+      trigger_date TEXT,
+      repeat_daily INTEGER NOT NULL DEFAULT 1,
+      enabled INTEGER NOT NULL DEFAULT 1,
+      ringtone_id TEXT NOT NULL DEFAULT 'temple_bell',
+      notification_id TEXT,
+      linked_entity_type TEXT,
+      linked_entity_id TEXT,
+      created_at TEXT NOT NULL,
+      updated_at TEXT NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS idx_smart_alarms_ws_role
+      ON smart_alarms(workspace_id, role_scope, trigger_time_hhmm);
+  `);
+}
+
+async function migrateToV27(database: SQLite.SQLiteDatabase): Promise<void> {
+  const hasTable = await tableExists(database, 'smart_alarms');
+  if (!hasTable) {
+    await migrateToV26(database);
+    return;
+  }
+  const hasRingtone = await columnExists(database, 'smart_alarms', 'ringtone_id');
+  if (!hasRingtone) {
+    await database.execAsync(
+      `ALTER TABLE smart_alarms ADD COLUMN ringtone_id TEXT NOT NULL DEFAULT 'temple_bell'`
+    );
+  }
+}
+
 function sleep(ms: number): Promise<void> {
   return new Promise(resolve => setTimeout(resolve, ms));
 }
@@ -1611,6 +1866,26 @@ async function openAndMigrateDatabase(dbName: string): Promise<SQLite.SQLiteData
         !hasCalvingDate
       ) {
         await migrateToV23(database);
+      }
+      const hasCustomerMilk = await tableExists(database, 'customer_milk_passbook');
+      const hasCustomerKitchen = await tableExists(database, 'customer_kitchen_items');
+      if (!hasCustomerMilk || !hasCustomerKitchen) {
+        await migrateToV24(database);
+      }
+      const hasWholesaleSuppliers = await tableExists(database, 'wholesale_suppliers');
+      const hasWholesalePos = await tableExists(database, 'wholesale_purchase_orders');
+      const hasTradeRelayOrders = await tableExists(database, 'trade_relay_orders');
+      if (!hasWholesaleSuppliers || !hasWholesalePos || !hasTradeRelayOrders) {
+        await migrateToV25(database);
+      }
+      const hasSmartAlarms = await tableExists(database, 'smart_alarms');
+      if (!hasSmartAlarms) {
+        await migrateToV26(database);
+      } else {
+        const hasAlarmRingtone = await columnExists(database, 'smart_alarms', 'ringtone_id');
+        if (!hasAlarmRingtone) {
+          await migrateToV27(database);
+        }
       }
     }
     return database;
@@ -1727,6 +2002,21 @@ async function openAndMigrateDatabase(dbName: string): Promise<SQLite.SQLiteData
   }
   if (version < 23) {
     await migrateToV23(database);
+    version = 23;
+  }
+  if (version < 24) {
+    await migrateToV24(database);
+    version = 24;
+  }
+  if (version < 25) {
+    await migrateToV25(database);
+    version = 25;
+  }
+  if (version < 26) {
+    await migrateToV26(database);
+  }
+  if (version < 27) {
+    await migrateToV27(database);
   }
 
   await database.execAsync(`PRAGMA user_version = ${SCHEMA_VERSION}`);

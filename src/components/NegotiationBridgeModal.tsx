@@ -13,6 +13,7 @@ import {
 import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import * as SQLite from 'expo-sqlite';
+import { PortableHorizontalBar } from './PortableHorizontalBar';
 import { notifyDataChanged } from '../db/dataChangeBus';
 import { addFinanceEntry } from '../db/financeRepo';
 import { GREEN, INK, LIGHT_GREEN, MUTED } from '../theme';
@@ -29,9 +30,12 @@ import {
   translateTradeUtteranceAsync,
   updateDealState,
 } from '../vaani/negotiationBridge';
+import { formatTextForSpeech } from '../vaani/ttsFormatter';
 import { VaaniLang, VaaniLocation } from '../vaani/types';
 import { localizeCropByNameOrId, localizeUnitWord } from '../vaani/vaaniI18n';
 import {
+  POST_TTS_ECHO_GUARD_MS,
+  stopAllVoiceActivity,
   unlockWebAudio,
   useVaaniVoice,
   VAANI_RATE_NORMAL,
@@ -81,6 +85,9 @@ interface BridgeModalStrings {
   sampleSellerOffer: string;
   sampleBuyerCounter: string;
   sampleAccept: string;
+  autoRelayOn: string;
+  autoRelayOff: string;
+  autoRelayHint: string;
 }
 
 const MODAL_STRINGS: Record<VaaniLang, BridgeModalStrings> = {
@@ -116,6 +123,9 @@ const MODAL_STRINGS: Record<VaaniLang, BridgeModalStrings> = {
     sampleSellerOffer: '40 crates tomato 450 final',
     sampleBuyerCounter: '40 crates tomato 420',
     sampleAccept: 'Ok deal confirmed 440',
+    autoRelayOn: 'Auto-Relay: ON',
+    autoRelayOff: 'Auto-Relay: OFF',
+    autoRelayHint: 'Auto-switches mic to the other side after speaking',
   },
   'kn-IN': {
     title: 'ಗಡಿ-ಮಂಡಿ ವ್ಯಾಪಾರ ಸೇತುವೆ',
@@ -146,9 +156,12 @@ const MODAL_STRINGS: Record<VaaniLang, BridgeModalStrings> = {
     sharedToast: 'ದ್ವಿಭಾಷಾ ವ್ಯಾಪಾರ ಸ್ಲಿಪ್ ಹಂಚಿಕೊಳ್ಳಲು ಸಿದ್ಧವಾಗಿದೆ.',
     savedToast: 'ಒಪ್ಪಿದ ವ್ಯಾಪಾರ ಹಣಕಾಸು ದಾಖಲೆಯಲ್ಲಿ ಉಳಿಸಲಾಗಿದೆ.',
     noDealToast: 'ಮೊದಲು ಪ್ರಮಾಣ ಮತ್ತು ದರವನ್ನು ಸೇರಿಸಿ.',
-    sampleSellerOffer: '40 crates tomato 450 final',
-    sampleBuyerCounter: '40 crates tomato 420',
-    sampleAccept: 'Ok deal confirmed 440',
+    sampleSellerOffer: '40 ಕ್ರೇಟ್ ಟೊಮೆಟೊ 450 ಫೈನಲ್',
+    sampleBuyerCounter: '40 ಕ್ರೇಟ್ ಟೊಮೆಟೊ 420',
+    sampleAccept: 'ಸರಿ ಡೀಲ್ ಪಕ್ಕಾ 440',
+    autoRelayOn: 'ಆಟೋ-ರಿಲೇ: ಆನ್',
+    autoRelayOff: 'ಆಟೋ-ರಿಲೇ: ಆಫ್',
+    autoRelayHint: 'ಅನುವಾದ ಹೇಳಿದ ನಂತರ ಇನ್ನೊಬ್ಬರ ಮೈಕ್ ತಾನಾಗಿಯೇ ತೆರೆಯುತ್ತದೆ',
   },
   'kn-en': {
     title: 'Border-Mandi Trade Bridge',
@@ -182,6 +195,9 @@ const MODAL_STRINGS: Record<VaaniLang, BridgeModalStrings> = {
     sampleSellerOffer: '40 crates tomato 450 final',
     sampleBuyerCounter: '40 crates tomato 420',
     sampleAccept: 'Ok deal confirmed 440',
+    autoRelayOn: 'Auto-Relay: ON',
+    autoRelayOff: 'Auto-Relay: OFF',
+    autoRelayHint: 'Translation aadamele innobbara mic automatic open aagutte',
   },
   'te-IN': {
     title: 'సరిహద్దు మండీ ట్రేడ్ బ్రిడ్జ్',
@@ -212,9 +228,12 @@ const MODAL_STRINGS: Record<VaaniLang, BridgeModalStrings> = {
     sharedToast: 'ద్విభాషా డీల్ స్లిప్ షేర్ చేయడానికి సిద్ధం.',
     savedToast: 'డీల్ ఫైనాన్స్ లెడ్జర్‌లో సేవ్ అయింది.',
     noDealToast: 'ముందుగా పరిమాణం మరియు ధర నమోదు చేయండి.',
-    sampleSellerOffer: '40 crates tomato 450 final',
-    sampleBuyerCounter: '40 crates tomato 420',
-    sampleAccept: 'Ok deal confirmed 440',
+    sampleSellerOffer: '40 క్రేట్లు టమాటా 450 ఫైనల్',
+    sampleBuyerCounter: '40 క్రేట్లు టమాటా 420',
+    sampleAccept: 'సరే డీల్ ఖాయం 440',
+    autoRelayOn: 'ఆటో-రిలే: ఆన్',
+    autoRelayOff: 'ఆటో-రిలే: ఆఫ్',
+    autoRelayHint: 'అనువాదం వినిపించిన తర్వాత అవతలి వైపు మైక్ ఆటోమేటిక్‌గా తెరుచుకుంటుంది',
   },
   'ta-IN': {
     title: 'எல்லை-மண்டி வர்த்தக பாலம்',
@@ -245,9 +264,12 @@ const MODAL_STRINGS: Record<VaaniLang, BridgeModalStrings> = {
     sharedToast: 'இருமொழி ஒப்பந்த சீட்டு பகிரத் தயார்.',
     savedToast: 'ஒப்பந்தம் நிதிப் பதிவில் சேமிக்கப்பட்டது.',
     noDealToast: 'முதலில் அளவு மற்றும் விலையைச் சேர்க்கவும்.',
-    sampleSellerOffer: '40 crates tomato 450 final',
-    sampleBuyerCounter: '40 crates tomato 420',
-    sampleAccept: 'Ok deal confirmed 440',
+    sampleSellerOffer: '40 கிரேட் தக்காளி 450 ஃபைனல்',
+    sampleBuyerCounter: '40 கிரேட் தக்காளி 420',
+    sampleAccept: 'சரி டீல் உறுதி 440',
+    autoRelayOn: 'ஆட்டோ-ரிலே: ஆன்',
+    autoRelayOff: 'ஆட்டோ-ரிலே: ஆஃப்',
+    autoRelayHint: 'மொழிபெயர்ப்பு முடிந்ததும் எதிர் தரப்பு மைக் தானாகத் திறக்கும்',
   },
   'ml-IN': {
     title: 'അതിർത്തി മണ്ടി ട്രേഡ് ബ്രിഡ്ജ്',
@@ -278,9 +300,12 @@ const MODAL_STRINGS: Record<VaaniLang, BridgeModalStrings> = {
     sharedToast: 'ദ്വിഭാഷാ ഡീൽ സ്ലിപ്പ് പങ്കിടാൻ തയ്യാർ.',
     savedToast: 'ഡീൽ ഫിനാൻസ് ലെഡ്ജറിൽ സേവ് ചെയ്തു.',
     noDealToast: 'ആദ്യം അളവും വിലയും നൽകുക.',
-    sampleSellerOffer: '40 crates tomato 450 final',
-    sampleBuyerCounter: '40 crates tomato 420',
-    sampleAccept: 'Ok deal confirmed 440',
+    sampleSellerOffer: '40 ക്രേറ്റ് തക്കാളി 450 ഫൈനൽ',
+    sampleBuyerCounter: '40 ക്രേറ്റ് തക്കാളി 420',
+    sampleAccept: 'ശരി ഡീൽ ഉറപ്പിച്ചു 440',
+    autoRelayOn: 'ഓട്ടോ-റിലേ: ഓൺ',
+    autoRelayOff: 'ഓട്ടോ-റിലേ: ഓഫ്',
+    autoRelayHint: 'വിവർത്തനം കേൾപ്പിച്ച ശേഷം മറുഭാഗത്തെ മൈക്ക് സ്വയം തുറക്കും',
   },
   'hi-IN': {
     title: 'बॉर्डर-मंडी ट्रेड ब्रिज',
@@ -311,9 +336,12 @@ const MODAL_STRINGS: Record<VaaniLang, BridgeModalStrings> = {
     sharedToast: 'दो-भाषा सौदा पर्ची शेयर के लिए तैयार है।',
     savedToast: 'सौदा फाइनेंस लेजर में सेव हो गया।',
     noDealToast: 'पहले मात्रा और भाव दर्ज करें।',
-    sampleSellerOffer: '40 crates tomato 450 final',
-    sampleBuyerCounter: '40 crates tomato 420',
-    sampleAccept: 'Ok deal confirmed 440',
+    sampleSellerOffer: '40 क्रेट टमाटर 450 फाइनल',
+    sampleBuyerCounter: '40 क्रेट टमाटर 420',
+    sampleAccept: 'ठीक है सौदा पक्का 440',
+    autoRelayOn: 'ऑटो-रिले: चालू',
+    autoRelayOff: 'ऑटो-रिले: बंद',
+    autoRelayHint: 'अनुवाद सुनाने के बाद दूसरे पक्ष का माइक अपने-आप खुल जाएगा',
   },
 };
 
@@ -363,8 +391,12 @@ export function NegotiationBridgeModal({
   const [isTranslating, setIsTranslating] = useState(false);
   const [savingFinance, setSavingFinance] = useState(false);
   const [dealSavedToFinance, setDealSavedToFinance] = useState(false);
+  const [autoRelay, setAutoRelay] = useState(false);
   const [toast, setToast] = useState<string>('');
 
+  const visibleRef = useRef(visible);
+  const autoRelayRef = useRef(false);
+  const autoRelayTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const activeSpeakerRef = useRef<NegotiationSpeaker>('seller');
   const sellerLangRef = useRef<VaaniLang>(sellerLang);
   const buyerLangRef = useRef<VaaniLang>(buyerLang);
@@ -376,6 +408,13 @@ export function NegotiationBridgeModal({
     async () => {}
   );
 
+  const clearAutoRelayTimer = useCallback(() => {
+    if (autoRelayTimerRef.current) {
+      clearTimeout(autoRelayTimerRef.current);
+      autoRelayTimerRef.current = null;
+    }
+  }, []);
+
   // Sync languages cleanly when modal opens
   const [prevOpenKey, setPrevOpenKey] = useState<string | null>(null);
   const openKey = visible ? `open::${uiLang}::${initialBuyerLang ?? ''}` : null;
@@ -386,6 +425,28 @@ export function NegotiationBridgeModal({
       setBuyerLang(initialBuyerLang || defaultBuyerLangFor(uiLang));
     }
   }
+
+  useEffect(() => {
+    visibleRef.current = visible;
+    if (!visible) {
+      clearAutoRelayTimer();
+      stopAllVoiceActivity('trade_bridge');
+    }
+  }, [clearAutoRelayTimer, visible]);
+
+  useEffect(() => {
+    return () => {
+      clearAutoRelayTimer();
+      stopAllVoiceActivity('trade_bridge');
+    };
+  }, [clearAutoRelayTimer]);
+
+  useEffect(() => {
+    autoRelayRef.current = autoRelay;
+    if (!autoRelay) {
+      clearAutoRelayTimer();
+    }
+  }, [autoRelay, clearAutoRelayTimer]);
 
   useEffect(() => {
     sellerLangRef.current = sellerLang;
@@ -407,6 +468,7 @@ export function NegotiationBridgeModal({
   }, []);
 
   const voice = useVaaniVoice({
+    ownerId: 'trade_bridge',
     lang: activeSpeaker === 'seller' ? sellerLang : buyerLang,
     speechRate: VAANI_RATE_NORMAL,
     liveTalkActive: false,
@@ -430,6 +492,7 @@ export function NegotiationBridgeModal({
         return;
       }
       lastSubmissionRef.current = { key: dedupeKey, at: now };
+      clearAutoRelayTimer();
 
       const sourceLang = speaker === 'seller' ? sellerLangRef.current : buyerLangRef.current;
       const targetLang = speaker === 'seller' ? buyerLangRef.current : sellerLangRef.current;
@@ -447,6 +510,7 @@ export function NegotiationBridgeModal({
           sourceLang,
           targetLang
         );
+        if (!visibleRef.current) return;
 
         const turnId = `bridge-${Date.now()}-${turnSeqRef.current++}`;
         const ts = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
@@ -465,12 +529,36 @@ export function NegotiationBridgeModal({
         setTurns((prev) => [...prev, nextTurn]);
         requestAnimationFrame(() => scrollRef.current?.scrollToEnd({ animated: true }));
 
-        voice.speakMessage(turnId, spokenTargetText, targetLang, VAANI_RATE_NORMAL);
+        const formattedSpeech = formatTextForSpeech(spokenTargetText, targetLang);
+        const nextSpeaker: NegotiationSpeaker = speaker === 'seller' ? 'buyer' : 'seller';
+
+        voice.speakMessage(
+          turnId,
+          formattedSpeech,
+          targetLang,
+          VAANI_RATE_NORMAL,
+          () => {
+            if (!visibleRef.current || !autoRelayRef.current || nextDeal.status === 'locked') {
+              return;
+            }
+            clearAutoRelayTimer();
+            autoRelayTimerRef.current = setTimeout(() => {
+              autoRelayTimerRef.current = null;
+              if (!visibleRef.current || !autoRelayRef.current) return;
+              const nextMicLang =
+                nextSpeaker === 'seller' ? sellerLangRef.current : buyerLangRef.current;
+              activeSpeakerRef.current = nextSpeaker;
+              setActiveSpeaker(nextSpeaker);
+              void voice.startListening(nextMicLang, true);
+            }, POST_TTS_ECHO_GUARD_MS);
+          },
+          false
+        );
       } finally {
         setIsTranslating(false);
       }
     },
-    [voice]
+    [clearAutoRelayTimer, voice]
   );
 
   useEffect(() => {
@@ -480,6 +568,7 @@ export function NegotiationBridgeModal({
   const handleMicPress = useCallback(
     (speaker: NegotiationSpeaker) => {
       unlockWebAudio();
+      clearAutoRelayTimer();
       const targetMicLang = speaker === 'seller' ? sellerLangRef.current : buyerLangRef.current;
       if (voice.isListening && activeSpeakerRef.current === speaker) {
         voice.stopListening();
@@ -491,9 +580,9 @@ export function NegotiationBridgeModal({
       lastSubmissionRef.current = { key: '', at: 0 };
       activeSpeakerRef.current = speaker;
       setActiveSpeaker(speaker);
-      void voice.startListening(targetMicLang);
+      void voice.startListening(targetMicLang, false);
     },
-    [voice]
+    [clearAutoRelayTimer, voice]
   );
 
   const handleSwapLanguages = useCallback(() => {
@@ -504,6 +593,7 @@ export function NegotiationBridgeModal({
   }, []);
 
   const handleReset = useCallback(() => {
+    clearAutoRelayTimer();
     voice.stopAudio();
     voice.stopListening();
     dealRef.current = INITIAL_DEAL_STATE;
@@ -511,7 +601,7 @@ export function NegotiationBridgeModal({
     setTurns([]);
     setDealSavedToFinance(false);
     setDraftText('');
-  }, [voice]);
+  }, [clearAutoRelayTimer, voice]);
 
   const handleLockAndShare = useCallback(async () => {
     unlockWebAudio();
@@ -611,8 +701,8 @@ export function NegotiationBridgeModal({
       visible={visible}
       animationType="slide"
       onRequestClose={() => {
-        voice.stopAudio();
-        voice.stopListening();
+        clearAutoRelayTimer();
+        stopAllVoiceActivity('trade_bridge');
         onClose();
       }}
     >
@@ -646,8 +736,8 @@ export function NegotiationBridgeModal({
           <TouchableOpacity
             style={styles.headerBtn}
             onPress={() => {
-              voice.stopAudio();
-              voice.stopListening();
+              clearAutoRelayTimer();
+              stopAllVoiceActivity('trade_bridge');
               onClose();
             }}
             accessibilityRole="button"
@@ -657,11 +747,42 @@ export function NegotiationBridgeModal({
           </TouchableOpacity>
         </View>
 
+        {/* Real-Time Auto-Relay Bar */}
+        <View style={styles.relayBar}>
+          <TouchableOpacity
+            style={[styles.relayPill, autoRelay && styles.relayPillActive]}
+            onPress={() => {
+              unlockWebAudio();
+              setAutoRelay((prev) => {
+                const next = !prev;
+                if (!next) {
+                  clearAutoRelayTimer();
+                }
+                return next;
+              });
+            }}
+            accessibilityRole="switch"
+            accessibilityState={{ checked: autoRelay }}
+          >
+            <Ionicons
+              name={autoRelay ? 'radio' : 'radio-outline'}
+              size={14}
+              color={autoRelay ? '#FFFFFF' : PRIMARY_GREEN}
+            />
+            <Text style={[styles.relayPillText, autoRelay && { color: '#FFFFFF' }]}>
+              {autoRelay ? s.autoRelayOn : s.autoRelayOff}
+            </Text>
+          </TouchableOpacity>
+          <Text style={styles.relayHint} numberOfLines={1}>
+            {s.autoRelayHint}
+          </Text>
+        </View>
+
         {/* Dual Language Picker Bar (Seller ↔ Buyer) */}
         <View style={styles.langBar}>
           <View style={styles.langSide}>
             <Text style={styles.langSideLabel}>{s.sellerLabel}</Text>
-            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.langRow}>
+            <PortableHorizontalBar wrapOnDesktop contentContainerStyle={styles.langRow}>
               {LANG_OPTIONS.map((code) => {
                 const active = sellerLang === code;
                 return (
@@ -676,7 +797,7 @@ export function NegotiationBridgeModal({
                   </TouchableOpacity>
                 );
               })}
-            </ScrollView>
+            </PortableHorizontalBar>
           </View>
 
           <TouchableOpacity
@@ -690,7 +811,7 @@ export function NegotiationBridgeModal({
 
           <View style={styles.langSide}>
             <Text style={[styles.langSideLabel, { color: BUYER_BLUE }]}>{s.buyerLabel}</Text>
-            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.langRow}>
+            <PortableHorizontalBar wrapOnDesktop contentContainerStyle={styles.langRow}>
               {LANG_OPTIONS.map((code) => {
                 const active = buyerLang === code;
                 return (
@@ -705,7 +826,7 @@ export function NegotiationBridgeModal({
                   </TouchableOpacity>
                 );
               })}
-            </ScrollView>
+            </PortableHorizontalBar>
           </View>
         </View>
 
@@ -844,12 +965,13 @@ export function NegotiationBridgeModal({
                     ]}
                     onPress={() => {
                       unlockWebAudio();
+                      clearAutoRelayTimer();
                       if (isSpeakingThis) {
                         voice.stopAudio();
                       } else {
                         voice.speakMessage(
                           turn.id,
-                          turn.spokenTargetText,
+                          formatTextForSpeech(turn.spokenTargetText, turn.targetLang),
                           turn.targetLang,
                           VAANI_RATE_NORMAL
                         );
@@ -1438,5 +1560,40 @@ const styles = StyleSheet.create({
     fontSize: 12,
     fontWeight: '800',
     color: '#FFFFFF',
+  },
+  relayBar: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    backgroundColor: '#EAF4EC',
+    borderBottomWidth: 1,
+    borderBottomColor: '#D6E7D9',
+  },
+  relayPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: 14,
+    borderWidth: 1,
+    borderColor: PRIMARY_GREEN,
+    backgroundColor: '#FFFFFF',
+  },
+  relayPillActive: {
+    backgroundColor: PRIMARY_GREEN,
+  },
+  relayPillText: {
+    fontSize: 11,
+    fontWeight: '800',
+    color: PRIMARY_GREEN,
+  },
+  relayHint: {
+    flex: 1,
+    fontSize: 11,
+    color: '#3F5A45',
+    fontWeight: '600',
   },
 });

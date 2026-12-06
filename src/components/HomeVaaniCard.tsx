@@ -41,7 +41,9 @@ import {
   processVaaniQuery,
   processVaaniQueryInExactLanguage,
 } from '../vaani/vaaniController';
+import { formatTextForSpeech } from '../vaani/ttsFormatter';
 import {
+  stopAllVoiceActivity,
   unlockWebAudio,
   useVaaniVoice,
   VAANI_RATE_NORMAL,
@@ -267,6 +269,7 @@ export function HomeVaaniCard({
   }, []);
 
   const voice = useVaaniVoice({
+    ownerId: 'home_vaani',
     lang: activeLang,
     speechRate: VAANI_RATE_NORMAL,
     liveTalkActive: false,
@@ -324,7 +327,7 @@ export function HomeVaaniCard({
 
         voice.speakMessage(
           `home-vaani-${Date.now()}`,
-          reply.spokenText || reply.text,
+          formatTextForSpeech(reply.spokenText || reply.text, replyLang),
           replyLang,
           VAANI_RATE_NORMAL
         );
@@ -382,7 +385,7 @@ export function HomeVaaniCard({
       onDataSaved?.();
       voice.speakMessage(
         `home-saved-${Date.now()}`,
-        copyUi.savedDone,
+        formatTextForSpeech(copyUi.savedDone, lastAnswerLang),
         lastAnswerLang,
         VAANI_RATE_NORMAL
       );
@@ -503,7 +506,7 @@ export function HomeVaaniCard({
                 } else {
                   voice.speakMessage(
                     `home-replay-${Date.now()}`,
-                    lastAnswer,
+                    formatTextForSpeech(lastAnswer, lastAnswerLang),
                     lastAnswerLang,
                     VAANI_RATE_NORMAL
                   );
@@ -590,6 +593,7 @@ export function HomeVaaniCard({
           style={styles.openFullBtn}
           onPress={() => {
             unlockWebAudio();
+            stopAllVoiceActivity('home_vaani');
             onOpenFullVaani();
           }}
           accessibilityRole="button"
