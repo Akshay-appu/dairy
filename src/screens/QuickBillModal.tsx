@@ -29,6 +29,7 @@ import { FormField, VoiceTextInput } from '../components/FormField';
 import { FreshStockShareModal } from '../components/FreshStockShareModal';
 import { GallaSummaryModal } from '../components/GallaSummaryModal';
 import { OwnerLockModal } from '../components/OwnerLockModal';
+import { PortableHorizontalBar } from '../components/PortableHorizontalBar';
 import { getRateBookUnitLabel, RateBookModal } from '../components/RateBookModal';
 import {
   createCustomerBill,
@@ -80,6 +81,15 @@ import {
 } from '../utils/billing';
 import { formatINR, formatShortDate, parseAmount } from '../utils/format';
 import {
+  detectSmartMeasureUnit,
+  getItemMeasureUiStrings,
+  getMeasureLangBadge,
+  getNextMeasureLang,
+  ITEM_MEASURE_UNITS,
+  parseSpokenMeasure,
+  type ItemMeasureUnit,
+} from '../utils/itemMeasureHelper';
+import {
   buildReadySlipSpeechText,
   buildReadySlipWhatsAppText,
   fromRateBookUnit,
@@ -94,6 +104,7 @@ import {
 import { shareTextMessage } from '../utils/share';
 import { uuidv4 } from '../utils/uuid';
 import { formatTextForSpeech } from '../vaani/ttsFormatter';
+import type { VaaniLang } from '../vaani/types';
 import {
   registerVoiceOwnerYield,
   speakText,
@@ -108,28 +119,38 @@ import {
 type BillRowDraft = {
   key: string;
   name: string;
+  quantity?: number | null;
   qtyText: string;
   priceText: string;
   rateBookItemId?: string | null;
   unitRate?: number | null;
   unitCostPrice?: number | null;
   unit?: RateBookUnit | null;
+  measureUnit: ItemMeasureUnit;
+  unitManuallySet?: boolean;
+  showMeasureBox: boolean;
+  measureLang?: VaaniLang;
   slipUnit?: ReadySlipUnit | null;
   canonicalEn?: string | null;
 };
 
 type RecentBillsTab = 'all' | 'dues' | 'bags';
 
-function makeEmptyRow(name: string = ''): BillRowDraft {
+function makeEmptyRow(name: string = '', defaultLang?: VaaniLang): BillRowDraft {
   return {
     key: uuidv4(),
     name,
+    quantity: 1,
     qtyText: '1',
     priceText: '',
     rateBookItemId: null,
     unitRate: null,
     unitCostPrice: null,
     unit: null,
+    measureUnit: detectSmartMeasureUnit(name),
+    unitManuallySet: false,
+    showMeasureBox: true,
+    measureLang: defaultLang,
   };
 }
 
@@ -185,6 +206,7 @@ export function QuickBillModal({
   );
   const { vaaniLang } = useActiveLanguage();
   const slipUi = getReadySlipUiStrings(vaaniLang);
+  const measureUi = getItemMeasureUiStrings(vaaniLang);
   const pinUi = getPincodeUiStrings(vaaniLang);
   const locale = getSpeechLocale(language);
   const shopIdentity = resolveShopIdentity(farmProfile, workspaceName);
@@ -195,7 +217,12 @@ export function QuickBillModal({
   const [pinLookupInfo, setPinLookupInfo] = useState<IndianPincodeInfo | null>(null);
   const [dismissedPin, setDismissedPin] = useState<string | null>(null);
   const [activeBillCustomerPhone, setActiveBillCustomerPhone] = useState('');
-  const [rows, setRows] = useState<BillRowDraft[]>(() => [makeEmptyRow()]);
+  const [rows, setRows] = useState<BillRowDraft[]>(() => [makeEmptyRow('', vaaniLang)]);
+  const [listeningMeasureRowKey, setListeningMeasureRowKey] = useState<string | null>(null);
+  const [measureInterimText, setMeasureInterimText] = useState('');
+  const [measureVoiceError, setMeasureVoiceError] = useState('');
+  const measureTranscriptRef = useRef('');
+  const measureProcessedRef = useRef(false);
 
   // Evening Clearance / Quick Discount
   const [discountType, setDiscountType] = useState<BillDiscountType>('none');
@@ -307,12 +334,17 @@ export function QuickBillModal({
             return {
               key: uuidv4(),
               name: it.name,
+              quantity: qty,
               qtyText: String(qty),
               priceText: total ? String(total) : '',
               rateBookItemId: null,
               unitRate: rate,
               unitCostPrice: null,
               unit: null,
+              measureUnit: detectSmartMeasureUnit(it.name),
+              unitManuallySet: false,
+              showMeasureBox: true,
+              measureLang: vaaniLang,
               slipUnit: normalizeReadySlipUnit(it.unit),
             };
           })
@@ -322,7 +354,7 @@ export function QuickBillModal({
     return () => {
       alive = false;
     };
-  }, [visible, initialOrderPrefill]);
+  }, [visible, initialOrderPrefill, vaaniLang]);
 
   useStopVoiceOnHide(visible);
 
@@ -337,6 +369,8 @@ export function QuickBillModal({
       setSlipListening(false);
       setSlipInterimText('');
       setSlipSpeaking(false);
+      setListeningMeasureRowKey(null);
+      setMeasureInterimText('');
     });
     return () => {
       unreg();
@@ -507,7 +541,10 @@ export function QuickBillModal({
     setPinLookupInfo(null);
     setDismissedPin(null);
     setActiveBillCustomerPhone('');
-    setRows([makeEmptyRow()]);
+    setRows([makeEmptyRow('', vaaniLang)]);
+    setListeningMeasureRowKey(null);
+    setMeasureInterimText('');
+    setMeasureVoiceError('');
     setDiscountType('none');
     setDiscountPercent(0);
     setFlatDiscountText('');
@@ -532,24 +569,118 @@ export function QuickBillModal({
 
   const handleRowQtyChange = (key: string, rawQty: string) => {
     const cleanQty = sanitizeTypedPrice(rawQty);
+    const parsedNum = parseAmount(cleanQty);
     setRows(prev =>
       prev.map(r => {
         if (r.key !== key) return r;
         if (r.unitRate != null && r.unitRate > 0) {
-          const parsed = parseAmount(cleanQty);
-          const effectiveQty = cleanQty.trim() === '' ? 1 : (parsed ?? 0);
+          const effectiveQty = cleanQty.trim() === '' ? 1 : (parsedNum ?? 0);
           const lineTotal = round2(effectiveQty * r.unitRate);
           return {
             ...r,
+            quantity: parsedNum,
             qtyText: cleanQty,
             priceText: lineTotal > 0 ? String(lineTotal) : '',
           };
         }
-        return { ...r, qtyText: cleanQty };
+        return { ...r, quantity: parsedNum, qtyText: cleanQty };
       })
     );
     if (validationError) setValidationError('');
     if (toastMessage) setToastMessage('');
+  };
+
+  const handleRowNameChange = (key: string, nextName: string) => {
+    setRows(prev =>
+      prev.map(r => {
+        if (r.key !== key) return r;
+        const nextUnit = r.unitManuallySet
+          ? r.measureUnit
+          : detectSmartMeasureUnit(nextName, r.unit);
+        return { ...r, name: nextName, measureUnit: nextUnit };
+      })
+    );
+    if (validationError) setValidationError('');
+    if (toastMessage) setToastMessage('');
+  };
+
+  const applySpokenRowMeasure = useCallback(
+    (rowKey: string, transcript: string) => {
+      const parsed = parseSpokenMeasure(transcript);
+      if (parsed.quantity === null && parsed.unit === null) return;
+      setRows(prev =>
+        prev.map(r => {
+          if (r.key !== rowKey) return r;
+          const nextQty = parsed.quantity ?? r.quantity ?? (parseAmount(r.qtyText) ?? 1);
+          const nextQtyText = parsed.quantity != null ? String(parsed.quantity) : r.qtyText;
+          const nextUnit = parsed.unit ?? r.measureUnit;
+          const nextPriceText =
+            r.unitRate != null && r.unitRate > 0 && parsed.quantity != null
+              ? String(round2(nextQty * r.unitRate))
+              : r.priceText;
+          return {
+            ...r,
+            quantity: nextQty,
+            qtyText: nextQtyText,
+            priceText: nextPriceText,
+            measureUnit: nextUnit,
+            unitManuallySet: parsed.unit ? true : r.unitManuallySet,
+            showMeasureBox: true,
+          };
+        })
+      );
+      setMeasureVoiceError('');
+    },
+    [setRows]
+  );
+
+  const handleToggleMeasureVoice = async (row: BillRowDraft) => {
+    unlockWebAudio();
+    if (listeningMeasureRowKey === row.key) {
+      stopVoiceListening('quick_bill');
+      setListeningMeasureRowKey(null);
+      setMeasureInterimText('');
+      if (!measureProcessedRef.current && measureTranscriptRef.current.trim()) {
+        measureProcessedRef.current = true;
+        applySpokenRowMeasure(row.key, measureTranscriptRef.current);
+      }
+      return;
+    }
+    setMeasureVoiceError('');
+    setSlipListening(false);
+    setSlipInterimText('');
+    measureTranscriptRef.current = '';
+    measureProcessedRef.current = false;
+    setListeningMeasureRowKey(row.key);
+    setMeasureInterimText('');
+    const targetLang = row.measureLang ?? vaaniLang;
+    await startVoiceListening(
+      targetLang,
+      (transcript, isFinal) => {
+        measureTranscriptRef.current = transcript;
+        setMeasureInterimText(transcript);
+        if (isFinal && !measureProcessedRef.current) {
+          measureProcessedRef.current = true;
+          setListeningMeasureRowKey(null);
+          setMeasureInterimText('');
+          applySpokenRowMeasure(row.key, transcript);
+        }
+      },
+      () => {
+        setListeningMeasureRowKey(cur => (cur === row.key ? null : cur));
+        setMeasureInterimText('');
+        if (!measureProcessedRef.current && measureTranscriptRef.current.trim()) {
+          measureProcessedRef.current = true;
+          applySpokenRowMeasure(row.key, measureTranscriptRef.current);
+        }
+      },
+      (err) => {
+        setListeningMeasureRowKey(cur => (cur === row.key ? null : cur));
+        setMeasureInterimText('');
+        if (err) setMeasureVoiceError(err);
+      },
+      { ownerId: 'quick_bill' }
+    );
   };
 
   const handleSwitchPricingTier = (nextTier: BillPricingTier) => {
@@ -610,12 +741,17 @@ export function QuickBillModal({
     const nextDraft: BillRowDraft = {
       key: uuidv4(),
       name: item.name,
+      quantity: 1,
       qtyText: '1',
       priceText: lineTotal > 0 ? String(lineTotal) : '',
       rateBookItemId: item.id,
       unitRate,
       unitCostPrice: item.costPrice ?? null,
       unit: item.unit,
+      measureUnit: detectSmartMeasureUnit(item.name, item.unit),
+      unitManuallySet: false,
+      showMeasureBox: true,
+      measureLang: vaaniLang,
     };
     setRows(prev => {
       const last = prev[prev.length - 1];
@@ -631,7 +767,7 @@ export function QuickBillModal({
   };
 
   const handleAddRow = () => {
-    setRows(prev => [...prev, makeEmptyRow()]);
+    setRows(prev => [...prev, makeEmptyRow('', vaaniLang)]);
     if (toastMessage) setToastMessage('');
   };
 
@@ -639,16 +775,30 @@ export function QuickBillModal({
     setRows(prev => {
       const last = prev[prev.length - 1];
       if (last && !last.name.trim() && !last.priceText.trim()) {
-        return prev.map((r, idx) => (idx === prev.length - 1 ? { ...r, name: vegName } : r));
+        return prev.map((r, idx) =>
+          idx === prev.length - 1
+            ? {
+                ...r,
+                name: vegName,
+                measureUnit: detectSmartMeasureUnit(vegName),
+                showMeasureBox: true,
+                measureLang: r.measureLang ?? vaaniLang,
+              }
+            : r
+        );
       }
-      return [...prev, makeEmptyRow(vegName)];
+      return [...prev, makeEmptyRow(vegName, vaaniLang)];
     });
     if (validationError) setValidationError('');
     if (toastMessage) setToastMessage('');
   };
 
   const handleRemoveRow = (key: string) => {
-    setRows(prev => (prev.length <= 1 ? [makeEmptyRow()] : prev.filter(r => r.key !== key)));
+    if (listeningMeasureRowKey === key) {
+      stopVoiceListening('quick_bill');
+      setListeningMeasureRowKey(null);
+    }
+    setRows(prev => (prev.length <= 1 ? [makeEmptyRow('', vaaniLang)] : prev.filter(r => r.key !== key)));
   };
 
   const applyParsedReadySlipItems = useCallback(
@@ -663,12 +813,17 @@ export function QuickBillModal({
       const nextDrafts: BillRowDraft[] = parsedItems.map(item => ({
         key: uuidv4(),
         name: item.name,
+        quantity: item.qty,
         qtyText: String(item.qty),
         priceText: item.lineTotal > 0 ? String(item.lineTotal) : '',
         rateBookItemId: item.rateBookItemId,
         unitRate: item.unitPrice > 0 ? item.unitPrice : null,
         unitCostPrice: item.unitCostPrice,
         unit: item.rateBookUnit ?? toRateBookUnit(item.unit),
+        measureUnit: detectSmartMeasureUnit(item.name, item.rateBookUnit ?? toRateBookUnit(item.unit)),
+        unitManuallySet: false,
+        showMeasureBox: true,
+        measureLang: vaaniLang,
         slipUnit: item.unit,
         canonicalEn: item.canonicalEn,
       }));
@@ -683,7 +838,7 @@ export function QuickBillModal({
       });
       setValidationError('');
     },
-    [customerName, setCustomerName, setRows]
+    [customerName, setCustomerName, setRows, vaaniLang]
   );
 
   const commitSpokenReadySlip = useCallback(
@@ -898,6 +1053,7 @@ export function QuickBillModal({
         name: r.name.trim() || `${t.billItemsHeading} #${idx + 1}`,
         qty: parsedQty !== null && parsedQty > 0 ? parsedQty : 1,
         price: parseAmount(r.priceText) ?? 0,
+        ...(r.showMeasureBox !== false && r.measureUnit ? { unit: r.measureUnit } : {}),
         ...(r.unitCostPrice != null && r.unitCostPrice > 0
           ? { unitCostPrice: r.unitCostPrice }
           : {}),
@@ -1508,11 +1664,7 @@ export function QuickBillModal({
                 </TouchableOpacity>
               </View>
               {rateBookItems.length > 0 && (
-                <ScrollView
-                  horizontal
-                  showsHorizontalScrollIndicator={false}
-                  contentContainerStyle={styles.quickChipsRow}
-                >
+                <PortableHorizontalBar contentContainerStyle={styles.quickChipsRow}>
                   {rateBookItems.map(item => {
                     const activeRate = rateForTier(item, pricingTier);
                     const unitLbl = getRateBookUnitLabel(item.unit, t);
@@ -1545,15 +1697,11 @@ export function QuickBillModal({
                       </TouchableOpacity>
                     );
                   })}
-                </ScrollView>
+                </PortableHorizontalBar>
               )}
 
               {/* Quick Vegetable Chips */}
-              <ScrollView
-                horizontal
-                showsHorizontalScrollIndicator={false}
-                contentContainerStyle={styles.quickChipsRow}
-              >
+              <PortableHorizontalBar contentContainerStyle={styles.quickChipsRow}>
                 {quickVegetableNames[language].map(veg => (
                   <TouchableOpacity
                     key={veg}
@@ -1564,7 +1712,7 @@ export function QuickBillModal({
                     <Text style={styles.quickChipText}>{veg}</Text>
                   </TouchableOpacity>
                 ))}
-              </ScrollView>
+              </PortableHorizontalBar>
 
               {/* Voice Ready-Slip Bar (1-Breath Mic + Counter Ready-Slip View + Wholesaler Load Slip) */}
               <View style={styles.readySlipBar}>
@@ -1687,7 +1835,7 @@ export function QuickBillModal({
                         {/* Item Name + Voice Mic */}
                         <VoiceTextInput
                           value={row.name}
-                          onChangeText={v => updateRow(row.key, { name: v })}
+                          onChangeText={v => handleRowNameChange(row.key, v)}
                           placeholder={t.billItemNamePlaceholder}
                           placeholderTextColor="#94A3B8"
                           language={language}
@@ -1726,59 +1874,170 @@ export function QuickBillModal({
                         </TouchableOpacity>
                       </View>
 
-                      {(hasRateBookRate || (row.slipUnit && currentQtyNum > 0)) && (
-                        <View style={styles.rateQtyStrip}>
-                          <Text style={styles.rateQtyLabel}>{t.rateBookQtyLabel}</Text>
-                          <View style={styles.qtyStepper}>
+                      {/* Editable Quantity + Measure Unit Box with Cancel/Restore & 7-Language Voice Mic */}
+                      {row.showMeasureBox !== false ? (
+                        <View style={styles.measureBox}>
+                          <View style={styles.measureTopRow}>
+                            <View style={styles.measureQtyStepper}>
+                              <TouchableOpacity
+                                onPress={() => {
+                                  const next = Math.max(0.5, round2(currentQtyNum - 1));
+                                  handleRowQtyChange(row.key, String(next));
+                                }}
+                                style={styles.qtyStepBtn}
+                                hitSlop={4}
+                              >
+                                <Ionicons name="remove" size={13} color={GREEN} />
+                              </TouchableOpacity>
+                              <TextInput
+                                value={row.qtyText}
+                                onChangeText={v => handleRowQtyChange(row.key, v)}
+                                placeholder="1"
+                                placeholderTextColor="#94A3B8"
+                                keyboardType="decimal-pad"
+                                maxLength={7}
+                                style={styles.measureQtyInput}
+                              />
+                              <TouchableOpacity
+                                onPress={() => {
+                                  const next = round2(currentQtyNum + 1);
+                                  handleRowQtyChange(row.key, String(next));
+                                }}
+                                style={styles.qtyStepBtn}
+                                hitSlop={4}
+                              >
+                                <Ionicons name="add" size={13} color={GREEN} />
+                              </TouchableOpacity>
+                            </View>
+
+                            <View style={styles.activeUnitPill}>
+                              <Text style={styles.activeUnitPillText}>
+                                {measureUi.unitLabels[row.measureUnit]}
+                              </Text>
+                            </View>
+
+                            {hasRateBookRate && (
+                              <Text style={styles.rateCalcHint} numberOfLines={1}>
+                                × ₹{row.unitRate}
+                                {unitLbl}
+                              </Text>
+                            )}
+
+                            <View style={{ flex: 1 }} />
+
                             <TouchableOpacity
                               onPress={() => {
-                                const next = Math.max(0.5, round2(currentQtyNum - 1));
-                                handleRowQtyChange(row.key, String(next));
+                                const nextLang = getNextMeasureLang(row.measureLang ?? vaaniLang);
+                                updateRow(row.key, { measureLang: nextLang });
                               }}
-                              style={styles.qtyStepBtn}
+                              style={styles.measureLangBtn}
+                              accessibilityRole="button"
+                              accessibilityLabel={measureUi.switchLangA11y}
                               hitSlop={4}
                             >
-                              <Ionicons name="remove" size={13} color={GREEN} />
+                              <Text style={styles.measureLangBtnText}>
+                                {getMeasureLangBadge(row.measureLang ?? vaaniLang)}
+                              </Text>
                             </TouchableOpacity>
-                            <VoiceTextInput
-                              value={row.qtyText}
-                              onChangeText={v => handleRowQtyChange(row.key, v)}
-                              placeholder="1"
-                              placeholderTextColor="#94A3B8"
-                              numericMode="decimal"
-                              language={language}
-                              maxLength={6}
-                              compact
-                              onStatusChange={setRowVoiceStatus}
-                              containerStyle={{
-                                minWidth: 122,
-                                minHeight: 32,
-                                borderWidth: 0,
-                                backgroundColor: 'transparent',
-                                paddingLeft: 4,
-                                paddingRight: 2,
-                              }}
-                              inputStyle={styles.qtyInput}
-                            />
+
                             <TouchableOpacity
-                              onPress={() => {
-                                const next = round2(currentQtyNum + 1);
-                                handleRowQtyChange(row.key, String(next));
-                              }}
-                              style={styles.qtyStepBtn}
+                              onPress={() => void handleToggleMeasureVoice(row)}
+                              style={[
+                                styles.measureMicBtn,
+                                listeningMeasureRowKey === row.key && styles.measureMicBtnActive,
+                              ]}
+                              accessibilityRole="button"
+                              accessibilityLabel={
+                                listeningMeasureRowKey === row.key
+                                  ? measureUi.stopMeasureMicA11y
+                                  : measureUi.speakMeasureA11y
+                              }
                               hitSlop={4}
                             >
-                              <Ionicons name="add" size={13} color={GREEN} />
+                              <Ionicons
+                                name={listeningMeasureRowKey === row.key ? 'mic-off' : 'mic'}
+                                size={15}
+                                color={listeningMeasureRowKey === row.key ? '#FFFFFF' : GREEN}
+                              />
+                            </TouchableOpacity>
+
+                            <TouchableOpacity
+                              onPress={() => {
+                                if (listeningMeasureRowKey === row.key) {
+                                  stopVoiceListening('quick_bill');
+                                  setListeningMeasureRowKey(null);
+                                  setMeasureInterimText('');
+                                }
+                                updateRow(row.key, { showMeasureBox: false });
+                              }}
+                              style={styles.measureCloseBtn}
+                              accessibilityRole="button"
+                              accessibilityLabel={measureUi.removeMeasureBoxA11y}
+                              hitSlop={6}
+                            >
+                              <Ionicons name="close-circle-outline" size={18} color={MUTED} />
                             </TouchableOpacity>
                           </View>
-                          <Text style={styles.rateCalcHint} numberOfLines={1}>
-                            {hasRateBookRate
-                              ? `× ₹${row.unitRate}${unitLbl}`
-                              : row.slipUnit
-                                ? localizeReadySlipUnit(row.slipUnit, vaaniLang)
-                                : ''}
-                          </Text>
+
+                          {listeningMeasureRowKey === row.key && (
+                            <View style={styles.measureListenRow}>
+                              <View style={styles.listeningDot} />
+                              <Text style={styles.measureListenText} numberOfLines={1}>
+                                {measureInterimText || measureUi.listeningHint}
+                              </Text>
+                            </View>
+                          )}
+
+                          {!!measureVoiceError && listeningMeasureRowKey === null && (
+                            <Text style={styles.measureErrText} numberOfLines={1}>
+                              {measureVoiceError}
+                            </Text>
+                          )}
+
+                          <PortableHorizontalBar wrapOnDesktop>
+                            {ITEM_MEASURE_UNITS.map(u => {
+                              const activeUnit = row.measureUnit === u;
+                              return (
+                                <TouchableOpacity
+                                  key={u}
+                                  onPress={() =>
+                                    updateRow(row.key, {
+                                      measureUnit: u,
+                                      unitManuallySet: true,
+                                    })
+                                  }
+                                  style={[
+                                    styles.unitChip,
+                                    activeUnit && styles.unitChipActive,
+                                  ]}
+                                  accessibilityRole="radio"
+                                  accessibilityState={{ selected: activeUnit }}
+                                >
+                                  <Text
+                                    style={[
+                                      styles.unitChipText,
+                                      activeUnit && styles.unitChipTextActive,
+                                    ]}
+                                  >
+                                    {measureUi.unitLabels[u]}
+                                  </Text>
+                                </TouchableOpacity>
+                              );
+                            })}
+                          </PortableHorizontalBar>
                         </View>
+                      ) : (
+                        <TouchableOpacity
+                          onPress={() => updateRow(row.key, { showMeasureBox: true })}
+                          style={styles.restoreMeasureChip}
+                          accessibilityRole="button"
+                          accessibilityLabel={measureUi.addQtyUnitBtn}
+                        >
+                          <Ionicons name="add-circle-outline" size={14} color={GREEN} />
+                          <Text style={styles.restoreMeasureChipText}>
+                            {measureUi.addQtyUnitBtn}
+                          </Text>
+                        </TouchableOpacity>
                       )}
 
                       {isBelowCost && (
@@ -3016,12 +3275,17 @@ export function QuickBillModal({
                 return {
                   key: uuidv4(),
                   name: it.name,
+                  quantity: qty,
                   qtyText: String(qty),
                   priceText: total ? String(total) : '',
                   rateBookItemId: null,
                   unitRate: rate,
                   unitCostPrice: null,
                   unit: null,
+                  measureUnit: detectSmartMeasureUnit(it.name),
+                  unitManuallySet: false,
+                  showMeasureBox: true,
+                  measureLang: vaaniLang,
                   slipUnit: normalizeReadySlipUnit(it.unit),
                 };
               })
@@ -4531,5 +4795,145 @@ const styles = StyleSheet.create({
     fontSize: 11,
     fontWeight: '800',
     color: '#FFFFFF',
+  },
+  measureBox: {
+    backgroundColor: '#F4FBF5',
+    borderWidth: 1,
+    borderColor: '#CFE3D2',
+    borderRadius: 10,
+    paddingHorizontal: 8,
+    paddingVertical: 7,
+    marginTop: 4,
+    gap: 6,
+  },
+  measureTopRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    flexWrap: 'wrap',
+    gap: 6,
+  },
+  measureQtyStepper: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: '#FFFFFF',
+    borderWidth: 1,
+    borderColor: '#C5DBC9',
+    borderRadius: 8,
+    paddingHorizontal: 3,
+    paddingVertical: 2,
+    gap: 2,
+  },
+  measureQtyInput: {
+    minWidth: 42,
+    maxWidth: 64,
+    textAlign: 'center',
+    fontSize: 13.5,
+    fontWeight: '800',
+    color: INK,
+    paddingVertical: 3,
+    paddingHorizontal: 4,
+  },
+  activeUnitPill: {
+    backgroundColor: '#E6F4E8',
+    borderWidth: 1,
+    borderColor: '#BBDAC0',
+    borderRadius: 7,
+    paddingHorizontal: 7,
+    paddingVertical: 4,
+  },
+  activeUnitPillText: {
+    fontSize: 11.5,
+    fontWeight: '900',
+    color: GREEN,
+  },
+  measureLangBtn: {
+    backgroundColor: '#FFFFFF',
+    borderWidth: 1,
+    borderColor: '#C5DBC9',
+    borderRadius: 7,
+    paddingHorizontal: 7,
+    paddingVertical: 5,
+  },
+  measureLangBtnText: {
+    fontSize: 10.5,
+    fontWeight: '900',
+    color: GREEN,
+  },
+  measureMicBtn: {
+    width: 28,
+    height: 28,
+    borderRadius: 14,
+    backgroundColor: '#FFFFFF',
+    borderWidth: 1,
+    borderColor: '#C5DBC9',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  measureMicBtnActive: {
+    backgroundColor: DANGER,
+    borderColor: DANGER,
+  },
+  measureCloseBtn: {
+    padding: 2,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  measureListenRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    backgroundColor: '#ECFDF5',
+    borderRadius: 8,
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+  },
+  measureListenText: {
+    flex: 1,
+    fontSize: 11.5,
+    fontWeight: '700',
+    color: GREEN,
+  },
+  measureErrText: {
+    fontSize: 11,
+    fontWeight: '700',
+    color: '#B45309',
+  },
+  unitChip: {
+    backgroundColor: '#FFFFFF',
+    borderWidth: 1,
+    borderColor: '#CFE3D2',
+    borderRadius: 999,
+    paddingHorizontal: 9,
+    paddingVertical: 4,
+  },
+  unitChipActive: {
+    backgroundColor: GREEN,
+    borderColor: GREEN,
+  },
+  unitChipText: {
+    fontSize: 11,
+    fontWeight: '800',
+    color: GREEN,
+  },
+  unitChipTextActive: {
+    color: '#FFFFFF',
+  },
+  restoreMeasureChip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    alignSelf: 'flex-start',
+    gap: 4,
+    marginTop: 4,
+    backgroundColor: LIGHT_GREEN,
+    borderWidth: 1,
+    borderColor: '#C5DBC9',
+    borderRadius: 999,
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+  },
+  restoreMeasureChipText: {
+    fontSize: 11.5,
+    fontWeight: '800',
+    color: GREEN,
   },
 });

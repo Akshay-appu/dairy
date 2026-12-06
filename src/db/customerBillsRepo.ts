@@ -14,6 +14,8 @@ export type CustomerBillItem = {
   name: string;
   qty: number;
   price: number;
+  /** Optional measuring unit (kg, g, pkt, L, pcs, box, bag, qtl, doz). */
+  unit?: string;
   /** Optional snapshot of unit buy/cost price at billing time (owner-only; never shown on bills). */
   unitCostPrice?: number;
 };
@@ -132,10 +134,12 @@ export function parseBillItemsJson(itemsJson: string | null | undefined): Custom
       .filter((it): it is Record<string, unknown> => Boolean(it) && typeof it === 'object')
       .map(it => {
         const rawCost = it.unitCostPrice != null ? Number(it.unitCostPrice) : NaN;
+        const rawUnit = typeof it.unit === 'string' && it.unit.trim() ? it.unit.trim() : undefined;
         return {
           name: String(it.name ?? '').trim(),
           qty: Number(it.qty) > 0 ? Number(it.qty) : 1,
           price: Number.isFinite(Number(it.price)) ? Number(it.price) : 0,
+          ...(rawUnit ? { unit: rawUnit } : {}),
           ...(Number.isFinite(rawCost) && rawCost > 0 ? { unitCostPrice: round2(rawCost) } : {}),
         };
       });
