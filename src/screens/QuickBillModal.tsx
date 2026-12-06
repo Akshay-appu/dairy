@@ -1437,9 +1437,28 @@ export function QuickBillModal({
 
             {/* Retail / Wholesale Pricing Tier Toggle */}
             <View style={styles.tierToggleCard}>
-              <View style={styles.tierLabelRow}>
-                <Ionicons name="pricetags-outline" size={14} color={GREEN} />
-                <Text style={styles.tierLabelText}>{t.pricingTierLabel}</Text>
+              <View style={styles.tierHeaderRow}>
+                <View style={styles.tierLabelRow}>
+                  <Ionicons name="pricetags-outline" size={14} color={GREEN} />
+                  <Text style={styles.tierLabelText} numberOfLines={1}>
+                    {t.pricingTierLabel}
+                  </Text>
+                </View>
+                <TouchableOpacity
+                  onPress={() => {
+                    unlockWebAudio();
+                    stopAllVoiceActivity('quick_bill');
+                    setShowWholesaleOrdersModal(true);
+                  }}
+                  style={styles.tierSuppliersBtn}
+                  accessibilityRole="button"
+                  accessibilityLabel={tradeRelayUi.headerPillBtn}
+                >
+                  <Ionicons name="business-outline" size={14} color="#1B5E20" />
+                  <Text style={styles.tierSuppliersBtnText} numberOfLines={1}>
+                    {tradeRelayUi.headerPillBtn}
+                  </Text>
+                </TouchableOpacity>
               </View>
               <View style={styles.tierSegmented}>
                 <TouchableOpacity
@@ -1461,6 +1480,7 @@ export function QuickBillModal({
                       styles.tierSegText,
                       pricingTier === 'retail' && styles.tierSegTextActive,
                     ]}
+                    numberOfLines={1}
                   >
                     {t.pricingTierRetail}
                   </Text>
@@ -1484,38 +1504,12 @@ export function QuickBillModal({
                       styles.tierSegText,
                       pricingTier === 'wholesale' && styles.tierSegTextActive,
                     ]}
+                    numberOfLines={1}
                   >
                     {t.pricingTierWholesale}
                   </Text>
                 </TouchableOpacity>
               </View>
-              <TouchableOpacity
-                onPress={() => {
-                  unlockWebAudio();
-                  stopAllVoiceActivity('quick_bill');
-                  setShowWholesaleOrdersModal(true);
-                }}
-                style={{
-                  marginTop: 8,
-                  flexDirection: 'row',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  gap: 6,
-                  paddingVertical: 8,
-                  paddingHorizontal: 12,
-                  borderRadius: 10,
-                  backgroundColor: '#E8F5E9',
-                  borderWidth: 1,
-                  borderColor: '#A5D6A7',
-                }}
-                accessibilityRole="button"
-                accessibilityLabel={tradeRelayUi.headerPillBtn}
-              >
-                <Ionicons name="business-outline" size={15} color="#1B5E20" />
-                <Text style={{ fontSize: 12.5, fontWeight: '800', color: '#1B5E20' }}>
-                  {tradeRelayUi.headerPillBtn}
-                </Text>
-              </TouchableOpacity>
             </View>
 
             {/* Optional Customer Name & WhatsApp Number */}
@@ -4093,41 +4087,76 @@ const styles = StyleSheet.create({
   tierToggleCard: {
     backgroundColor: '#FFFFFF',
     borderRadius: 14,
-    padding: 10,
+    padding: 12,
     borderWidth: 1,
     borderColor: '#DCE8DE',
+    width: '100%',
+    maxWidth: '100%',
+    overflow: 'hidden',
+    gap: 10,
+  },
+  tierHeaderRow: {
     flexDirection: 'row',
+    flexWrap: 'wrap',
     alignItems: 'center',
     justifyContent: 'space-between',
-    gap: 10,
+    gap: 8,
+    width: '100%',
+    minWidth: 0,
   },
   tierLabelRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 5,
+    gap: 6,
+    flexShrink: 1,
+    minWidth: 0,
   },
   tierLabelText: {
-    fontSize: 12,
+    fontSize: 12.5,
     fontWeight: '800',
     color: INK,
+    flexShrink: 1,
   },
-  tierSegmented: {
-    flex: 1,
-    flexDirection: 'row',
-    backgroundColor: '#F1F6F2',
-    borderRadius: 11,
-    padding: 3,
-    gap: 4,
-    maxWidth: 260,
-  },
-  tierSegBtn: {
-    flex: 1,
+  tierSuppliersBtn: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    gap: 5,
+    gap: 6,
     paddingVertical: 7,
-    paddingHorizontal: 8,
+    paddingHorizontal: 11,
+    borderRadius: 10,
+    backgroundColor: '#E8F5E9',
+    borderWidth: 1,
+    borderColor: '#A5D6A7',
+    flexShrink: 1,
+    minWidth: 0,
+    maxWidth: '100%',
+  },
+  tierSuppliersBtnText: {
+    fontSize: 12,
+    fontWeight: '800',
+    color: '#1B5E20',
+    flexShrink: 1,
+  },
+  tierSegmented: {
+    width: '100%',
+    flexDirection: 'row',
+    alignItems: 'stretch',
+    backgroundColor: '#F1F6F2',
+    borderRadius: 11,
+    padding: 4,
+    gap: 6,
+    minWidth: 0,
+  },
+  tierSegBtn: {
+    flex: 1,
+    minWidth: 0,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+    paddingVertical: 8,
+    paddingHorizontal: 10,
     borderRadius: 9,
   },
   tierSegBtnActive: {
@@ -4137,9 +4166,10 @@ const styles = StyleSheet.create({
     backgroundColor: '#1D4ED8',
   },
   tierSegText: {
-    fontSize: 12,
+    fontSize: 12.5,
     fontWeight: '800',
     color: INK,
+    flexShrink: 1,
   },
   tierSegTextActive: {
     color: '#FFFFFF',

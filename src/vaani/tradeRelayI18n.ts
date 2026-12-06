@@ -126,6 +126,9 @@ export interface TradeRelayUiStrings {
   waOrderCompletedMsg: string;
   listenBtn: string;
   stopAudioBtn: string;
+  listeningStatusLabel: string;
+  speakHarvestBtn: string;
+  voiceParsedToast: string;
   sharedToast: string;
   copiedToast: string;
 
@@ -289,6 +292,9 @@ export const TRADE_RELAY_UI: Record<VaaniLang, TradeRelayUiStrings> = {
     waOrderCompletedMsg: 'Order completed. Thank you for trading with us.',
     listenBtn: 'Listen',
     stopAudioBtn: 'Stop',
+    listeningStatusLabel: 'Listening… speak now',
+    speakHarvestBtn: 'Speak Harvest',
+    voiceParsedToast: 'Voice details updated.',
     sharedToast: 'Ready to send on WhatsApp.',
     copiedToast: 'Copied to clipboard.',
 
@@ -448,6 +454,9 @@ export const TRADE_RELAY_UI: Record<VaaniLang, TradeRelayUiStrings> = {
     waOrderCompletedMsg: 'ಆರ್ಡರ್ ಪೂರ್ಣಗೊಂಡಿದೆ. ವ್ಯಾಪಾರಕ್ಕಾಗಿ ಧನ್ಯವಾದಗಳು.',
     listenBtn: 'ಕೇಳಿ',
     stopAudioBtn: 'ನಿಲ್ಲಿಸಿ',
+    listeningStatusLabel: 'ಕೇಳುತ್ತಿದೆ… ಈಗ ಮಾತನಾಡಿ',
+    speakHarvestBtn: 'ಕೊಯ್ಲು ಹೇಳಿ',
+    voiceParsedToast: 'ಧ್ವನಿ ವಿವರಗಳು ಅಪ್‌ಡೇಟ್ ಆಗಿವೆ.',
     sharedToast: 'ವಾಟ್ಸಾಪ್‌ನಲ್ಲಿ ಕಳುಹಿಸಲು ಸಿದ್ಧವಾಗಿದೆ.',
     copiedToast: 'ಕ್ಲಿಪ್‌ಬೋರ್ಡ್‌ಗೆ ನಕಲಿಸಲಾಗಿದೆ.',
 
@@ -607,6 +616,9 @@ export const TRADE_RELAY_UI: Record<VaaniLang, TradeRelayUiStrings> = {
     waOrderCompletedMsg: 'Order complete aagide. Dhanyavadagalu.',
     listenBtn: 'Keli',
     stopAudioBtn: 'Stop',
+    listeningStatusLabel: 'Keluttide… eega maatanaadi',
+    speakHarvestBtn: 'Harvest Heli',
+    voiceParsedToast: 'Voice vivara update aayitu.',
     sharedToast: 'WhatsApp ge share maadakke ready.',
     copiedToast: 'Clipboard ge copy aagide.',
 
@@ -766,6 +778,9 @@ export const TRADE_RELAY_UI: Record<VaaniLang, TradeRelayUiStrings> = {
     waOrderCompletedMsg: 'ఆర్డర్ పూర్తయింది. ధన్యవాదాలు.',
     listenBtn: 'వినండి',
     stopAudioBtn: 'ఆపు',
+    listeningStatusLabel: 'వింటోంది… ఇప్పుడు మాట్లాడండి',
+    speakHarvestBtn: 'పంట చెప్పండి',
+    voiceParsedToast: 'వాయిస్ వివరాలు అప్‌డేట్ అయ్యాయి.',
     sharedToast: 'వాట్సాప్‌లో పంపడానికి సిద్ధం.',
     copiedToast: 'క్లిప్‌బోర్డ్‌కు కాపీ చేయబడింది.',
 
@@ -925,6 +940,9 @@ export const TRADE_RELAY_UI: Record<VaaniLang, TradeRelayUiStrings> = {
     waOrderCompletedMsg: 'ஆர்டர் நிறைவடைந்தது. நன்றி.',
     listenBtn: 'கேள்',
     stopAudioBtn: 'நிறுத்து',
+    listeningStatusLabel: 'கேட்கிறது… இப்போது பேசுங்கள்',
+    speakHarvestBtn: 'அறுவடை பேசு',
+    voiceParsedToast: 'குரல் விவரங்கள் புதுப்பிக்கப்பட்டன.',
     sharedToast: 'வாட்ஸ்அப்பில் அனுப்பத் தயார்.',
     copiedToast: 'நகலெடுக்கப்பட்டது.',
 
@@ -1084,6 +1102,9 @@ export const TRADE_RELAY_UI: Record<VaaniLang, TradeRelayUiStrings> = {
     waOrderCompletedMsg: 'ഓർഡർ പൂർത്തിയായി. നന്ദി.',
     listenBtn: 'കേൾക്കുക',
     stopAudioBtn: 'നിർത്തുക',
+    listeningStatusLabel: 'കേൾക്കുന്നു… ഇപ്പോൾ സംസാരിക്കൂ',
+    speakHarvestBtn: 'വിളവെടുപ്പ് പറയുക',
+    voiceParsedToast: 'വോയ്‌സ് വിവരങ്ങൾ അപ്‌ഡേറ്റ് ചെയ്തു.',
     sharedToast: 'വാട്ട്‌സ്ആപ്പിൽ അയക്കാൻ തയ്യാർ.',
     copiedToast: 'ക്ലിപ്പ്‌ബോർഡിൽ പകർത്തി.',
 
@@ -1243,6 +1264,9 @@ export const TRADE_RELAY_UI: Record<VaaniLang, TradeRelayUiStrings> = {
     waOrderCompletedMsg: 'ऑर्डर पूरा हुआ। व्यापार के लिए धन्यवाद।',
     listenBtn: 'सुनें',
     stopAudioBtn: 'रोकें',
+    listeningStatusLabel: 'सुन रहा है… अभी बोलें',
+    speakHarvestBtn: 'फसल बोलें',
+    voiceParsedToast: 'वॉइस विवरण अपडेट हो गए।',
     sharedToast: 'व्हाट्सएप पर भेजने के लिए तैयार।',
     copiedToast: 'क्लिपबोर्ड पर कॉपी हो गया।',
 

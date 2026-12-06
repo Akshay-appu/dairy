@@ -72,9 +72,12 @@ import { getTradeRelayUiStrings, type WholesaleHubTab } from '../vaani/tradeRela
 import { formatTextForSpeech } from '../vaani/ttsFormatter';
 import {
   registerVoiceOwnerYield,
+  resolveSttLocale,
+  resolveTtsLocale,
   speakText,
   startVoiceListening,
   stopAllVoiceActivity,
+  stopSpeaking,
   stopVoiceListening,
   unlockWebAudio,
   VAANI_RATE_NORMAL,
@@ -176,7 +179,9 @@ export function WholesaleProcurementModal({
   // --- Tab 2: Purchase Order & Gate-Check State ---
   const [selectedSupplierId, setSelectedSupplierId] = useState<string | null>(null);
   const [poVoiceText, setPoVoiceText] = useState('');
-  const [poListening, setPoListening] = useState(false);
+  const [activeVoiceTarget, setActiveVoiceTarget] = useState<'po' | 'harvest' | null>(null);
+  const [voiceInterimText, setVoiceInterimText] = useState('');
+  const [speakingId, setSpeakingId] = useState<string | null>(null);
   const [poDraftItems, setPoDraftItems] = useState<PurchaseOrderItem[]>([
     { name: '', orderedQty: 10, unit: 'bag', expectedRate: 0 },
   ]);
@@ -184,6 +189,11 @@ export function WholesaleProcurementModal({
   const [auditingPoId, setAuditingPoId] = useState<string | null>(null);
   const [auditItems, setAuditItems] = useState<PurchaseOrderItem[]>([]);
   const [paymentInputs, setPaymentInputs] = useState<Record<string, string>>({});
+
+  const poListening = activeVoiceTarget === 'po';
+  const harvestListening = activeVoiceTarget === 'harvest';
+  const activeSttLocale = resolveSttLocale(vaaniLang);
+  const activeTtsLocale = resolveTtsLocale(vaaniLang);
 
   // --- Tab 3: Connected Orders Inbox State ---
   const [importText, setImportText] = useState('');
@@ -227,6 +237,10 @@ export function WholesaleProcurementModal({
         setShowFarmerOfferBox(true);
       }
       setErrorMsg('');
+    } else {
+      setActiveVoiceTarget(null);
+      setVoiceInterimText('');
+      setSpeakingId(null);
     }
   }
 
@@ -292,7 +306,9 @@ export function WholesaleProcurementModal({
   // Register global voice coordinator yield + unmount cleanup
   useEffect(() => {
     const unreg = registerVoiceOwnerYield('wholesaler_orders', () => {
-      setPoListening(false);
+      setActiveVoiceTarget(null);
+      setVoiceInterimText('');
+      setSpeakingId(null);
     });
     return () => {
       unreg();
@@ -455,8 +471,46 @@ export function WholesaleProcurementModal({
         );
       }
     }
-    setActiveTab('pos');
+    handleSwitchTab('pos');
   };
+
+  const handleSwitchTab = useCallback((nextTab: WholesaleHubTab) => {
+    stopAllVoiceActivity('wholesaler_orders');
+    setActiveVoiceTarget(null);
+    setVoiceInterimText('');
+    setSpeakingId(null);
+    setActiveTab(nextTab);
+  }, []);
+
+  const handleToggleReadAloud = useCallback(
+    (id: string, rawText: string) => {
+      unlockWebAudio();
+      if (speakingId === id) {
+        stopSpeaking('wholesaler_orders');
+        setSpeakingId(null);
+        return;
+      }
+      const clean = rawText.trim();
+      if (!clean) return;
+      if (activeVoiceTarget) {
+        stopVoiceListening('wholesaler_orders');
+        setActiveVoiceTarget(null);
+        setVoiceInterimText('');
+      }
+      setSpeakingId(id);
+      const formatted = formatTextForSpeech(clean, vaaniLang);
+      speakText(
+        formatted,
+        vaaniLang,
+        () => {
+          setSpeakingId((cur) => (cur === id ? null : cur));
+        },
+        VAANI_RATE_NORMAL,
+        'wholesaler_orders'
+      );
+    },
+    [activeVoiceTarget, speakingId, vaaniLang]
+  );
 
   // --- Tab 2 Handlers: Voice PO, Merge Pending Orders, Save & Dispatch, 5 AM Gate-Check ---
   const applyVoicePoText = useCallback(
@@ -471,45 +525,90 @@ export function WholesaleProcurementModal({
       }
       if (parsed.items.length > 0) {
         setPoDraftItems(parsed.items);
+        showToast(ui.voiceParsedToast);
       }
     },
-    []
+    [showToast, ui.voiceParsedToast]
   );
 
-  const handleToggleSpeakPo = async () => {
+  const applyVoiceHarvestText = useCallback(
+    (rawText: string) => {
+      const clean = rawText.trim();
+      if (!clean) return;
+      const parsed = parseWholesaleOrderVoiceCommand(clean, [], vaaniLangRef.current);
+      if (parsed.items.length > 0) {
+        const first = parsed.items[0];
+        if (first.name.trim()) setFarmerCrop(first.name.trim());
+        if (first.orderedQty > 0) setFarmerQty(String(first.orderedQty));
+        if (first.unit.trim()) setFarmerUnit(first.unit.trim());
+        if (first.expectedRate > 0) setFarmerRate(String(first.expectedRate));
+      } else {
+        setFarmerCrop(clean);
+      }
+      showToast(ui.voiceParsedToast);
+    },
+    [showToast, ui.voiceParsedToast]
+  );
+
+  const handleToggleVoiceDictation = async (target: 'po' | 'harvest') => {
     unlockWebAudio();
-    if (poListening) {
+    if (activeVoiceTarget === target) {
       stopVoiceListening('wholesaler_orders');
-      setPoListening(false);
+      setActiveVoiceTarget(null);
+      setVoiceInterimText('');
       if (!poProcessedRef.current && poTranscriptRef.current.trim()) {
         poProcessedRef.current = true;
-        applyVoicePoText(poTranscriptRef.current);
+        if (target === 'po') {
+          applyVoicePoText(poTranscriptRef.current);
+        } else {
+          applyVoiceHarvestText(poTranscriptRef.current);
+        }
       }
       return;
     }
+    if (speakingId) {
+      stopSpeaking('wholesaler_orders');
+      setSpeakingId(null);
+    }
     poTranscriptRef.current = '';
     poProcessedRef.current = false;
-    setPoListening(true);
+    setErrorMsg('');
+    setVoiceInterimText('');
+    setActiveVoiceTarget(target);
     await startVoiceListening(
       vaaniLangRef.current,
       (transcript, isFinal) => {
         poTranscriptRef.current = transcript;
-        setPoVoiceText(transcript);
+        setVoiceInterimText(transcript);
+        if (target === 'po') {
+          setPoVoiceText(transcript);
+        }
         if (isFinal && !poProcessedRef.current) {
           poProcessedRef.current = true;
-          setPoListening(false);
-          applyVoicePoText(transcript);
+          setActiveVoiceTarget(null);
+          setVoiceInterimText('');
+          if (target === 'po') {
+            applyVoicePoText(transcript);
+          } else {
+            applyVoiceHarvestText(transcript);
+          }
         }
       },
       () => {
-        setPoListening(false);
+        setActiveVoiceTarget((cur) => (cur === target ? null : cur));
+        setVoiceInterimText('');
         if (!poProcessedRef.current && poTranscriptRef.current.trim()) {
           poProcessedRef.current = true;
-          applyVoicePoText(poTranscriptRef.current);
+          if (target === 'po') {
+            applyVoicePoText(poTranscriptRef.current);
+          } else {
+            applyVoiceHarvestText(poTranscriptRef.current);
+          }
         }
       },
       (err) => {
-        setPoListening(false);
+        setActiveVoiceTarget((cur) => (cur === target ? null : cur));
+        setVoiceInterimText('');
         if (err) setErrorMsg(err);
       },
       { ownerId: 'wholesaler_orders' }
@@ -534,10 +633,11 @@ export function WholesaleProcurementModal({
     );
     const msg = ui.mergeDemandLoadedToast.replace('{count}', String(merged.length));
     showToast(msg);
+    setSpeakingId('merge_toast');
     speakText(
       formatTextForSpeech(msg, vaaniLang),
       vaaniLang,
-      undefined,
+      () => setSpeakingId((cur) => (cur === 'merge_toast' ? null : cur)),
       VAANI_RATE_NORMAL,
       'wholesaler_orders'
     );
@@ -728,9 +828,46 @@ export function WholesaleProcurementModal({
 
   const handleClose = () => {
     stopAllVoiceActivity('wholesaler_orders');
-    setPoListening(false);
+    setActiveVoiceTarget(null);
+    setVoiceInterimText('');
+    setSpeakingId(null);
     onClose();
   };
+
+  const poDraftSpeechSummary = useMemo(() => {
+    const valid = poDraftItems.filter((it) => it.name.trim() && it.orderedQty > 0);
+    if (valid.length === 0) return '';
+    const itemParts = valid.map((it) => {
+      const unitLabel = localizeReadySlipUnit(normalizeReadySlipUnit(it.unit), vaaniLang);
+      const ratePart = it.expectedRate > 0 ? ` ${formatINR(it.expectedRate)}` : '';
+      return `${it.name.trim()} ${it.orderedQty} ${unitLabel}${ratePart}`;
+    });
+    const parts = [
+      selectedSupplier ? selectedSupplier.contactName : ui.createPoHeading,
+      itemParts.join(', '),
+      poDraftTotal > 0 ? `${ui.expectedTotalLabel} ${formatINR(poDraftTotal)}` : '',
+    ].filter(Boolean);
+    return parts.join('. ');
+  }, [poDraftItems, poDraftTotal, selectedSupplier, ui.createPoHeading, ui.expectedTotalLabel, vaaniLang]);
+
+  const harvestDraftSpeechSummary = useMemo(() => {
+    const crop = farmerCrop.trim();
+    if (!crop) return '';
+    const qty = Number(farmerQty) || 1;
+    const rate = Number(farmerRate) || 0;
+    const unitLabel = localizeReadySlipUnit(normalizeReadySlipUnit(farmerUnit), vaaniLang);
+    const parts = [
+      `${crop} ${qty} ${unitLabel}`,
+      rate > 0 ? formatINR(rate) : '',
+      farmerPhiSafe ? ui.phiSafeBadgeLabel : '',
+    ].filter(Boolean);
+    return parts.join('. ');
+  }, [farmerCrop, farmerPhiSafe, farmerQty, farmerRate, farmerUnit, ui.phiSafeBadgeLabel, vaaniLang]);
+
+  const cleanAddItemLabel = useMemo(
+    () => ui.addItemRowBtn.replace(/^\+\s*/, ''),
+    [ui.addItemRowBtn]
+  );
 
   return (
     <Modal visible={visible} animationType="slide" onRequestClose={handleClose}>
@@ -755,7 +892,7 @@ export function WholesaleProcurementModal({
             style={styles.closeBtn}
             onPress={handleClose}
             accessibilityRole="button"
-            accessibilityLabel="Close"
+            accessibilityLabel={ui.closeAuditBtn}
           >
             <Ionicons name="close" size={22} color="#FFFFFF" />
           </TouchableOpacity>
@@ -774,7 +911,7 @@ export function WholesaleProcurementModal({
             return (
               <TouchableOpacity
                 key={id}
-                onPress={() => setActiveTab(id)}
+                onPress={() => handleSwitchTab(id)}
                 style={[styles.tabPill, active && styles.tabPillActive]}
               >
                 <Ionicons name={icon} size={15} color={active ? '#FFFFFF' : PRIMARY_GREEN} />
@@ -903,7 +1040,7 @@ export function WholesaleProcurementModal({
                     <TouchableOpacity
                       onPress={() => void handleSaveSupplier()}
                       disabled={savingSupplier}
-                      style={[styles.primaryBtn, { flex: 1 }]}
+                      style={[styles.primaryBtn, styles.actionFlexBtn]}
                     >
                       {savingSupplier ? (
                         <ActivityIndicator size="small" color="#FFFFFF" />
@@ -1068,25 +1205,47 @@ export function WholesaleProcurementModal({
                   <View style={styles.rowWrap}>
                     <TouchableOpacity
                       onPress={() => void handleMergePendingDemand()}
-                      style={[styles.secondaryBtn, { flex: 1 }]}
+                      style={[styles.secondaryBtn, styles.actionFlexBtn]}
                     >
                       <Ionicons name="git-merge-outline" size={16} color={PRIMARY_GREEN} />
-                      <Text style={styles.secondaryBtnText}>{ui.mergeDemandBtn}</Text>
+                      <Text style={styles.secondaryBtnText} numberOfLines={2}>
+                        {ui.mergeDemandBtn}
+                      </Text>
                     </TouchableOpacity>
                     <TouchableOpacity
-                      onPress={() => void handleToggleSpeakPo()}
-                      style={[styles.primaryBtn, poListening && { backgroundColor: '#C62828' }]}
+                      onPress={() => void handleToggleVoiceDictation('po')}
+                      style={[
+                        styles.primaryBtn,
+                        styles.actionCompactBtn,
+                        poListening && styles.listeningBtnActive,
+                      ]}
+                      accessibilityRole="button"
+                      accessibilityLabel={poListening ? ui.stopListeningBtn : ui.speakPoBtn}
                     >
                       <Ionicons
                         name={poListening ? 'stop-circle-outline' : 'mic-outline'}
                         size={16}
                         color="#FFFFFF"
                       />
-                      <Text style={styles.primaryBtnText}>
+                      <Text style={styles.primaryBtnText} numberOfLines={1}>
                         {poListening ? ui.stopListeningBtn : ui.speakPoBtn}
                       </Text>
                     </TouchableOpacity>
                   </View>
+
+                  {poListening && (
+                    <View style={styles.listeningBanner}>
+                      <Ionicons name="radio-outline" size={15} color="#B91C1C" />
+                      <View style={{ flex: 1, minWidth: 0 }}>
+                        <Text style={styles.listeningBannerText} numberOfLines={2}>
+                          {voiceInterimText || ui.listeningStatusLabel}
+                        </Text>
+                      </View>
+                      <View style={styles.listeningLocaleBadge}>
+                        <Text style={styles.listeningLocaleText}>{activeSttLocale}</Text>
+                      </View>
+                    </View>
+                  )}
 
                   <View style={styles.inlineRow}>
                     <TextInput
@@ -1094,13 +1253,19 @@ export function WholesaleProcurementModal({
                       onChangeText={setPoVoiceText}
                       placeholder={ui.poVoicePlaceholder}
                       placeholderTextColor="#94A3B8"
-                      style={[styles.textInput, { flex: 1 }]}
+                      style={[styles.textInput, styles.flexInputGrow]}
                     />
                     <TouchableOpacity
-                      onPress={() => applyVoicePoText(poVoiceText)}
+                      onPress={() => {
+                        unlockWebAudio();
+                        applyVoicePoText(poVoiceText);
+                      }}
                       style={styles.secondaryBtn}
                     >
-                      <Text style={styles.secondaryBtnText}>{ui.parseVoiceItemsBtn}</Text>
+                      <Ionicons name="sparkles-outline" size={14} color={PRIMARY_GREEN} />
+                      <Text style={styles.secondaryBtnText} numberOfLines={1}>
+                        {ui.parseVoiceItemsBtn}
+                      </Text>
                     </TouchableOpacity>
                   </View>
 
@@ -1128,91 +1293,157 @@ export function WholesaleProcurementModal({
                     </PortableHorizontalBar>
                   )}
 
-                  {/* Editable PO Item Rows */}
-                  <View style={{ gap: 7 }}>
+                  {/* Editable PO Item Rows (360px-safe responsive 2-line card per item) */}
+                  <View style={{ gap: 8, width: '100%' }}>
                     {poDraftItems.map((it, idx) => (
-                      <View key={idx} style={styles.inlineRow}>
-                        <TextInput
-                          value={it.name}
-                          onChangeText={(val) =>
-                            setPoDraftItems((prev) =>
-                              prev.map((row, i) => (i === idx ? { ...row, name: val } : row))
-                            )
-                          }
-                          placeholder={ui.itemNamePlaceholder}
-                          placeholderTextColor="#94A3B8"
-                          style={[styles.textInput, { flex: 1.5 }]}
-                        />
-                        <TextInput
-                          value={it.orderedQty > 0 ? String(it.orderedQty) : ''}
-                          onChangeText={(val) =>
-                            setPoDraftItems((prev) =>
-                              prev.map((row, i) =>
-                                i === idx
-                                  ? { ...row, orderedQty: Number(sanitizeTypedPrice(val)) || 0 }
-                                  : row
+                      <View key={idx} style={styles.poDraftRowCard}>
+                        <View style={styles.poDraftNameRow}>
+                          <TextInput
+                            value={it.name}
+                            onChangeText={(val) =>
+                              setPoDraftItems((prev) =>
+                                prev.map((row, i) => (i === idx ? { ...row, name: val } : row))
                               )
-                            )
-                          }
-                          placeholder={ui.qtyPlaceholder}
-                          placeholderTextColor="#94A3B8"
-                          keyboardType="decimal-pad"
-                          style={[styles.textInput, { width: 58 }]}
-                        />
-                        <TextInput
-                          value={it.unit}
-                          onChangeText={(val) =>
-                            setPoDraftItems((prev) =>
-                              prev.map((row, i) => (i === idx ? { ...row, unit: val } : row))
-                            )
-                          }
-                          placeholder={ui.unitPlaceholder}
-                          placeholderTextColor="#94A3B8"
-                          style={[styles.textInput, { width: 58 }]}
-                        />
-                        <TextInput
-                          value={it.expectedRate > 0 ? String(it.expectedRate) : ''}
-                          onChangeText={(val) =>
-                            setPoDraftItems((prev) =>
-                              prev.map((row, i) =>
-                                i === idx
-                                  ? { ...row, expectedRate: Number(sanitizeTypedPrice(val)) || 0 }
-                                  : row
+                            }
+                            placeholder={ui.itemNamePlaceholder}
+                            placeholderTextColor="#94A3B8"
+                            style={[styles.textInput, { flex: 1, minWidth: 0 }]}
+                          />
+                          <TouchableOpacity
+                            onPress={() =>
+                              setPoDraftItems((prev) =>
+                                prev.length > 1 ? prev.filter((_, i) => i !== idx) : prev
                               )
-                            )
-                          }
-                          placeholder={ui.ratePlaceholder}
-                          placeholderTextColor="#94A3B8"
-                          keyboardType="decimal-pad"
-                          style={[styles.textInput, { width: 68 }]}
-                        />
-                        <TouchableOpacity
-                          onPress={() =>
-                            setPoDraftItems((prev) =>
-                              prev.length > 1 ? prev.filter((_, i) => i !== idx) : prev
-                            )
-                          }
-                          hitSlop={6}
-                        >
-                          <Ionicons name="close-circle-outline" size={19} color={MUTED} />
-                        </TouchableOpacity>
+                            }
+                            hitSlop={6}
+                            style={styles.removeRowBtn}
+                            disabled={poDraftItems.length <= 1}
+                          >
+                            <Ionicons
+                              name="close-circle-outline"
+                              size={20}
+                              color={poDraftItems.length <= 1 ? '#CBD5E1' : MUTED}
+                            />
+                          </TouchableOpacity>
+                        </View>
+                        <View style={styles.poDraftMetricsRow}>
+                          <View style={[styles.metricCol, { minWidth: 74 }]}>
+                            <Text style={styles.miniFieldLabel} numberOfLines={1}>
+                              {ui.qtyPlaceholder}
+                            </Text>
+                            <TextInput
+                              value={it.orderedQty > 0 ? String(it.orderedQty) : ''}
+                              onChangeText={(val) =>
+                                setPoDraftItems((prev) =>
+                                  prev.map((row, i) =>
+                                    i === idx
+                                      ? { ...row, orderedQty: Number(sanitizeTypedPrice(val)) || 0 }
+                                      : row
+                                  )
+                                )
+                              }
+                              placeholder={ui.qtyPlaceholder}
+                              placeholderTextColor="#94A3B8"
+                              keyboardType="decimal-pad"
+                              style={[styles.textInput, styles.fullWidthInput]}
+                            />
+                          </View>
+                          <View style={[styles.metricCol, { minWidth: 78 }]}>
+                            <Text style={styles.miniFieldLabel} numberOfLines={1}>
+                              {ui.unitPlaceholder}
+                            </Text>
+                            <TextInput
+                              value={it.unit}
+                              onChangeText={(val) =>
+                                setPoDraftItems((prev) =>
+                                  prev.map((row, i) => (i === idx ? { ...row, unit: val } : row))
+                                )
+                              }
+                              placeholder={ui.unitPlaceholder}
+                              placeholderTextColor="#94A3B8"
+                              style={[styles.textInput, styles.fullWidthInput]}
+                            />
+                          </View>
+                          <View style={[styles.metricCol, { minWidth: 88 }]}>
+                            <Text style={styles.miniFieldLabel} numberOfLines={1}>
+                              {ui.ratePlaceholder}
+                            </Text>
+                            <TextInput
+                              value={it.expectedRate > 0 ? String(it.expectedRate) : ''}
+                              onChangeText={(val) =>
+                                setPoDraftItems((prev) =>
+                                  prev.map((row, i) =>
+                                    i === idx
+                                      ? {
+                                          ...row,
+                                          expectedRate: Number(sanitizeTypedPrice(val)) || 0,
+                                        }
+                                      : row
+                                  )
+                                )
+                              }
+                              placeholder={ui.ratePlaceholder}
+                              placeholderTextColor="#94A3B8"
+                              keyboardType="decimal-pad"
+                              style={[styles.textInput, styles.fullWidthInput]}
+                            />
+                          </View>
+                        </View>
                       </View>
                     ))}
                   </View>
 
                   <View style={styles.cardHeaderRow}>
-                    <TouchableOpacity
-                      onPress={() =>
-                        setPoDraftItems((prev) => [
-                          ...prev,
-                          { name: '', orderedQty: 10, unit: 'bag', expectedRate: 0 },
-                        ])
-                      }
-                      style={styles.miniBtn}
-                    >
-                      <Ionicons name="add" size={14} color={PRIMARY_GREEN} />
-                      <Text style={styles.miniBtnText}>{ui.addItemRowBtn}</Text>
-                    </TouchableOpacity>
+                    <View style={styles.rowWrap}>
+                      <TouchableOpacity
+                        onPress={() =>
+                          setPoDraftItems((prev) => [
+                            ...prev,
+                            { name: '', orderedQty: 10, unit: 'bag', expectedRate: 0 },
+                          ])
+                        }
+                        style={styles.miniBtn}
+                      >
+                        <Ionicons name="add" size={14} color={PRIMARY_GREEN} />
+                        <Text style={styles.miniBtnText} numberOfLines={1}>
+                          {cleanAddItemLabel}
+                        </Text>
+                      </TouchableOpacity>
+                      {!!poDraftSpeechSummary && (
+                        <TouchableOpacity
+                          onPress={() =>
+                            handleToggleReadAloud('po_draft', poDraftSpeechSummary)
+                          }
+                          style={[
+                            styles.miniBtn,
+                            speakingId === 'po_draft' && styles.speakingBtnActive,
+                          ]}
+                          accessibilityRole="button"
+                          accessibilityLabel={`${
+                            speakingId === 'po_draft' ? ui.stopAudioBtn : ui.listenBtn
+                          } (${activeTtsLocale})`}
+                        >
+                          <Ionicons
+                            name={
+                              speakingId === 'po_draft'
+                                ? 'stop-circle-outline'
+                                : 'volume-high-outline'
+                            }
+                            size={14}
+                            color={speakingId === 'po_draft' ? '#FFFFFF' : PRIMARY_GREEN}
+                          />
+                          <Text
+                            style={[
+                              styles.miniBtnText,
+                              speakingId === 'po_draft' && { color: '#FFFFFF' },
+                            ]}
+                            numberOfLines={1}
+                          >
+                            {speakingId === 'po_draft' ? ui.stopAudioBtn : ui.listenBtn}
+                          </Text>
+                        </TouchableOpacity>
+                      )}
+                    </View>
                     <Text style={styles.totalHighlight}>
                       {ui.expectedTotalLabel}: {formatINR(poDraftTotal)}
                     </Text>
@@ -1222,21 +1453,26 @@ export function WholesaleProcurementModal({
                     <TouchableOpacity
                       onPress={() => void handleSavePo(true)}
                       disabled={savingPo}
-                      style={[styles.primaryBtn, { flex: 1 }]}
+                      style={[styles.primaryBtn, styles.actionFlexBtn]}
                     >
                       {savingPo ? (
                         <ActivityIndicator size="small" color="#FFFFFF" />
                       ) : (
                         <Ionicons name="logo-whatsapp" size={16} color="#FFFFFF" />
                       )}
-                      <Text style={styles.primaryBtnText}>{ui.saveSendPoWhatsAppBtn}</Text>
+                      <Text style={styles.primaryBtnText} numberOfLines={2}>
+                        {ui.saveSendPoWhatsAppBtn}
+                      </Text>
                     </TouchableOpacity>
                     <TouchableOpacity
                       onPress={() => void handleSavePo(false)}
                       disabled={savingPo}
-                      style={styles.secondaryBtn}
+                      style={[styles.secondaryBtn, styles.actionCompactBtn]}
                     >
-                      <Text style={styles.secondaryBtnText}>{ui.saveDraftPoBtn}</Text>
+                      <Ionicons name="document-outline" size={15} color={PRIMARY_GREEN} />
+                      <Text style={styles.secondaryBtnText} numberOfLines={1}>
+                        {ui.saveDraftPoBtn}
+                      </Text>
                     </TouchableOpacity>
                   </View>
                 </View>
@@ -1306,6 +1542,57 @@ export function WholesaleProcurementModal({
                                 </Text>
                               </TouchableOpacity>
                               <TouchableOpacity
+                                onPress={() => {
+                                  const poSpokenId = `po:${po.id}`;
+                                  const poItemsText = po.items
+                                    .map(
+                                      (it) =>
+                                        `${it.name} ${it.orderedQty} ${localizeReadySlipUnit(
+                                          normalizeReadySlipUnit(it.unit),
+                                          vaaniLang
+                                        )}`
+                                    )
+                                    .join(', ');
+                                  const summary = [
+                                    po.contactName,
+                                    poItemsText,
+                                    `${ui.netPayableLabel} ${formatINR(payableAmt)}`,
+                                    balanceDue > 0
+                                      ? `${ui.balanceDueLabel} ${formatINR(balanceDue)}`
+                                      : ui.settledBadge,
+                                  ]
+                                    .filter(Boolean)
+                                    .join('. ');
+                                  handleToggleReadAloud(poSpokenId, summary);
+                                }}
+                                style={[
+                                  styles.miniBtn,
+                                  speakingId === `po:${po.id}` && styles.speakingBtnActive,
+                                ]}
+                                accessibilityRole="button"
+                                accessibilityLabel={`${
+                                  speakingId === `po:${po.id}` ? ui.stopAudioBtn : ui.listenBtn
+                                } (${activeTtsLocale})`}
+                              >
+                                <Ionicons
+                                  name={
+                                    speakingId === `po:${po.id}`
+                                      ? 'stop-circle-outline'
+                                      : 'volume-high-outline'
+                                  }
+                                  size={14}
+                                  color={speakingId === `po:${po.id}` ? '#FFFFFF' : PRIMARY_GREEN}
+                                />
+                                <Text
+                                  style={[
+                                    styles.miniBtnText,
+                                    speakingId === `po:${po.id}` && { color: '#FFFFFF' },
+                                  ]}
+                                >
+                                  {speakingId === `po:${po.id}` ? ui.stopAudioBtn : ui.listenBtn}
+                                </Text>
+                              </TouchableOpacity>
+                              <TouchableOpacity
                                 onPress={() =>
                                   void sendWhatsAppToPhone(
                                     po.phone,
@@ -1360,13 +1647,15 @@ export function WholesaleProcurementModal({
                                   placeholder={`${ui.paymentAmountPlaceholder} (${balanceDue})`}
                                   placeholderTextColor="#94A3B8"
                                   keyboardType="decimal-pad"
-                                  style={[styles.textInput, { flex: 1 }]}
+                                  style={[styles.textInput, styles.flexInputGrow]}
                                 />
                                 <TouchableOpacity
                                   onPress={() => void handleRecordPayment(po)}
                                   style={styles.secondaryBtn}
                                 >
-                                  <Text style={styles.secondaryBtnText}>{ui.recordPaymentBtn}</Text>
+                                  <Text style={styles.secondaryBtnText} numberOfLines={1}>
+                                    {ui.recordPaymentBtn}
+                                  </Text>
                                 </TouchableOpacity>
                               </View>
                             )}
@@ -1385,9 +1674,11 @@ export function WholesaleProcurementModal({
                                       )}
                                       )
                                     </Text>
-                                    <View style={styles.inlineRow}>
-                                      <View style={{ flex: 1 }}>
-                                        <Text style={styles.miniFieldLabel}>{ui.receivedCol}</Text>
+                                    <View style={styles.poDraftMetricsRow}>
+                                      <View style={[styles.metricCol, { minWidth: 80 }]}>
+                                        <Text style={styles.miniFieldLabel} numberOfLines={1}>
+                                          {ui.receivedCol}
+                                        </Text>
                                         <TextInput
                                           value={String(ait.receivedQty ?? ait.orderedQty)}
                                           onChangeText={(val) =>
@@ -1404,11 +1695,13 @@ export function WholesaleProcurementModal({
                                             )
                                           }
                                           keyboardType="decimal-pad"
-                                          style={styles.textInput}
+                                          style={[styles.textInput, styles.fullWidthInput]}
                                         />
                                       </View>
-                                      <View style={{ flex: 1 }}>
-                                        <Text style={styles.miniFieldLabel}>{ui.damagedCol}</Text>
+                                      <View style={[styles.metricCol, { minWidth: 80 }]}>
+                                        <Text style={styles.miniFieldLabel} numberOfLines={1}>
+                                          {ui.damagedCol}
+                                        </Text>
                                         <TextInput
                                           value={String(ait.damagedQty ?? 0)}
                                           onChangeText={(val) =>
@@ -1425,11 +1718,13 @@ export function WholesaleProcurementModal({
                                             )
                                           }
                                           keyboardType="decimal-pad"
-                                          style={styles.textInput}
+                                          style={[styles.textInput, styles.fullWidthInput]}
                                         />
                                       </View>
-                                      <View style={{ flex: 1 }}>
-                                        <Text style={styles.miniFieldLabel}>{ui.actualRateCol}</Text>
+                                      <View style={[styles.metricCol, { minWidth: 88 }]}>
+                                        <Text style={styles.miniFieldLabel} numberOfLines={1}>
+                                          {ui.actualRateCol}
+                                        </Text>
                                         <TextInput
                                           value={String(ait.actualRate ?? ait.expectedRate)}
                                           onChangeText={(val) =>
@@ -1446,7 +1741,7 @@ export function WholesaleProcurementModal({
                                             )
                                           }
                                           keyboardType="decimal-pad"
-                                          style={styles.textInput}
+                                          style={[styles.textInput, styles.fullWidthInput]}
                                         />
                                       </View>
                                     </View>
@@ -1469,7 +1764,7 @@ export function WholesaleProcurementModal({
                                 <View style={styles.rowWrap}>
                                   <TouchableOpacity
                                     onPress={() => void handleSaveGateCheck(po)}
-                                    style={[styles.primaryBtn, { flex: 1 }]}
+                                    style={[styles.primaryBtn, styles.actionFlexBtn]}
                                   >
                                     <Ionicons name="checkmark-done" size={16} color="#FFFFFF" />
                                     <Text style={styles.primaryBtnText}>{ui.saveGateCheckBtn}</Text>
@@ -1526,7 +1821,7 @@ export function WholesaleProcurementModal({
                   <View style={styles.rowWrap}>
                     <TouchableOpacity
                       onPress={() => void handleImportRelayOrder()}
-                      style={[styles.primaryBtn, { flex: 1 }]}
+                      style={[styles.primaryBtn, styles.actionFlexBtn]}
                     >
                       <Ionicons name="download-outline" size={16} color="#FFFFFF" />
                       <Text style={styles.primaryBtnText}>{ui.importOrderBtn}</Text>
@@ -1553,45 +1848,136 @@ export function WholesaleProcurementModal({
                     </TouchableOpacity>
                   </View>
 
-                  {/* Outgoing Farmer Harvest Offer Composer */}
+                  {/* Outgoing Farmer Harvest Offer Composer (360px-safe responsive layout + active STT/TTS) */}
                   {showFarmerOfferBox && (
                     <View style={styles.auditBox}>
-                      <Text style={styles.auditTitle}>{ui.farmerOfferTitle}</Text>
-                      <Text style={styles.rowMeta}>{ui.farmerOfferSubtitle}</Text>
-                      <View style={styles.inlineRow}>
-                        <TextInput
-                          value={farmerCrop}
-                          onChangeText={setFarmerCrop}
-                          placeholder={ui.farmerOfferCropPlaceholder}
-                          placeholderTextColor="#94A3B8"
-                          style={[styles.textInput, { flex: 1.5 }]}
-                        />
-                        <TextInput
-                          value={farmerQty}
-                          onChangeText={(v) => setFarmerQty(sanitizeTypedPrice(v))}
-                          placeholder={ui.farmerOfferQtyPlaceholder}
-                          placeholderTextColor="#94A3B8"
-                          keyboardType="decimal-pad"
-                          style={[styles.textInput, { width: 64 }]}
-                        />
-                        <TextInput
-                          value={farmerUnit}
-                          onChangeText={setFarmerUnit}
-                          placeholder={ui.unitPlaceholder}
-                          placeholderTextColor="#94A3B8"
-                          style={[styles.textInput, { width: 64 }]}
-                        />
-                      </View>
-                      <TextInput
-                        value={farmerRate}
-                        onChangeText={(v) => setFarmerRate(sanitizeTypedPrice(v))}
-                        placeholder={ui.farmerOfferRatePlaceholder}
-                        placeholderTextColor="#94A3B8"
-                        keyboardType="decimal-pad"
-                        style={styles.textInput}
-                      />
                       <View style={styles.cardHeaderRow}>
-                        <Text style={styles.rowTitle}>{ui.farmerOfferPhiToggle}</Text>
+                        <Text style={[styles.auditTitle, { flex: 1, minWidth: 160 }]}>
+                          {ui.farmerOfferTitle}
+                        </Text>
+                        <View style={styles.rowWrap}>
+                          <TouchableOpacity
+                            onPress={() => void handleToggleVoiceDictation('harvest')}
+                            style={[
+                              styles.miniBtn,
+                              styles.miniBtnPrimary,
+                              harvestListening && styles.listeningBtnActive,
+                            ]}
+                            accessibilityRole="button"
+                            accessibilityLabel={
+                              harvestListening ? ui.stopListeningBtn : ui.speakHarvestBtn
+                            }
+                          >
+                            <Ionicons
+                              name={harvestListening ? 'stop-circle-outline' : 'mic-outline'}
+                              size={14}
+                              color="#FFFFFF"
+                            />
+                            <Text style={[styles.miniBtnText, { color: '#FFFFFF' }]} numberOfLines={1}>
+                              {harvestListening ? ui.stopListeningBtn : ui.speakHarvestBtn}
+                            </Text>
+                          </TouchableOpacity>
+                          {!!harvestDraftSpeechSummary && (
+                            <TouchableOpacity
+                              onPress={() =>
+                                handleToggleReadAloud('harvest_draft', harvestDraftSpeechSummary)
+                              }
+                              style={[
+                                styles.miniBtn,
+                                speakingId === 'harvest_draft' && styles.speakingBtnActive,
+                              ]}
+                              accessibilityRole="button"
+                              accessibilityLabel={`${
+                                speakingId === 'harvest_draft' ? ui.stopAudioBtn : ui.listenBtn
+                              } (${activeTtsLocale})`}
+                            >
+                              <Ionicons
+                                name={
+                                  speakingId === 'harvest_draft'
+                                    ? 'stop-circle-outline'
+                                    : 'volume-high-outline'
+                                }
+                                size={14}
+                                color={speakingId === 'harvest_draft' ? '#FFFFFF' : PRIMARY_GREEN}
+                              />
+                              <Text
+                                style={[
+                                  styles.miniBtnText,
+                                  speakingId === 'harvest_draft' && { color: '#FFFFFF' },
+                                ]}
+                                numberOfLines={1}
+                              >
+                                {speakingId === 'harvest_draft' ? ui.stopAudioBtn : ui.listenBtn}
+                              </Text>
+                            </TouchableOpacity>
+                          )}
+                        </View>
+                      </View>
+                      <Text style={styles.rowMeta}>{ui.farmerOfferSubtitle}</Text>
+                      {harvestListening && (
+                        <View style={styles.listeningBanner}>
+                          <Ionicons name="radio-outline" size={15} color="#B91C1C" />
+                          <View style={{ flex: 1, minWidth: 0 }}>
+                            <Text style={styles.listeningBannerText} numberOfLines={2}>
+                              {voiceInterimText || ui.listeningStatusLabel}
+                            </Text>
+                          </View>
+                          <View style={styles.listeningLocaleBadge}>
+                            <Text style={styles.listeningLocaleText}>{activeSttLocale}</Text>
+                          </View>
+                        </View>
+                      )}
+                      <TextInput
+                        value={farmerCrop}
+                        onChangeText={setFarmerCrop}
+                        placeholder={ui.farmerOfferCropPlaceholder}
+                        placeholderTextColor="#94A3B8"
+                        style={[styles.textInput, styles.fullWidthInput]}
+                      />
+                      <View style={styles.poDraftMetricsRow}>
+                        <View style={[styles.metricCol, { minWidth: 78 }]}>
+                          <Text style={styles.miniFieldLabel} numberOfLines={1}>
+                            {ui.qtyPlaceholder}
+                          </Text>
+                          <TextInput
+                            value={farmerQty}
+                            onChangeText={(v) => setFarmerQty(sanitizeTypedPrice(v))}
+                            placeholder={ui.farmerOfferQtyPlaceholder}
+                            placeholderTextColor="#94A3B8"
+                            keyboardType="decimal-pad"
+                            style={[styles.textInput, styles.fullWidthInput]}
+                          />
+                        </View>
+                        <View style={[styles.metricCol, { minWidth: 82 }]}>
+                          <Text style={styles.miniFieldLabel} numberOfLines={1}>
+                            {ui.unitPlaceholder}
+                          </Text>
+                          <TextInput
+                            value={farmerUnit}
+                            onChangeText={setFarmerUnit}
+                            placeholder={ui.unitPlaceholder}
+                            placeholderTextColor="#94A3B8"
+                            style={[styles.textInput, styles.fullWidthInput]}
+                          />
+                        </View>
+                        <View style={[styles.metricCol, { minWidth: 96 }]}>
+                          <Text style={styles.miniFieldLabel} numberOfLines={1}>
+                            {ui.ratePlaceholder}
+                          </Text>
+                          <TextInput
+                            value={farmerRate}
+                            onChangeText={(v) => setFarmerRate(sanitizeTypedPrice(v))}
+                            placeholder={ui.farmerOfferRatePlaceholder}
+                            placeholderTextColor="#94A3B8"
+                            keyboardType="decimal-pad"
+                            style={[styles.textInput, styles.fullWidthInput]}
+                          />
+                        </View>
+                      </View>
+                      <View style={styles.cardHeaderRow}>
+                        <Text style={[styles.rowTitle, { flex: 1, minWidth: 0 }]}>
+                          {ui.farmerOfferPhiToggle}
+                        </Text>
                         <Switch
                           value={farmerPhiSafe}
                           onValueChange={setFarmerPhiSafe}
@@ -1642,7 +2028,7 @@ export function WholesaleProcurementModal({
 
                 {/* Filter Pills + Order List */}
                 <View style={styles.card}>
-                  <View style={styles.chipsWrap}>
+                  <PortableHorizontalBar wrapOnDesktop contentContainerStyle={{ paddingVertical: 2 }}>
                     {(
                       [
                         ['all', ui.filterAll],
@@ -1664,7 +2050,7 @@ export function WholesaleProcurementModal({
                         </TouchableOpacity>
                       );
                     })}
-                  </View>
+                  </PortableHorizontalBar>
 
                   {filteredRelayOrders.length === 0 ? (
                     <Text style={styles.emptyText}>{ui.noInboxOrdersYet}</Text>
@@ -1718,6 +2104,58 @@ export function WholesaleProcurementModal({
                           ))}
 
                           <View style={styles.rowWrap}>
+                            <TouchableOpacity
+                              onPress={() => {
+                                const ordSpokenId = `ord:${ord.id}`;
+                                const ordItemsText = ord.items
+                                  .map(
+                                    (it) =>
+                                      `${it.name} ${it.qty} ${localizeReadySlipUnit(
+                                        normalizeReadySlipUnit(it.unit),
+                                        vaaniLang
+                                      )}`
+                                  )
+                                  .join(', ');
+                                const summary = [
+                                  ord.counterpartyName,
+                                  ui.channelLabels[ord.channelType],
+                                  ui.orderStatusLabels[ord.status],
+                                  ordItemsText,
+                                  ord.estimatedTotal > 0
+                                    ? `${ui.waTotalLabel} ${formatINR(ord.estimatedTotal)}`
+                                    : '',
+                                ]
+                                  .filter(Boolean)
+                                  .join('. ');
+                                handleToggleReadAloud(ordSpokenId, summary);
+                              }}
+                              style={[
+                                styles.miniBtn,
+                                speakingId === `ord:${ord.id}` && styles.speakingBtnActive,
+                              ]}
+                              accessibilityRole="button"
+                              accessibilityLabel={`${
+                                speakingId === `ord:${ord.id}` ? ui.stopAudioBtn : ui.listenBtn
+                              } (${activeTtsLocale})`}
+                            >
+                              <Ionicons
+                                name={
+                                  speakingId === `ord:${ord.id}`
+                                    ? 'stop-circle-outline'
+                                    : 'volume-high-outline'
+                                }
+                                size={14}
+                                color={speakingId === `ord:${ord.id}` ? '#FFFFFF' : PRIMARY_GREEN}
+                              />
+                              <Text
+                                style={[
+                                  styles.miniBtnText,
+                                  speakingId === `ord:${ord.id}` && { color: '#FFFFFF' },
+                                ]}
+                              >
+                                {speakingId === `ord:${ord.id}` ? ui.stopAudioBtn : ui.listenBtn}
+                              </Text>
+                            </TouchableOpacity>
                             {ord.status !== 'completed' && ord.status !== 'cancelled' && (
                               <TouchableOpacity
                                 onPress={() =>
@@ -1850,7 +2288,8 @@ const styles = StyleSheet.create({
   },
   tabsBar: {
     flexDirection: 'row',
-    gap: 6,
+    alignItems: 'center',
+    gap: 8,
     paddingHorizontal: 10,
     paddingVertical: 8,
     backgroundColor: '#FFFFFF',
@@ -1858,13 +2297,13 @@ const styles = StyleSheet.create({
     borderBottomColor: '#DCE8DF',
   },
   tabPill: {
-    flex: 1,
+    flexShrink: 0,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    gap: 5,
+    gap: 6,
     paddingVertical: 8,
-    paddingHorizontal: 6,
+    paddingHorizontal: 12,
     borderRadius: 12,
     borderWidth: 1,
     borderColor: '#CBE0D0',
@@ -1875,7 +2314,7 @@ const styles = StyleSheet.create({
     borderColor: PRIMARY_GREEN,
   },
   tabPillText: {
-    fontSize: 11,
+    fontSize: 11.5,
     fontWeight: '800',
     color: PRIMARY_GREEN,
   },
@@ -1936,6 +2375,9 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: '#DFEAE2',
     gap: 10,
+    width: '100%',
+    maxWidth: '100%',
+    overflow: 'hidden',
   },
   cardTitle: {
     fontSize: 15,
@@ -1944,9 +2386,12 @@ const styles = StyleSheet.create({
   },
   cardHeaderRow: {
     flexDirection: 'row',
+    flexWrap: 'wrap',
     alignItems: 'center',
     justifyContent: 'space-between',
     gap: 8,
+    width: '100%',
+    minWidth: 0,
   },
   fieldLabel: {
     fontSize: 11.5,
@@ -1969,6 +2414,95 @@ const styles = StyleSheet.create({
     fontSize: 13,
     color: INK,
     backgroundColor: '#FAFDFB',
+    minWidth: 0,
+    maxWidth: '100%',
+  },
+  fullWidthInput: {
+    width: '100%',
+    minWidth: 0,
+  },
+  flexInputGrow: {
+    flexGrow: 1,
+    flexShrink: 1,
+    flexBasis: 160,
+    minWidth: 0,
+  },
+  poDraftRowCard: {
+    width: '100%',
+    maxWidth: '100%',
+    overflow: 'hidden',
+    padding: 9,
+    borderRadius: 11,
+    backgroundColor: '#F6FBF7',
+    borderWidth: 1,
+    borderColor: '#DCE8DF',
+    gap: 8,
+  },
+  poDraftNameRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    width: '100%',
+    minWidth: 0,
+  },
+  removeRowBtn: {
+    flexShrink: 0,
+    padding: 2,
+  },
+  poDraftMetricsRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    alignItems: 'flex-end',
+    gap: 8,
+    width: '100%',
+    minWidth: 0,
+  },
+  metricCol: {
+    flexGrow: 1,
+    flexShrink: 1,
+    flexBasis: 80,
+    minWidth: 74,
+  },
+  listeningBanner: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    paddingHorizontal: 10,
+    paddingVertical: 8,
+    borderRadius: 10,
+    backgroundColor: '#FEF2F2',
+    borderWidth: 1,
+    borderColor: '#FCA5A5',
+    width: '100%',
+    maxWidth: '100%',
+  },
+  listeningBannerText: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: '#991B1B',
+    flexShrink: 1,
+  },
+  listeningLocaleBadge: {
+    paddingHorizontal: 7,
+    paddingVertical: 2,
+    borderRadius: 7,
+    backgroundColor: '#FEE2E2',
+    borderWidth: 1,
+    borderColor: '#F87171',
+    flexShrink: 0,
+  },
+  listeningLocaleText: {
+    fontSize: 10,
+    fontWeight: '800',
+    color: '#991B1B',
+  },
+  listeningBtnActive: {
+    backgroundColor: '#C62828',
+    borderColor: '#C62828',
+  },
+  speakingBtnActive: {
+    backgroundColor: '#1D4ED8',
+    borderColor: '#1D4ED8',
   },
   chipsWrap: {
     flexDirection: 'row',
@@ -1982,6 +2516,7 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: '#CBDAD0',
     backgroundColor: '#F5FAF6',
+    flexShrink: 0,
   },
   chipActive: {
     backgroundColor: PRIMARY_GREEN,
@@ -1997,14 +2532,29 @@ const styles = StyleSheet.create({
   },
   inlineRow: {
     flexDirection: 'row',
+    flexWrap: 'wrap',
     alignItems: 'center',
-    gap: 6,
+    gap: 8,
+    width: '100%',
+    minWidth: 0,
   },
   rowWrap: {
     flexDirection: 'row',
     flexWrap: 'wrap',
     alignItems: 'center',
-    gap: 7,
+    gap: 8,
+    maxWidth: '100%',
+  },
+  actionFlexBtn: {
+    flexGrow: 1,
+    flexShrink: 1,
+    flexBasis: 165,
+    minWidth: 140,
+  },
+  actionCompactBtn: {
+    flexGrow: 0,
+    flexShrink: 1,
+    minWidth: 104,
   },
   primaryBtn: {
     flexDirection: 'row',
@@ -2015,11 +2565,16 @@ const styles = StyleSheet.create({
     paddingHorizontal: 12,
     paddingVertical: 10,
     borderRadius: 11,
+    minWidth: 0,
+    maxWidth: '100%',
+    flexShrink: 1,
   },
   primaryBtnText: {
     color: '#FFFFFF',
     fontSize: 12.5,
     fontWeight: '800',
+    flexShrink: 1,
+    textAlign: 'center',
   },
   secondaryBtn: {
     flexDirection: 'row',
@@ -2032,11 +2587,16 @@ const styles = StyleSheet.create({
     paddingHorizontal: 11,
     paddingVertical: 9,
     borderRadius: 11,
+    minWidth: 0,
+    maxWidth: '100%',
+    flexShrink: 1,
   },
   secondaryBtnText: {
     color: PRIMARY_GREEN,
     fontSize: 12,
     fontWeight: '800',
+    flexShrink: 1,
+    textAlign: 'center',
   },
   itemCard: {
     borderWidth: 1,
@@ -2045,6 +2605,9 @@ const styles = StyleSheet.create({
     padding: 11,
     backgroundColor: '#FAFDFB',
     gap: 7,
+    width: '100%',
+    maxWidth: '100%',
+    overflow: 'hidden',
   },
   rowTitle: {
     fontSize: 13.5,
@@ -2115,13 +2678,16 @@ const styles = StyleSheet.create({
   miniBtn: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 4,
+    gap: 5,
     paddingHorizontal: 9,
     paddingVertical: 6,
     borderRadius: 9,
     borderWidth: 1,
     borderColor: '#C5DBC9',
     backgroundColor: '#FFFFFF',
+    minWidth: 0,
+    maxWidth: '100%',
+    flexShrink: 1,
   },
   miniBtnPrimary: {
     backgroundColor: PRIMARY_GREEN,
@@ -2131,6 +2697,7 @@ const styles = StyleSheet.create({
     fontSize: 11.5,
     fontWeight: '800',
     color: PRIMARY_GREEN,
+    flexShrink: 1,
   },
   totalHighlight: {
     fontSize: 13.5,
@@ -2145,6 +2712,9 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: '#B9D7C0',
     gap: 8,
+    width: '100%',
+    maxWidth: '100%',
+    overflow: 'hidden',
   },
   auditTitle: {
     fontSize: 13,
