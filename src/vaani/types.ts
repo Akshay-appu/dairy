@@ -53,6 +53,7 @@ export type VaaniIntent =
   | 'wholesale_orders'
   | 'daily_pulse'
   | 'smart_alarm'
+  | 'farm_diary_pro'
   | 'ambiguous'
   | 'out_of_scope';
 

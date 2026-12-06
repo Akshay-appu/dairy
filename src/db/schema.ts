@@ -17,6 +17,7 @@ export * from './dairyShieldRepo';
 export * from './customerHubRepo';
 export * from './wholesaleOrdersRepo';
 export * from './smartAlarmsRepo';
+export * from './farmDiaryProRepo';
 
 // Sync bookkeeping columns shared by every syncable table:
 //   uuid         - stable cross-device identity; also the Firestore doc id
@@ -112,7 +113,7 @@ export type Harvest = {
   updatedAt: string;
 } & SyncColumns;
 
-const SCHEMA_VERSION = 27;
+const SCHEMA_VERSION = 28;
 
 // Every syncable table except farm_profile (singleton, no uuid/tombstone needed).
 const SYNCABLE_TABLES = ['plots', 'crops', 'diary_entries', 'finance_entries', 'harvests'] as const;
@@ -991,6 +992,61 @@ async function createFreshV8Schema(database: SQLite.SQLiteDatabase): Promise<voi
     );
     CREATE INDEX IF NOT EXISTS idx_smart_alarms_ws_role
       ON smart_alarms(workspace_id, role_scope, trigger_time_hhmm);
+
+    CREATE TABLE IF NOT EXISTS farm_break_even_targets (
+      id TEXT PRIMARY KEY,
+      owner_id TEXT,
+      workspace_id TEXT NOT NULL DEFAULT 'default',
+      crop_name TEXT NOT NULL,
+      plot_name TEXT,
+      area_acres REAL NOT NULL DEFAULT 1,
+      expected_yield_kg REAL NOT NULL DEFAULT 1000,
+      manual_extra_cost REAL NOT NULL DEFAULT 0,
+      updated_at TEXT NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS idx_farm_be_ws_owner
+      ON farm_break_even_targets(workspace_id, owner_id, updated_at DESC);
+
+    CREATE TABLE IF NOT EXISTS farm_muster_entries (
+      id TEXT PRIMARY KEY,
+      owner_id TEXT,
+      workspace_id TEXT NOT NULL DEFAULT 'default',
+      entry_type TEXT NOT NULL DEFAULT 'labour',
+      worker_or_owner_name TEXT NOT NULL,
+      phone TEXT,
+      upi_id TEXT,
+      crop_name TEXT,
+      work_date TEXT NOT NULL,
+      task_label TEXT,
+      units REAL NOT NULL DEFAULT 1,
+      unit_rate REAL NOT NULL DEFAULT 0,
+      advance_paid REAL NOT NULL DEFAULT 0,
+      total_amount REAL NOT NULL DEFAULT 0,
+      net_payable REAL NOT NULL DEFAULT 0,
+      settled INTEGER NOT NULL DEFAULT 0,
+      notes TEXT,
+      created_at TEXT NOT NULL,
+      updated_at TEXT NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS idx_farm_muster_ws_owner_date
+      ON farm_muster_entries(workspace_id, owner_id, work_date DESC);
+
+    CREATE TABLE IF NOT EXISTS borewell_pump_logs (
+      id TEXT PRIMARY KEY,
+      owner_id TEXT,
+      workspace_id TEXT NOT NULL DEFAULT 'default',
+      plot_name TEXT NOT NULL,
+      crop_name TEXT,
+      power_slot_label TEXT,
+      started_at TEXT NOT NULL,
+      ended_at TEXT,
+      duration_minutes INTEGER NOT NULL DEFAULT 0,
+      stopped_due_to_dry_run INTEGER NOT NULL DEFAULT 0,
+      notes TEXT,
+      created_at TEXT NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS idx_borewell_pump_ws_owner_start
+      ON borewell_pump_logs(workspace_id, owner_id, started_at DESC);
   `);
 
   const now = new Date().toISOString();
@@ -1769,6 +1825,65 @@ async function migrateToV27(database: SQLite.SQLiteDatabase): Promise<void> {
   }
 }
 
+async function migrateToV28(database: SQLite.SQLiteDatabase): Promise<void> {
+  await database.execAsync(`
+    CREATE TABLE IF NOT EXISTS farm_break_even_targets (
+      id TEXT PRIMARY KEY,
+      owner_id TEXT,
+      workspace_id TEXT NOT NULL DEFAULT 'default',
+      crop_name TEXT NOT NULL,
+      plot_name TEXT,
+      area_acres REAL NOT NULL DEFAULT 1,
+      expected_yield_kg REAL NOT NULL DEFAULT 1000,
+      manual_extra_cost REAL NOT NULL DEFAULT 0,
+      updated_at TEXT NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS idx_farm_be_ws_owner
+      ON farm_break_even_targets(workspace_id, owner_id, updated_at DESC);
+
+    CREATE TABLE IF NOT EXISTS farm_muster_entries (
+      id TEXT PRIMARY KEY,
+      owner_id TEXT,
+      workspace_id TEXT NOT NULL DEFAULT 'default',
+      entry_type TEXT NOT NULL DEFAULT 'labour',
+      worker_or_owner_name TEXT NOT NULL,
+      phone TEXT,
+      upi_id TEXT,
+      crop_name TEXT,
+      work_date TEXT NOT NULL,
+      task_label TEXT,
+      units REAL NOT NULL DEFAULT 1,
+      unit_rate REAL NOT NULL DEFAULT 0,
+      advance_paid REAL NOT NULL DEFAULT 0,
+      total_amount REAL NOT NULL DEFAULT 0,
+      net_payable REAL NOT NULL DEFAULT 0,
+      settled INTEGER NOT NULL DEFAULT 0,
+      notes TEXT,
+      created_at TEXT NOT NULL,
+      updated_at TEXT NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS idx_farm_muster_ws_owner_date
+      ON farm_muster_entries(workspace_id, owner_id, work_date DESC);
+
+    CREATE TABLE IF NOT EXISTS borewell_pump_logs (
+      id TEXT PRIMARY KEY,
+      owner_id TEXT,
+      workspace_id TEXT NOT NULL DEFAULT 'default',
+      plot_name TEXT NOT NULL,
+      crop_name TEXT,
+      power_slot_label TEXT,
+      started_at TEXT NOT NULL,
+      ended_at TEXT,
+      duration_minutes INTEGER NOT NULL DEFAULT 0,
+      stopped_due_to_dry_run INTEGER NOT NULL DEFAULT 0,
+      notes TEXT,
+      created_at TEXT NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS idx_borewell_pump_ws_owner_start
+      ON borewell_pump_logs(workspace_id, owner_id, started_at DESC);
+  `);
+}
+
 function sleep(ms: number): Promise<void> {
   return new Promise(resolve => setTimeout(resolve, ms));
 }
@@ -1886,6 +2001,12 @@ async function openAndMigrateDatabase(dbName: string): Promise<SQLite.SQLiteData
         if (!hasAlarmRingtone) {
           await migrateToV27(database);
         }
+      }
+      const hasBreakEvenTargets = await tableExists(database, 'farm_break_even_targets');
+      const hasFarmMuster = await tableExists(database, 'farm_muster_entries');
+      const hasBorewellLogs = await tableExists(database, 'borewell_pump_logs');
+      if (!hasBreakEvenTargets || !hasFarmMuster || !hasBorewellLogs) {
+        await migrateToV28(database);
       }
     }
     return database;
@@ -2017,6 +2138,9 @@ async function openAndMigrateDatabase(dbName: string): Promise<SQLite.SQLiteData
   }
   if (version < 27) {
     await migrateToV27(database);
+  }
+  if (version < 28) {
+    await migrateToV28(database);
   }
 
   await database.execAsync(`PRAGMA user_version = ${SCHEMA_VERSION}`);

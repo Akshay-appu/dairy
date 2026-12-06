@@ -63,6 +63,16 @@ import {
   normalizeSmartAlarmRole,
   type SmartAlarmRecord,
 } from './smartAlarmsRepo';
+import {
+  ensureFarmDiaryProTables,
+  listBreakEvenTargets,
+  listMusterEntries,
+  listRecentPumpLogs,
+  normalizeMusterEntryType,
+  type BorewellPumpLog,
+  type FarmBreakEvenTarget,
+  type FarmMusterEntry,
+} from './farmDiaryProRepo';
 import { normalizeAlarmRingtoneId } from '../services/alarmRingtoneService';
 import {
   ensureDairyShieldTables,
@@ -185,6 +195,9 @@ export type BackupData = {
   wholesalePurchaseOrders?: WholesalePurchaseOrder[];
   tradeRelayOrders?: TradeRelayOrder[];
   smartAlarms?: SmartAlarmRecord[];
+  farmBreakEvenTargets?: FarmBreakEvenTarget[];
+  farmMusterEntries?: FarmMusterEntry[];
+  borewellPumpLogs?: BorewellPumpLog[];
   vaaniPreferences?: VaaniPreferences | null;
 };
 
@@ -223,6 +236,9 @@ export type BackupCounts = {
   wholesalePurchaseOrders: number;
   tradeRelayOrders: number;
   smartAlarms: number;
+  farmBreakEvenTargets: number;
+  farmMusterEntries: number;
+  borewellPumpLogs: number;
 };
 
 type MilkPourDbRow = {
@@ -333,6 +349,9 @@ export function countBackup(data: BackupData): BackupCounts {
     wholesalePurchaseOrders: (data.wholesalePurchaseOrders ?? []).length,
     tradeRelayOrders: (data.tradeRelayOrders ?? []).length,
     smartAlarms: (data.smartAlarms ?? []).length,
+    farmBreakEvenTargets: (data.farmBreakEvenTargets ?? []).length,
+    farmMusterEntries: (data.farmMusterEntries ?? []).length,
+    borewellPumpLogs: (data.borewellPumpLogs ?? []).length,
   };
 }
 
@@ -376,6 +395,9 @@ export async function buildBackup(db: SQLite.SQLiteDatabase, ownerId: string | n
     wholesalePurchaseOrders,
     tradeRelayOrders,
     smartAlarms,
+    farmBreakEvenTargets,
+    farmMusterEntries,
+    borewellPumpLogs,
     vaaniPreferences,
   ] = await Promise.all([
     getProfile(db, ownerId, workspaceId),
@@ -414,6 +436,9 @@ export async function buildBackup(db: SQLite.SQLiteDatabase, ownerId: string | n
     listPurchaseOrders(db, workspaceId, 500),
     listRelayOrders(db, workspaceId, 500),
     listSmartAlarms(db, workspaceId),
+    listBreakEvenTargets(db, ownerId, workspaceId),
+    listMusterEntries(db, ownerId, workspaceId, 500),
+    listRecentPumpLogs(db, ownerId, workspaceId, 250),
     loadVaaniPreferences(),
   ]);
   return {
@@ -456,6 +481,9 @@ export async function buildBackup(db: SQLite.SQLiteDatabase, ownerId: string | n
     wholesalePurchaseOrders,
     tradeRelayOrders,
     smartAlarms,
+    farmBreakEvenTargets,
+    farmMusterEntries,
+    borewellPumpLogs,
     vaaniPreferences,
   };
 }
@@ -507,7 +535,10 @@ export function parseBackup(text: string): BackupData {
     (obj.wholesaleSuppliers !== undefined && !Array.isArray(obj.wholesaleSuppliers)) ||
     (obj.wholesalePurchaseOrders !== undefined && !Array.isArray(obj.wholesalePurchaseOrders)) ||
     (obj.tradeRelayOrders !== undefined && !Array.isArray(obj.tradeRelayOrders)) ||
-    (obj.smartAlarms !== undefined && !Array.isArray(obj.smartAlarms))
+    (obj.smartAlarms !== undefined && !Array.isArray(obj.smartAlarms)) ||
+    (obj.farmBreakEvenTargets !== undefined && !Array.isArray(obj.farmBreakEvenTargets)) ||
+    (obj.farmMusterEntries !== undefined && !Array.isArray(obj.farmMusterEntries)) ||
+    (obj.borewellPumpLogs !== undefined && !Array.isArray(obj.borewellPumpLogs))
   ) {
     throw new Error('invalid-shape');
   }
@@ -571,6 +602,15 @@ export function parseBackup(text: string): BackupData {
     smartAlarms: Array.isArray(obj.smartAlarms)
       ? (obj.smartAlarms as SmartAlarmRecord[])
       : [],
+    farmBreakEvenTargets: Array.isArray(obj.farmBreakEvenTargets)
+      ? (obj.farmBreakEvenTargets as FarmBreakEvenTarget[])
+      : [],
+    farmMusterEntries: Array.isArray(obj.farmMusterEntries)
+      ? (obj.farmMusterEntries as FarmMusterEntry[])
+      : [],
+    borewellPumpLogs: Array.isArray(obj.borewellPumpLogs)
+      ? (obj.borewellPumpLogs as BorewellPumpLog[])
+      : [],
     vaaniPreferences:
       obj.vaaniPreferences && typeof obj.vaaniPreferences === 'object'
         ? sanitizeVaaniPreferences(obj.vaaniPreferences)
@@ -587,6 +627,7 @@ export async function restoreBackup(db: SQLite.SQLiteDatabase, data: BackupData,
   await ensureCustomerHubTables(db);
   await ensureWholesaleOrderTables(db);
   await ensureSmartAlarmsTable(db);
+  await ensureFarmDiaryProTables(db);
   await db.withTransactionAsync(async () => {
     await db.runAsync(
       'DELETE FROM market_vegetable_items WHERE recordId IN (SELECT id FROM market_records WHERE (userId IS ?) AND workspaceId = ?)',
@@ -666,6 +707,9 @@ export async function restoreBackup(db: SQLite.SQLiteDatabase, data: BackupData,
     await db.runAsync('DELETE FROM wholesale_purchase_orders WHERE workspace_id = ?', workspaceId);
     await db.runAsync('DELETE FROM trade_relay_orders WHERE workspace_id = ?', workspaceId);
     await db.runAsync('DELETE FROM smart_alarms WHERE workspace_id = ?', workspaceId);
+    await db.runAsync('DELETE FROM farm_break_even_targets WHERE (owner_id IS ?) AND workspace_id = ?', ownerId, workspaceId);
+    await db.runAsync('DELETE FROM farm_muster_entries WHERE (owner_id IS ?) AND workspace_id = ?', ownerId, workspaceId);
+    await db.runAsync('DELETE FROM borewell_pump_logs WHERE (owner_id IS ?) AND workspace_id = ?', ownerId, workspaceId);
     await db.runAsync('DELETE FROM crop_schedules WHERE workspaceId = ?', workspaceId);
     await db.runAsync('DELETE FROM vault_documents WHERE workspaceId = ?', workspaceId);
     await db.runAsync('DELETE FROM harvests WHERE (userId IS ?) AND workspaceId = ?', ownerId, workspaceId);
@@ -1664,11 +1708,98 @@ export async function restoreBackup(db: SQLite.SQLiteDatabase, data: BackupData,
         alarm.updatedAt || createdAt
       );
     }
+
+    for (const target of data.farmBreakEvenTargets ?? []) {
+      if (!target || typeof target !== 'object') continue;
+      const cropName = String(target.cropName ?? '').trim();
+      if (!cropName) continue;
+      await db.runAsync(
+        `INSERT OR REPLACE INTO farm_break_even_targets (
+           id, owner_id, workspace_id, crop_name, plot_name, area_acres,
+           expected_yield_kg, manual_extra_cost, updated_at
+         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        target.id || uuidv4(),
+        ownerId,
+        workspaceId,
+        cropName,
+        target.plotName ? String(target.plotName).trim() || null : null,
+        Math.max(0.1, Number(target.areaAcres) || 1),
+        Math.max(1, Number(target.expectedYieldKg) || 1000),
+        Math.max(0, Number(target.manualExtraCost) || 0),
+        target.updatedAt || now
+      );
+    }
+
+    for (const muster of data.farmMusterEntries ?? []) {
+      if (!muster || typeof muster !== 'object') continue;
+      const name = String(muster.workerOrOwnerName ?? '').trim();
+      if (!name) continue;
+      const units = Math.max(0.1, Number(muster.units) || 1);
+      const rate = Math.max(0, Number(muster.unitRate) || 0);
+      const advance = Math.max(0, Number(muster.advancePaid) || 0);
+      const total = Math.max(0, Number(muster.totalAmount) || units * rate);
+      const net = Number.isFinite(Number(muster.netPayable))
+        ? Math.max(0, Number(muster.netPayable))
+        : Math.max(0, total - advance);
+      const createdAt = muster.createdAt || now;
+      await db.runAsync(
+        `INSERT OR REPLACE INTO farm_muster_entries (
+           id, owner_id, workspace_id, entry_type, worker_or_owner_name, phone, upi_id,
+           crop_name, work_date, task_label, units, unit_rate, advance_paid,
+           total_amount, net_payable, settled, notes, created_at, updated_at
+         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        muster.id || uuidv4(),
+        ownerId,
+        workspaceId,
+        normalizeMusterEntryType(muster.entryType),
+        name,
+        muster.phone ? String(muster.phone).trim() || null : null,
+        muster.upiId ? String(muster.upiId).trim() || null : null,
+        muster.cropName ? String(muster.cropName).trim() || null : null,
+        String(muster.workDate || now.slice(0, 10)).trim(),
+        muster.taskLabel ? String(muster.taskLabel).trim() || null : null,
+        units,
+        rate,
+        advance,
+        total,
+        net,
+        muster.settled ? 1 : 0,
+        muster.notes ? String(muster.notes).trim() || null : null,
+        createdAt,
+        muster.updatedAt || createdAt
+      );
+    }
+
+    for (const pump of data.borewellPumpLogs ?? []) {
+      if (!pump || typeof pump !== 'object') continue;
+      const plotName = String(pump.plotName ?? '').trim() || 'Plot 1';
+      const createdAt = pump.createdAt || pump.startedAt || now;
+      await db.runAsync(
+        `INSERT OR REPLACE INTO borewell_pump_logs (
+           id, owner_id, workspace_id, plot_name, crop_name, power_slot_label,
+           started_at, ended_at, duration_minutes, stopped_due_to_dry_run, notes, created_at
+         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        pump.id || uuidv4(),
+        ownerId,
+        workspaceId,
+        plotName,
+        pump.cropName ? String(pump.cropName).trim() || null : null,
+        pump.powerSlotLabel ? String(pump.powerSlotLabel).trim() || null : null,
+        pump.startedAt || createdAt,
+        pump.endedAt ? String(pump.endedAt).trim() || null : null,
+        Math.max(0, Math.round(Number(pump.durationMinutes) || 0)),
+        pump.stoppedDueToDryRun ? 1 : 0,
+        pump.notes ? String(pump.notes).trim() || null : null,
+        createdAt
+      );
+    }
   });
 
   if (data.vaaniPreferences) {
     await restoreVaaniPreferences(data.vaaniPreferences);
   }
+  notifyDataChanged('activities');
+  notifyDataChanged('finance');
   notifyDataChanged('dairy');
   notifyDataChanged('customer');
   notifyDataChanged('orders');

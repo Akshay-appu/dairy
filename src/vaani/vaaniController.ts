@@ -28,6 +28,7 @@ import {
   answerSpecificActivityQuery,
   collectDailyActivitySnapshot,
 } from './dailyActivityAggregator';
+import { handleFarmDiaryProVaaniQuery } from './farmDiaryProEngine';
 import { handleDairyShieldQuery } from './dairyShieldEngine';
 import { handleWholesaleOrdersVaaniQuery } from './tradeRelayEngine';
 import {
@@ -880,6 +881,18 @@ async function processVaaniQueryInLanguage(
       trustBadge: soilData.isOfflineCache ? 'offline_cache' : 'live_api',
       suggestedIrrigationCard: formatted.card,
     };
+  }
+
+  // 0g-pre1. Farm Diary Pro (Break-Even, Tank-Mix Guard, Spray Window, Coolie/Tractor Muster, Borewell Pump)
+  if (intent === 'farm_diary_pro') {
+    if (!skipSlotMutation) sessionMemory.lastIntent = 'farm_diary_pro';
+    return handleFarmDiaryProVaaniQuery(
+      query,
+      lang,
+      ledgerContext,
+      resolvedBaseLocation,
+      Boolean(skipSlotMutation)
+    );
   }
 
   // 0g-pre2a. Smart Role Alarms & Voice Reminders (confirm-first)

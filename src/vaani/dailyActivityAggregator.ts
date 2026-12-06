@@ -17,6 +17,12 @@ import {
   listMilkPours,
 } from '../db/dairyShieldRepo';
 import { listSprayLogs } from '../db/farmOpsRepo';
+import {
+  getActivePumpSession,
+  getMusterSummaryByPerson,
+  listMusterEntries,
+  listRecentPumpLogs,
+} from '../db/farmDiaryProRepo';
 import { listFinanceEntries } from '../db/financeRepo';
 import { listMarketRecords } from '../db/marketRecordsRepo';
 import {
@@ -28,6 +34,7 @@ import { formatINR, todayDateString } from '../utils/format';
 import { evaluateKitchenItemFreshness } from './customerHubEngine';
 import { getActiveWithdrawalCows } from './dairyShieldEngine';
 import { getDailyPulseUiStrings } from './dailyPulseI18n';
+import { getFarmDiaryProStrings } from './farmDiaryProI18n';
 import type { VaaniLang, VaaniRole } from './types';
 import { getLocalizedUnits } from './vaaniI18n';
 
@@ -179,6 +186,9 @@ export async function collectDailyActivitySnapshot(
     diaryEntries,
     customerMilkEntries,
     customerKitchenItems,
+    musterEntries,
+    activePump,
+    pumpLogs,
   ] = await Promise.all([
     listFinanceEntries(db, ownerId, workspaceId).catch(() => []),
     getDailyGallaSummary(db, workspaceId, today).catch(() => null),
@@ -200,6 +210,9 @@ export async function collectDailyActivitySnapshot(
     listEntries(db, ownerId, workspaceId).catch(() => []),
     listCustomerMilkEntries(db, ownerId, workspaceId, 120).catch(() => []),
     listCustomerKitchenItems(db, ownerId, workspaceId, 120).catch(() => []),
+    listMusterEntries(db, ownerId, workspaceId, 200).catch(() => []),
+    getActivePumpSession(db, ownerId, workspaceId).catch(() => null),
+    listRecentPumpLogs(db, ownerId, workspaceId, 25).catch(() => []),
   ]);
 
   // 1. Galla (Cashflow today: finance ledger + POS cash/UPI collected today)
@@ -253,9 +266,16 @@ export async function collectDailyActivitySnapshot(
   const withdrawalLocks = getActiveWithdrawalCows(dairyCows, today);
   const activeChill = chillSessions.find((c) => c.status === 'active') ?? null;
 
-  // 7. Farm & Safe-Harvest PHI
+  // 7. Farm, Safe-Harvest PHI, Muster Unpaid & Borewell Irrigation
+  const farmUi = getFarmDiaryProStrings(lang);
   const phiLockedLogs = sprayLogs.filter((s) => (s.safeHarvestDate || '') > today);
   const todayDiaryTasks = diaryEntries.filter((e) => (e.createdAt || '').startsWith(today));
+  const unpaidMusterTotal = round2(
+    getMusterSummaryByPerson(musterEntries).reduce((s, p) => s + p.netPayable, 0)
+  );
+  const todayIrrigationMin = pumpLogs
+    .filter((l) => (l.startedAt || '').startsWith(today))
+    .reduce((s, l) => s + (l.durationMinutes || 0), 0);
 
   // 8. Customer Hub (Milkman Passbook + Kitchen Guard)
   const milkmanSummary = computeMonthlyMilkmanSummary(customerMilkEntries, currentMonth, '');
@@ -413,15 +433,50 @@ export async function collectDailyActivitySnapshot(
       primaryValue:
         phiLockedLogs.length > 0
           ? `${phiLockedLogs.length} PHI`
-          : `${todayDiaryTasks.length}`,
-      secondaryMeta:
+          : activePump
+            ? farmUi.pumpRunningBadge
+            : unpaidMusterTotal > 0
+              ? formatINR(unpaidMusterTotal)
+              : `${todayDiaryTasks.length}`,
+      secondaryMeta: [
+        phiLockedLogs.length > 0 ? `${phiLockedLogs.length} ${ui.phiLockedLabel}` : '',
+        unpaidMusterTotal > 0 ? `${farmUi.musterUnpaidLabel} ${formatINR(unpaidMusterTotal)}` : '',
+        activePump
+          ? `${activePump.plotName}`
+          : todayIrrigationMin > 0
+            ? `${farmUi.todayIrrigationLabel} ${todayIrrigationMin} ${farmUi.minutesShort}`
+            : '',
+        `${todayDiaryTasks.length} ${ui.tasksTodayLabel}`,
+      ]
+        .filter(Boolean)
+        .slice(0, 2)
+        .join(' · '),
+      tone:
         phiLockedLogs.length > 0
-          ? `${phiLockedLogs.length} ${ui.phiLockedLabel} · ${todayDiaryTasks.length} ${ui.tasksTodayLabel}`
-          : `${todayDiaryTasks.length} ${ui.tasksTodayLabel}`,
-      tone: phiLockedLogs.length > 0 ? 'alert' : todayDiaryTasks.length > 0 ? 'good' : 'neutral',
-      hasActivity: phiLockedLogs.length > 0 || todayDiaryTasks.length > 0,
-      spokenDetail: `${ui.tileFarmPhi}: ${todayDiaryTasks.length} ${ui.tasksTodayLabel}` +
-        (phiLockedLogs.length > 0 ? `, ${phiLockedLogs.length} ${ui.phiLockedLabel}.` : '.'),
+          ? 'alert'
+          : activePump || unpaidMusterTotal > 0
+            ? 'caution'
+            : todayDiaryTasks.length > 0 || todayIrrigationMin > 0
+              ? 'good'
+              : 'neutral',
+      hasActivity:
+        phiLockedLogs.length > 0 ||
+        todayDiaryTasks.length > 0 ||
+        unpaidMusterTotal > 0 ||
+        Boolean(activePump) ||
+        todayIrrigationMin > 0,
+      spokenDetail:
+        `${ui.tileFarmPhi}: ${todayDiaryTasks.length} ${ui.tasksTodayLabel}` +
+        (phiLockedLogs.length > 0 ? `, ${phiLockedLogs.length} ${ui.phiLockedLabel}` : '') +
+        (unpaidMusterTotal > 0
+          ? `, ${farmUi.musterTitle} ${farmUi.musterUnpaidLabel} ${formatINR(unpaidMusterTotal)}`
+          : '') +
+        (activePump
+          ? `, ${farmUi.pumpRunningBadge} (${activePump.plotName})`
+          : todayIrrigationMin > 0
+            ? `, ${farmUi.todayIrrigationLabel} ${todayIrrigationMin} ${farmUi.minutesShort}`
+            : '') +
+        '.',
       targetAction: 'farm',
     },
     customer_hub: {

@@ -6,6 +6,7 @@ import { hasCreditPassportSignal } from './creditPassportEngine';
 import { hasCustomerHubSignal } from './customerHubEngine';
 import { hasDailyPulseSignal } from './dailyActivityAggregator';
 import { hasDairyShieldSignal } from './dairyShieldEngine';
+import { hasFarmDiaryProSignal } from './farmDiaryProEngine';
 import { hasGlutRadarSignal } from './glutRadarEngine';
 import { hasGradeSplitSignal } from './gradeSplitSimulator';
 import { hasKhataWitnessSignal } from './khataWitness';
@@ -128,6 +129,11 @@ export function detectIntent(query: string): VaaniIntent {
   // 0g-pre2. Zero-Sensor Smart Irrigation, Soil Moisture & 7-Day Dairy THI Forecast
   if (hasIrrigationSignal(normalized, raw) || hasThiForecastSignal(normalized, raw)) {
     return 'irrigation';
+  }
+
+  // 0g-pre1. Farm Diary Pro (Break-Even Meter, Tank-Mix Guard, Spray Window, Coolie/Tractor Muster, Borewell Pump)
+  if (hasFarmDiaryProSignal(raw)) {
+    return 'farm_diary_pro';
   }
 
   // 0g-pre2a. Smart Role Alarms & Voice Reminders (confirm-first)

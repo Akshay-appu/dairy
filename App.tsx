@@ -694,6 +694,7 @@ function MainApp() {
             gridColumns={gridColumns}
             cardWidth={cardWidth}
             db={db}
+            ownerId={ownerId}
             workspaceId={activeWsId}
             workspaceName={workspaceName}
             farmProfile={profile.profile}
@@ -701,6 +702,7 @@ function MainApp() {
             plots={plots.items}
             entries={activities.entries}
             onAddPress={openAddActivity}
+            onOpenVoiceLog={openMuddyHandsManual}
             onEditEntry={openEditActivity}
             onDeleteEntry={id => deleteActivity(id)}
             onError={message => showAlert('Save failed', message)}
