@@ -36,6 +36,7 @@ import {
   subscribeUpiSettings,
   type UpiSettings,
 } from '../services/upiService';
+import { getVetFinderUiStrings } from '../services/vetFinderService';
 import { DANGER, GREEN, INK, LIGHT_GREEN, MUTED } from '../theme';
 import { formatINR } from '../utils/format';
 import { shareTextMessage } from '../utils/share';
@@ -111,6 +112,11 @@ import {
   VAANI_RATE_NORMAL,
   VAANI_RATE_SLOW,
 } from '../vaani/voiceService';
+import { getLocalizedUnits } from '../vaani/vaaniI18n';
+import {
+  getIrrigationUiStrings,
+  getShortDayLabelForOffset,
+} from '../vaani/weatherService';
 
 const PRIMARY_GREEN = '#1B5E20';
 const SOFT_USER_BUBBLE = '#DCF5DF';
@@ -430,6 +436,8 @@ const BASE_EN_UI: VaaniUiStrings = {
   },
   roleChips: {
     farmer: [
+      { id: 'f-irrigation', label: 'Irrigate Today?', query: 'Should I irrigate today? Check soil moisture', icon: 'water-outline' },
+      { id: 'f-vet', label: 'Emergency Vet 1962', query: 'Nearest veterinary hospital', icon: 'medkit-outline' },
       { id: 'f-dairy-pour', label: 'Log Milk Pour', query: 'Morning 12.5 litre milk, fat 3.6, SNF 8.5, CLR 29, rate 34', icon: 'water-outline' },
       { id: 'f-dairy-fat', label: 'Milk FAT Doctor', query: 'Why is my milk fat low?', icon: 'medkit-outline' },
       { id: 'f-dairy-profit', label: 'Dairy Profit & Subsidy', query: 'Monthly milk bill and dairy profit', icon: 'cash-outline' },
@@ -593,6 +601,8 @@ const UI_STRINGS: Record<VaaniLang, VaaniUiStrings> = {
     },
     roleChips: {
       farmer: [
+        { id: 'f-irrigation', label: 'ನೀರು ಹಾಯಿಸಬೇಕಾ?', query: 'ಇಂದು ನೀರು ಹಾಯಿಸಬೇಕಾ? ಮಣ್ಣಿನ ತೇವಾಂಶ ಪರಿಶೀಲಿಸಿ', icon: 'water-outline' },
+        { id: 'f-vet', label: 'ಪಶು ಆಸ್ಪತ್ರೆ 1962', query: 'ಹತ್ತಿರದ ಪಶು ಆಸ್ಪತ್ರೆ', icon: 'medkit-outline' },
         { id: 'f-dairy-pour', label: 'ಹಾಲು ದಾಖಲಿಸಿ', query: 'Morning 12.5 litre milk, fat 3.6, SNF 8.5, CLR 29, rate 34', icon: 'water-outline' },
         { id: 'f-dairy-fat', label: 'ಹಾಲಿನ ಫ್ಯಾಟ್ ಡಾಕ್ಟರ್', query: 'Why is my milk fat low?', icon: 'medkit-outline' },
         { id: 'f-dairy-profit', label: 'ಡೈರಿ ಲಾಭ & ಸಹಾಯಧನ', query: 'Monthly milk bill and dairy profit', icon: 'cash-outline' },
@@ -640,6 +650,8 @@ const UI_STRINGS: Record<VaaniLang, VaaniUiStrings> = {
     },
     roleChips: {
       farmer: [
+        { id: 'f-irrigation', label: 'Neeru Haayisabeka?', query: 'Should I irrigate today? Check soil moisture', icon: 'water-outline' },
+        { id: 'f-vet', label: 'Pashu Aaspatre 1962', query: 'Nearest veterinary hospital', icon: 'medkit-outline' },
         { id: 'f-dairy-pour', label: 'Haalu Pour Log', query: 'Morning 12.5 litre milk, fat 3.6, SNF 8.5, CLR 29, rate 34', icon: 'water-outline' },
         { id: 'f-dairy-fat', label: 'Haalu FAT Doctor', query: 'Why is my milk fat low?', icon: 'medkit-outline' },
         { id: 'f-dairy-profit', label: 'Dairy Laabha & Subsidy', query: 'Monthly milk bill and dairy profit', icon: 'cash-outline' },
@@ -787,6 +799,8 @@ const UI_STRINGS: Record<VaaniLang, VaaniUiStrings> = {
     },
     roleChips: {
       farmer: [
+        { id: 'f-irrigation', label: 'ఈరోజు నీరు పెట్టాలా?', query: 'ఈరోజు నీరు పెట్టాలా? నేల తేమ తనిఖీ చేయండి', icon: 'water-outline' },
+        { id: 'f-vet', label: 'పశు ఆసుపత్రి 1962', query: 'సమీప పశువుల ఆసుపత్రి', icon: 'medkit-outline' },
         { id: 'f-dairy-pour', label: 'పాలు నమోదు చేయండి', query: 'Morning 12.5 litre milk, fat 3.6, SNF 8.5, CLR 29, rate 34', icon: 'water-outline' },
         { id: 'f-dairy-fat', label: 'పాల ఫ్యాట్ డాక్టర్', query: 'Why is my milk fat low?', icon: 'medkit-outline' },
         { id: 'f-dairy-profit', label: 'డైరీ లాభం & సబ్సిడీ', query: 'Monthly milk bill and dairy profit', icon: 'cash-outline' },
@@ -946,6 +960,8 @@ const UI_STRINGS: Record<VaaniLang, VaaniUiStrings> = {
     },
     roleChips: {
       farmer: [
+        { id: 'f-irrigation', label: 'இன்று நீர் பாய்ச்சலாமா?', query: 'இன்று நீர் பாய்ச்சலாமா? மண் ஈரப்பதம் சரிபார்', icon: 'water-outline' },
+        { id: 'f-vet', label: 'கால்நடை மருத்துவமனை 1962', query: 'அருகிலுள்ள கால்நடை மருத்துவமனை', icon: 'medkit-outline' },
         { id: 'f-dairy-pour', label: 'பால் பதிவு செய்க', query: 'Morning 12.5 litre milk, fat 3.6, SNF 8.5, CLR 29, rate 34', icon: 'water-outline' },
         { id: 'f-dairy-fat', label: 'பால் கொழுப்பு மருத்துவர்', query: 'Why is my milk fat low?', icon: 'medkit-outline' },
         { id: 'f-dairy-profit', label: 'பால் லாபம் & மானியம்', query: 'Monthly milk bill and dairy profit', icon: 'cash-outline' },
@@ -1105,6 +1121,8 @@ const UI_STRINGS: Record<VaaniLang, VaaniUiStrings> = {
     },
     roleChips: {
       farmer: [
+        { id: 'f-irrigation', label: 'ഇന്ന് നനയ്ക്കണോ?', query: 'ഇന്ന് ജലസേചനം വേണോ? മണ്ണിലെ ഈർപ്പം പരിശോധിക്കുക', icon: 'water-outline' },
+        { id: 'f-vet', label: 'മൃഗാശുപത്രി 1962', query: 'സമീപ മൃഗാശുപത്രി', icon: 'medkit-outline' },
         { id: 'f-dairy-pour', label: 'പാൽ രേഖപ്പെടുത്തുക', query: 'Morning 12.5 litre milk, fat 3.6, SNF 8.5, CLR 29, rate 34', icon: 'water-outline' },
         { id: 'f-dairy-fat', label: 'പാൽ ഫാറ്റ് ഡോക്ടർ', query: 'Why is my milk fat low?', icon: 'medkit-outline' },
         { id: 'f-dairy-profit', label: 'ഡയറി ലാഭം & സബ്സിഡി', query: 'Monthly milk bill and dairy profit', icon: 'cash-outline' },
@@ -1264,6 +1282,8 @@ const UI_STRINGS: Record<VaaniLang, VaaniUiStrings> = {
     },
     roleChips: {
       farmer: [
+        { id: 'f-irrigation', label: 'आज सिंचाई करें?', query: 'क्या आज सिंचाई करनी चाहिए? मिट्टी की नमी जांचें', icon: 'water-outline' },
+        { id: 'f-vet', label: 'पशु अस्पताल 1962', query: 'नजदीकी पशु अस्पताल', icon: 'medkit-outline' },
         { id: 'f-dairy-pour', label: 'दूध दर्ज करें', query: 'Morning 12.5 litre milk, fat 3.6, SNF 8.5, CLR 29, rate 34', icon: 'water-outline' },
         { id: 'f-dairy-fat', label: 'दूध फैट डॉक्टर', query: 'Why is my milk fat low?', icon: 'medkit-outline' },
         { id: 'f-dairy-profit', label: 'डेयरी लाभ व सब्सिडी', query: 'Monthly milk bill and dairy profit', icon: 'cash-outline' },
@@ -1493,6 +1513,9 @@ export function VaaniAssistantScreen({
   const upiUi = getUpiUiStrings(selectedLang);
   const dairyUi = getDairyUiStrings(selectedLang);
   const dairyCareUi = getDairyCareStrings(selectedLang);
+  const vetUi = getVetFinderUiStrings(selectedLang);
+  const irrUi = getIrrigationUiStrings(selectedLang);
+  const vaaniUnits = getLocalizedUnits(selectedLang);
 
   const refreshSavedStrip = useCallback(async () => {
     const snap = await getVaaniSavedSnapshot({ db, ownerId, workspaceId });
@@ -2123,6 +2146,8 @@ export function VaaniAssistantScreen({
           suggestedMilkPour: reply.suggestedMilkPour,
           suggestedCowAlert: reply.suggestedCowAlert,
           suggestedCowWeight: reply.suggestedCowWeight,
+          suggestedVetCard: reply.suggestedVetCard,
+          suggestedIrrigationCard: reply.suggestedIrrigationCard,
           auditStatus: reply.auditStatus,
           pattiAudit: reply.pattiAudit,
           shareText: reply.shareText,
@@ -2251,6 +2276,8 @@ export function VaaniAssistantScreen({
             suggestedMilkPour: updated.suggestedMilkPour ?? m.suggestedMilkPour,
             suggestedCowAlert: updated.suggestedCowAlert ?? m.suggestedCowAlert,
             suggestedCowWeight: updated.suggestedCowWeight ?? m.suggestedCowWeight,
+            suggestedVetCard: updated.suggestedVetCard ?? m.suggestedVetCard,
+            suggestedIrrigationCard: updated.suggestedIrrigationCard ?? m.suggestedIrrigationCard,
             auditStatus: updated.auditStatus,
             pattiAudit: updated.pattiAudit,
             shareText: updated.shareText,
@@ -2269,6 +2296,14 @@ export function VaaniAssistantScreen({
   const handleOpenSource = useCallback(
     async (url: string) => {
       try {
+        if (Platform.OS === 'web' && typeof window !== 'undefined') {
+          if (url.startsWith('tel:')) {
+            window.location.href = url;
+          } else {
+            window.open(url, '_blank', 'noopener,noreferrer');
+          }
+          return;
+        }
         const supported = await Linking.canOpenURL(url);
         if (supported) {
           await Linking.openURL(url);
@@ -4103,6 +4138,284 @@ export function VaaniAssistantScreen({
                     </View>
                   )}
 
+                  {/* Emergency Vet & 1962 Helpline Card */}
+                  {msg.suggestedVetCard && (
+                    <View
+                      style={[
+                        styles.khataWitnessCard,
+                        { borderColor: '#FCA5A5', backgroundColor: '#FFFDFD' },
+                      ]}
+                    >
+                      <View style={styles.reminderHeader}>
+                        <Ionicons name="medkit" size={19} color="#B91C1C" />
+                        <Text style={styles.reminderTitle}>
+                          {vetUi.cardTitle} · {msg.suggestedVetCard.locationLabel}
+                        </Text>
+                      </View>
+                      <TouchableOpacity
+                        style={styles.vetCall1962Btn}
+                        onPress={() => {
+                          unlockWebAudio();
+                          void handleOpenSource(msg.suggestedVetCard!.helplineTelUrl);
+                        }}
+                        accessibilityRole="button"
+                        accessibilityLabel={vetUi.call1962Btn}
+                      >
+                        <Ionicons name="call" size={16} color="#FFFFFF" />
+                        <Text style={[styles.reminderActionText, largeText && { fontSize: 14 }]}>
+                          {vetUi.call1962Btn}
+                        </Text>
+                      </TouchableOpacity>
+
+                      {msg.suggestedVetCard.places.length > 0 ? (
+                        <View style={{ gap: 7, marginTop: 4 }}>
+                          {msg.suggestedVetCard.places.slice(0, 3).map((place) => (
+                            <View key={place.id} style={styles.vetClinicRow}>
+                              <View style={{ flex: 1, minWidth: 0 }}>
+                                <Text style={styles.vetClinicName} numberOfLines={1}>
+                                  {place.name}
+                                </Text>
+                                <Text style={styles.vetClinicMeta} numberOfLines={2}>
+                                  {place.type === 'vet_pharmacy'
+                                    ? vetUi.vetPharmacyTag
+                                    : vetUi.vetHospitalTag}{' '}
+                                  · {place.distanceKm} {vaaniUnits.km}
+                                  {place.address ? ` · ${place.address}` : ''}
+                                  {place.phone ? ` · ${place.phone}` : ''}
+                                </Text>
+                              </View>
+                              <View style={{ flexDirection: 'row', gap: 6, alignItems: 'center' }}>
+                                {place.telUrl && (
+                                  <TouchableOpacity
+                                    style={styles.vetMiniCallBtn}
+                                    onPress={() => {
+                                      unlockWebAudio();
+                                      void handleOpenSource(place.telUrl!);
+                                    }}
+                                  >
+                                    <Ionicons name="call-outline" size={14} color="#FFFFFF" />
+                                    <Text style={styles.vetMiniCallText}>{vetUi.callClinicBtn}</Text>
+                                  </TouchableOpacity>
+                                )}
+                                <TouchableOpacity
+                                  style={styles.vetMiniDirBtn}
+                                  onPress={() => {
+                                    unlockWebAudio();
+                                    void handleOpenSource(place.directionsUrl);
+                                  }}
+                                >
+                                  <Ionicons name="navigate-outline" size={14} color={PRIMARY_GREEN} />
+                                  <Text style={styles.vetMiniDirText}>{vetUi.directionsBtn}</Text>
+                                </TouchableOpacity>
+                              </View>
+                            </View>
+                          ))}
+                        </View>
+                      ) : (
+                        <Text style={styles.reminderDetail}>{vetUi.offlineFallbackHint}</Text>
+                      )}
+
+                      <View style={styles.khataActionsRow}>
+                        <TouchableOpacity
+                          style={[styles.khataWhatsappBtn, { flex: 1 }]}
+                          onPress={() => {
+                            unlockWebAudio();
+                            void handleOpenSource(msg.suggestedVetCard!.mapsSearchUrl);
+                          }}
+                        >
+                          <Ionicons name="map-outline" size={16} color={PRIMARY_GREEN} />
+                          <Text style={styles.khataWhatsappBtnText} numberOfLines={1}>
+                            {vetUi.searchMapsBtn}
+                          </Text>
+                        </TouchableOpacity>
+                        <TouchableOpacity
+                          style={styles.khataWhatsappBtn}
+                          onPress={() => {
+                            unlockWebAudio();
+                            void handleShareRawText(
+                              vetUi.shareWhatsAppBtn,
+                              msg.suggestedVetCard!.whatsappBriefText
+                            );
+                          }}
+                        >
+                          <Ionicons name="logo-whatsapp" size={16} color={PRIMARY_GREEN} />
+                          <Text style={styles.khataWhatsappBtnText} numberOfLines={1}>
+                            {vetUi.shareWhatsAppBtn}
+                          </Text>
+                        </TouchableOpacity>
+                      </View>
+                    </View>
+                  )}
+
+                  {/* Zero-Sensor Smart Irrigation / Soil Moisture & 7-Day Dairy THI Card */}
+                  {msg.suggestedIrrigationCard && (
+                    <View
+                      style={[
+                        styles.khataWitnessCard,
+                        { borderColor: '#93C5FD', backgroundColor: '#F8FBFF' },
+                      ]}
+                    >
+                      <View style={styles.reminderHeader}>
+                        <Ionicons
+                          name={
+                            msg.suggestedIrrigationCard.mode === 'thi_forecast'
+                              ? 'thermometer-outline'
+                              : 'water-outline'
+                          }
+                          size={19}
+                          color={
+                            msg.suggestedIrrigationCard.mode === 'thi_forecast'
+                              ? '#C62828'
+                              : '#0369A1'
+                          }
+                        />
+                        <Text style={styles.reminderTitle}>
+                          {msg.suggestedIrrigationCard.mode === 'thi_forecast'
+                            ? irrUi.thiCardTitle
+                            : irrUi.irrigationCardTitle}{' '}
+                          · {msg.suggestedIrrigationCard.locationLabel}
+                        </Text>
+                      </View>
+
+                      {msg.suggestedIrrigationCard.mode === 'soil_irrigation' && (
+                        <>
+                          <View
+                            style={[
+                              styles.irrVerdictPill,
+                              msg.suggestedIrrigationCard.verdict === 'skip_irrigation'
+                                ? { backgroundColor: '#DCFCE7', borderColor: '#86EFAC' }
+                                : msg.suggestedIrrigationCard.verdict === 'irrigate_today'
+                                  ? { backgroundColor: '#DBEAFE', borderColor: '#93C5FD' }
+                                  : { backgroundColor: '#FEF3C7', borderColor: '#FCD34D' },
+                            ]}
+                          >
+                            <Ionicons
+                              name={
+                                msg.suggestedIrrigationCard.verdict === 'skip_irrigation'
+                                  ? 'checkmark-circle-outline'
+                                  : msg.suggestedIrrigationCard.verdict === 'irrigate_today'
+                                    ? 'water'
+                                    : 'time-outline'
+                              }
+                              size={16}
+                              color={
+                                msg.suggestedIrrigationCard.verdict === 'skip_irrigation'
+                                  ? '#15803D'
+                                  : msg.suggestedIrrigationCard.verdict === 'irrigate_today'
+                                    ? '#1D4ED8'
+                                    : '#B45309'
+                              }
+                            />
+                            <Text
+                              style={[
+                                styles.irrVerdictText,
+                                {
+                                  color:
+                                    msg.suggestedIrrigationCard.verdict === 'skip_irrigation'
+                                      ? '#15803D'
+                                      : msg.suggestedIrrigationCard.verdict === 'irrigate_today'
+                                        ? '#1D4ED8'
+                                        : '#B45309',
+                                },
+                              ]}
+                            >
+                              {msg.suggestedIrrigationCard.verdictLabel}
+                            </Text>
+                          </View>
+
+                          <View style={styles.irrMetricsRow}>
+                            <View style={styles.irrMetricChip}>
+                              <Text style={styles.irrMetricLbl}>{irrUi.topsoilLabel}</Text>
+                              <Text style={styles.irrMetricVal}>
+                                {Math.round(msg.suggestedIrrigationCard.topsoilMoisture * 100)}%
+                              </Text>
+                            </View>
+                            <View style={styles.irrMetricChip}>
+                              <Text style={styles.irrMetricLbl}>{irrUi.rootZoneLabel}</Text>
+                              <Text style={styles.irrMetricVal}>
+                                {Math.round(msg.suggestedIrrigationCard.rootZoneMoisture * 100)}%
+                              </Text>
+                            </View>
+                            <View style={styles.irrMetricChip}>
+                              <Text style={styles.irrMetricLbl}>{irrUi.et0Label}</Text>
+                              <Text style={styles.irrMetricVal}>
+                                {msg.suggestedIrrigationCard.et0MmDay} mm
+                              </Text>
+                            </View>
+                            <View style={styles.irrMetricChip}>
+                              <Text style={styles.irrMetricLbl}>{irrUi.rain48hLabel}</Text>
+                              <Text style={styles.irrMetricVal}>
+                                {msg.suggestedIrrigationCard.rainNext48hMm} mm
+                              </Text>
+                            </View>
+                          </View>
+                        </>
+                      )}
+
+                      {msg.suggestedIrrigationCard.thiForecast7d.length > 0 &&
+                        (msg.suggestedIrrigationCard.mode === 'thi_forecast' ||
+                          msg.suggestedIrrigationCard.nextHighThiDay !== null) && (
+                          <View style={{ gap: 6, marginTop: 4 }}>
+                            <Text style={styles.irrMetricLbl}>{irrUi.thi7dStripTitle}</Text>
+                            <ScrollView horizontal showsHorizontalScrollIndicator={false}>
+                              <View style={{ flexDirection: 'row', gap: 6 }}>
+                                {msg.suggestedIrrigationCard.thiForecast7d.map((day) => {
+                                  const tone =
+                                    day.severity === 'severe' || day.severity === 'alert'
+                                      ? '#C62828'
+                                      : day.severity === 'caution'
+                                        ? '#B45309'
+                                        : PRIMARY_GREEN;
+                                  const bg =
+                                    day.severity === 'severe' || day.severity === 'alert'
+                                      ? '#FEF2F2'
+                                      : day.severity === 'caution'
+                                        ? '#FFFBEB'
+                                        : '#F0FDF4';
+                                  return (
+                                    <View
+                                      key={day.dateYmd}
+                                      style={[
+                                        styles.vaaniThiPill,
+                                        { borderColor: tone, backgroundColor: bg },
+                                      ]}
+                                    >
+                                      <Text style={styles.irrMetricLbl}>
+                                        {getShortDayLabelForOffset(day, selectedLang)}
+                                      </Text>
+                                      <Text style={[styles.irrMetricVal, { color: tone }]}>
+                                        {day.peakThi}
+                                      </Text>
+                                    </View>
+                                  );
+                                })}
+                              </View>
+                            </ScrollView>
+                          </View>
+                        )}
+
+                      <Text style={styles.reminderDetail}>
+                        {msg.suggestedIrrigationCard.explanation}
+                      </Text>
+
+                      {msg.suggestedIrrigationCard.mode === 'thi_forecast' && (
+                        <TouchableOpacity
+                          style={styles.khataWhatsappBtn}
+                          onPress={() => {
+                            unlockWebAudio();
+                            setDairyShieldInitialTab('doctor');
+                            setShowDairyShield(true);
+                          }}
+                        >
+                          <Ionicons name="shield-checkmark-outline" size={16} color="#0E7490" />
+                          <Text style={[styles.khataWhatsappBtnText, { color: '#0E7490' }]}>
+                            {dairyUi.vaaniOpenShieldBtn}
+                          </Text>
+                        </TouchableOpacity>
+                      )}
+                    </View>
+                  )}
+
                   {/* Ghost Crate & Bardana Custody Confirm Card */}
                   {msg.suggestedCrateEntry && (
                     <View style={styles.khataWitnessCard}>
@@ -5857,5 +6170,114 @@ const styles = StyleSheet.create({
     color: MUTED,
     textAlign: 'center',
     lineHeight: 15,
+  },
+  vetCall1962Btn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 7,
+    backgroundColor: '#B91C1C',
+    borderRadius: 10,
+    paddingVertical: 10,
+    paddingHorizontal: 12,
+  },
+  vetClinicRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    backgroundColor: '#FFFFFF',
+    borderWidth: 1,
+    borderColor: '#E2ECE4',
+    borderRadius: 10,
+    padding: 9,
+  },
+  vetClinicName: {
+    fontSize: 13,
+    fontWeight: '800',
+    color: INK,
+  },
+  vetClinicMeta: {
+    fontSize: 11,
+    color: MUTED,
+    marginTop: 2,
+  },
+  vetMiniCallBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    backgroundColor: PRIMARY_GREEN,
+    borderRadius: 8,
+    paddingHorizontal: 8,
+    paddingVertical: 5,
+  },
+  vetMiniCallText: {
+    color: '#FFFFFF',
+    fontSize: 11,
+    fontWeight: '800',
+  },
+  vetMiniDirBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    backgroundColor: '#F0FDF4',
+    borderWidth: 1,
+    borderColor: '#A5D6A7',
+    borderRadius: 8,
+    paddingHorizontal: 8,
+    paddingVertical: 5,
+  },
+  vetMiniDirText: {
+    color: PRIMARY_GREEN,
+    fontSize: 11,
+    fontWeight: '800',
+  },
+  irrVerdictPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    borderWidth: 1,
+    borderRadius: 10,
+    paddingHorizontal: 10,
+    paddingVertical: 7,
+  },
+  irrVerdictText: {
+    fontSize: 13,
+    fontWeight: '900',
+    flex: 1,
+  },
+  irrMetricsRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 6,
+  },
+  irrMetricChip: {
+    flex: 1,
+    minWidth: 68,
+    backgroundColor: '#FFFFFF',
+    borderWidth: 1,
+    borderColor: '#DBEAFE',
+    borderRadius: 9,
+    paddingVertical: 6,
+    paddingHorizontal: 7,
+    alignItems: 'center',
+  },
+  irrMetricLbl: {
+    fontSize: 10,
+    fontWeight: '700',
+    color: MUTED,
+  },
+  irrMetricVal: {
+    fontSize: 13,
+    fontWeight: '900',
+    color: INK,
+    marginTop: 1,
+  },
+  vaaniThiPill: {
+    width: 54,
+    borderWidth: 1,
+    borderRadius: 9,
+    paddingVertical: 5,
+    paddingHorizontal: 4,
+    alignItems: 'center',
   },
 });

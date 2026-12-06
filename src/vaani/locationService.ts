@@ -1,6 +1,7 @@
 import { Platform } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as Location from 'expo-location';
+import { lookupIndianPincode } from '../services/pincodeService';
 import {
   mapCoordsToStateLanguage,
   mapStateNameToLanguage,
@@ -646,6 +647,45 @@ export function extractPlaceFromQuery(rawQuery: string): string | null {
       )
     ) {
       return candidate;
+    }
+  }
+
+  return null;
+}
+
+/**
+ * Resolves a 6-digit Indian PIN code via India Post (`api.postalpincode.in`)
+ * and geocodes its taluk/district/state into a full `VaaniLocation` for live
+ * weather, soil irrigation, nearby vets, and Agmarknet mandi filtering.
+ */
+export async function resolveIndianPincodeLocation(pincode: string): Promise<VaaniLocation | null> {
+  const pinInfo = await lookupIndianPincode(pincode);
+  if (!pinInfo) return null;
+
+  const placeCandidates = [
+    pinInfo.taluk && pinInfo.taluk !== pinInfo.district ? `${pinInfo.taluk}, ${pinInfo.district}` : '',
+    pinInfo.postOffice,
+    pinInfo.taluk,
+    pinInfo.district,
+  ].filter(Boolean);
+
+  for (const candidate of placeCandidates) {
+    const geo = await geocodePlaceName(candidate);
+    if (geo) {
+      const placeName = cleanAreaPart(pinInfo.taluk || pinInfo.postOffice) || geo.placeName;
+      const district = cleanAreaPart(pinInfo.district) || geo.district;
+      const state = cleanAreaPart(pinInfo.state) || geo.state;
+      return {
+        latitude: geo.latitude,
+        longitude: geo.longitude,
+        placeName,
+        district,
+        state,
+        displayLabel: formatCleanAreaLabel(placeName, district, state),
+        autoLang: resolveAutoLangForLocation(state, geo.latitude, geo.longitude),
+        source: 'geocode',
+        updatedAtIso: new Date().toISOString(),
+      };
     }
   }
 

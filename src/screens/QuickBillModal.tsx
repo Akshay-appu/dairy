@@ -58,6 +58,12 @@ import { getSpeechLocale } from '../i18n/languageUtils';
 import { quickVegetableNames } from '../i18n/vocab';
 import { normalizeWhatsAppPhone } from '../services/billPdf';
 import { shouldPromptOwnerLock } from '../services/ownerLock';
+import {
+  extractIndianPincode,
+  getPincodeUiStrings,
+  lookupIndianPincode,
+  type IndianPincodeInfo,
+} from '../services/pincodeService';
 import { shared } from '../styles/shared';
 import { DANGER, GREEN, INK, LIGHT_GREEN, MUTED } from '../theme';
 import {
@@ -166,12 +172,15 @@ export function QuickBillModal({
   );
   const { vaaniLang } = useActiveLanguage();
   const slipUi = getReadySlipUiStrings(vaaniLang);
+  const pinUi = getPincodeUiStrings(vaaniLang);
   const locale = getSpeechLocale(language);
   const shopIdentity = resolveShopIdentity(farmProfile, workspaceName);
 
   // Core POS form state
   const [customerName, setCustomerName] = useState('');
   const [customerPhone, setCustomerPhone] = useState('');
+  const [pinLookupInfo, setPinLookupInfo] = useState<IndianPincodeInfo | null>(null);
+  const [dismissedPin, setDismissedPin] = useState<string | null>(null);
   const [activeBillCustomerPhone, setActiveBillCustomerPhone] = useState('');
   const [rows, setRows] = useState<BillRowDraft[]>(() => [makeEmptyRow()]);
 
@@ -306,6 +315,35 @@ export function QuickBillModal({
     [customerPhone]
   );
 
+  // Optional 6-digit Indian PIN code auto-lookup (only triggers when typed in customerName)
+  const detectedCustomerPin = useMemo(
+    () => extractIndianPincode(customerName),
+    [customerName]
+  );
+
+  useEffect(() => {
+    if (!visible || !detectedCustomerPin || detectedCustomerPin === dismissedPin) {
+      return;
+    }
+    let alive = true;
+    const timer = setTimeout(() => {
+      void lookupIndianPincode(detectedCustomerPin).then((info) => {
+        if (alive) setPinLookupInfo(info);
+      });
+    }, 250);
+    return () => {
+      alive = false;
+      clearTimeout(timer);
+    };
+  }, [visible, detectedCustomerPin, dismissedPin]);
+
+  const activePinLookupInfo =
+    detectedCustomerPin &&
+    detectedCustomerPin !== dismissedPin &&
+    pinLookupInfo?.pincode === detectedCustomerPin
+      ? pinLookupInfo
+      : null;
+
   useEffect(() => {
     if (!visible || !db || !normalizedCustomerPhone) return;
     let alive = true;
@@ -405,6 +443,8 @@ export function QuickBillModal({
   const resetFormForNextCustomer = () => {
     setCustomerName('');
     setCustomerPhone('');
+    setPinLookupInfo(null);
+    setDismissedPin(null);
     setActiveBillCustomerPhone('');
     setRows([makeEmptyRow()]);
     setDiscountType('none');
@@ -1225,11 +1265,53 @@ export function QuickBillModal({
               <FormField
                 label={t.customerNameOptionalLabel}
                 value={customerName}
-                onChangeText={setCustomerName}
+                onChangeText={v => {
+                  setCustomerName(v);
+                  if (dismissedPin && !v.includes(dismissedPin)) {
+                    setDismissedPin(null);
+                  }
+                }}
                 placeholder={t.customerNamePlaceholder}
                 language={language}
                 maxLength={80}
               />
+              {activePinLookupInfo && (
+                <View style={styles.pinLookupBadge}>
+                  <Ionicons name="location-outline" size={14} color={GREEN} />
+                  <View style={{ flex: 1, minWidth: 0 }}>
+                    <Text style={styles.pinLookupTitle} numberOfLines={1}>
+                      {pinUi.badgeTitle} · {activePinLookupInfo.pincode}
+                    </Text>
+                    <Text style={styles.pinLookupArea} numberOfLines={1}>
+                      {activePinLookupInfo.postOffice}, {activePinLookupInfo.district}, {activePinLookupInfo.state}
+                    </Text>
+                  </View>
+                  <TouchableOpacity
+                    onPress={() => {
+                      const areaLabel =
+                        activePinLookupInfo.taluk && activePinLookupInfo.taluk !== activePinLookupInfo.district
+                          ? `${activePinLookupInfo.taluk}, ${activePinLookupInfo.district}`
+                          : `${activePinLookupInfo.postOffice}, ${activePinLookupInfo.district}`;
+                      const alreadyHasArea = customerName
+                        .toLowerCase()
+                        .includes(activePinLookupInfo.district.toLowerCase());
+                      if (!alreadyHasArea) {
+                        const nextVal = `${customerName.trim()} (${areaLabel})`.slice(0, 80);
+                        setCustomerName(nextVal);
+                      }
+                      setDismissedPin(activePinLookupInfo.pincode);
+                      setPinLookupInfo(null);
+                      setToastMessage(pinUi.appliedToast);
+                    }}
+                    style={styles.pinApplyBtn}
+                    accessibilityRole="button"
+                    accessibilityLabel={pinUi.applyBtn}
+                  >
+                    <Ionicons name="checkmark-outline" size={13} color="#FFFFFF" />
+                    <Text style={styles.pinApplyBtnText}>{pinUi.applyBtn}</Text>
+                  </TouchableOpacity>
+                </View>
+              )}
               <FormField
                 label={t.billCustomerWhatsappLabel}
                 value={customerPhone}
@@ -4272,5 +4354,42 @@ const styles = StyleSheet.create({
     borderRadius: 12,
     paddingVertical: 11,
     paddingHorizontal: 14,
+  },
+  pinLookupBadge: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    backgroundColor: LIGHT_GREEN,
+    borderWidth: 1,
+    borderColor: '#A5D6A7',
+    borderRadius: 10,
+    paddingHorizontal: 10,
+    paddingVertical: 7,
+    marginTop: -4,
+    marginBottom: 8,
+  },
+  pinLookupTitle: {
+    fontSize: 10,
+    fontWeight: '800',
+    color: GREEN,
+  },
+  pinLookupArea: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: INK,
+  },
+  pinApplyBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 3,
+    backgroundColor: GREEN,
+    borderRadius: 8,
+    paddingHorizontal: 9,
+    paddingVertical: 5,
+  },
+  pinApplyBtnText: {
+    fontSize: 11,
+    fontWeight: '800',
+    color: '#FFFFFF',
   },
 });

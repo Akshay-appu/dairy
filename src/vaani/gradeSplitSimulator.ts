@@ -1,8 +1,10 @@
+import { getRoadRoute } from '../services/roadRoutingService';
 import { formatINR } from '../utils/format';
 import { DEFAULT_VAANI_LOCATION, localizePlaceLabel } from './locationService';
 import {
   analyzeNearbyCropMarkets,
   getLocalizedMarketName,
+  listAllMarkets,
   lookupMandiPrice,
 } from './mandiService';
 import { SuggestedGradeSplitCard, VaaniLang, VaaniLocation, VaaniReply } from './types';
@@ -39,6 +41,7 @@ function parseGradeSplitInput(raw: string, normalized: string): {
   gradeBCrates: number;
   gradeCCrates: number;
   tripHours: number;
+  hasExplicitTripHours: boolean;
 } {
   const cropMatch = matchAnyCropInText(raw) ?? matchAnyCropInText(normalized);
   const mandiMatch = !cropMatch ? lookupMandiPrice(`${normalized} ${raw}`) : null;
@@ -55,6 +58,7 @@ function parseGradeSplitInput(raw: string, normalized: string): {
   const tripMatch =
     /(\d+(?:\.\d+)?)\s*(?:-\s*)?(?:hours?|hrs?|hr|ಗಂಟೆ|గంటలు|மணி|മണിക്കൂർ|घंटे|घंटा)/i.exec(raw);
 
+  const hasExplicitTripHours = Boolean(tripMatch);
   const tripHours = tripMatch ? Math.max(0.5, Math.min(24, Number(tripMatch[1]) || 3)) : 3;
 
   let gradeA = gradeAMatch ? Number(gradeAMatch[1]) || 0 : 0;
@@ -86,6 +90,7 @@ function parseGradeSplitInput(raw: string, normalized: string): {
     gradeBCrates: gradeB,
     gradeCCrates: gradeC,
     tripHours,
+    hasExplicitTripHours,
   };
 }
 
@@ -177,20 +182,50 @@ export async function runGradeSplitSimulator(
     // Fallback to safe South Indian daytime average
   }
 
-  // Pull nearby crop modal rate (per quintal -> per 20kg crate)
+  // Pull nearby crop modal rate (per quintal -> per 20kg crate) & target APMC for OSRM road drive hours
   const record = lookupMandiPrice(parsed.cropId) ?? lookupMandiPrice('tomato');
   let ratePerCrate = 440;
   let marketName = localizePlaceLabel(loc.placeName, loc.district, loc.state, lang);
+  const rawLower = rawQuery.toLowerCase();
+  const explicitMarket = listAllMarkets().find(
+    (m) => rawLower.includes(m.name.toLowerCase()) || rawLower.includes(m.district.toLowerCase())
+  );
+  let targetMarket = explicitMarket ?? null;
+
   if (record) {
     const analysis = analyzeNearbyCropMarkets(record, loc, 1);
     const modalPerQtl = analysis.nearest?.modalPrice || record.modalPrice || 2200;
     ratePerCrate = Math.round((modalPerQtl / 100) * CRATE_KG);
-    if (analysis.nearest?.market) {
-      marketName = getLocalizedMarketName(analysis.nearest.market, lang);
+    if (!targetMarket && analysis.nearest?.market) {
+      targetMarket = analysis.nearest.market;
+    }
+    if (targetMarket) {
+      marketName = getLocalizedMarketName(targetMarket, lang);
     }
   }
 
-  const shrinkagePct = computeShrinkagePct(parsed.cropId, tempC, humidity, parsed.tripHours);
+  // Auto-use real road drive hours (OSRM with 1.25x road-factor fallback) when farmer didn't specify trip hours
+  let effectiveTripHours = parsed.tripHours;
+  if (!parsed.hasExplicitTripHours && targetMarket) {
+    try {
+      const route = await getRoadRoute(
+        loc.latitude,
+        loc.longitude,
+        targetMarket.lat,
+        targetMarket.lon
+      );
+      if (route.durationMinutes > 0) {
+        effectiveTripHours = Math.max(
+          0.5,
+          Math.min(24, Math.round((route.durationMinutes / 60) * 10) / 10)
+        );
+      }
+    } catch {
+      // Keep default trip hours on unexpected error
+    }
+  }
+
+  const shrinkagePct = computeShrinkagePct(parsed.cropId, tempC, humidity, effectiveTripHours);
   const retainFactor = 1 - shrinkagePct / 100;
 
   // Unsorted Mixed Rate typically suffers a 14% buyer discount + higher mixed-lot spoilage (+2% extra bruising)
@@ -218,7 +253,7 @@ export async function runGradeSplitSimulator(
     gradeACrates: parsed.gradeACrates,
     gradeBCrates: parsed.gradeBCrates,
     gradeCCrates: parsed.gradeCCrates,
-    tripHours: parsed.tripHours,
+    tripHours: effectiveTripHours,
     tempC,
     humidity,
     shrinkagePct,
@@ -237,7 +272,7 @@ export async function runGradeSplitSimulator(
     case 'kn-IN':
       text =
         `${cropName} ಗ್ರೇಡ್-ವಿಭಜನೆ ಲಾಭ ಲೆಕ್ಕ (${parsed.totalCrates} ${u.crates} · ${marketName}):\n` +
-        `• ಬಿಸಿಲು ಸಾಗಾಟ ನಷ್ಟ: ${shrinkagePct}% (${tempC}°C, ${parsed.tripHours} ಗಂಟೆ ಪ್ರಯಾಣ)\n` +
+        `• ಬಿಸಿಲು ಸಾಗಾಟ ನಷ್ಟ: ${shrinkagePct}% (${tempC}°C, ${effectiveTripHours} ಗಂಟೆ ಪ್ರಯಾಣ)\n` +
         `• ಮಿಶ್ರ ಮಾರಾಟ (ವಿಂಗಡಿಸದೆ): ${formatINR(mixedTotal)}\n` +
         `• ಗ್ರೇಡ್ ವಿಂಗಡಿಸಿ ಮಾರಾಟ (ಕೂಲಿ ${formatINR(sortingLabourCost)} ಕಳೆದು): ${formatINR(sortedNetTotal)}\n` +
         (recommendSort
@@ -247,7 +282,7 @@ export async function runGradeSplitSimulator(
     case 'kn-en':
       text =
         `${cropName} Grade-Split Profit (${parsed.totalCrates} crates · ${marketName}):\n` +
-        `• Transit heat shrinkage: ${shrinkagePct}% (${tempC}°C, ${parsed.tripHours}h trip)\n` +
+        `• Transit heat shrinkage: ${shrinkagePct}% (${tempC}°C, ${effectiveTripHours}h trip)\n` +
         `• Unsorted Mixed Sale: ${formatINR(mixedTotal)}\n` +
         `• Sorted Grade A/B/C Net (after ${formatINR(sortingLabourCost)} sorting): ${formatINR(sortedNetTotal)}\n` +
         (recommendSort
@@ -257,7 +292,7 @@ export async function runGradeSplitSimulator(
     case 'te-IN':
       text =
         `${cropName} గ్రేడ్-విభజన లాభ లెక్క (${parsed.totalCrates} ${u.crates} · ${marketName}):\n` +
-        `• ప్రయాణ వేడి తరుగు: ${shrinkagePct}% (${tempC}°C, ${parsed.tripHours} గంటలు)\n` +
+        `• ప్రయాణ వేడి తరుగు: ${shrinkagePct}% (${tempC}°C, ${effectiveTripHours} గంటలు)\n` +
         `• కలగలిపి అమ్మకం: ${formatINR(mixedTotal)}\n` +
         `• గ్రేడ్ వేరు చేసి నికర విలువ (కూలి ${formatINR(sortingLabourCost)} పోను): ${formatINR(sortedNetTotal)}\n` +
         (recommendSort
@@ -267,7 +302,7 @@ export async function runGradeSplitSimulator(
     case 'ta-IN':
       text =
         `${cropName} தரம் பிரிப்பு லாபக் கணக்கு (${parsed.totalCrates} ${u.crates} · ${marketName}):\n` +
-        `• பயண வெப்ப எடை இழப்பு: ${shrinkagePct}% (${tempC}°C, ${parsed.tripHours} மணி)\n` +
+        `• பயண வெப்ப எடை இழப்பு: ${shrinkagePct}% (${tempC}°C, ${effectiveTripHours} மணி)\n` +
         `• கலப்பு விற்பனை: ${formatINR(mixedTotal)}\n` +
         `• தரம் பிரித்த நிகர மதிப்பு (கூலி ${formatINR(sortingLabourCost)} கழித்து): ${formatINR(sortedNetTotal)}\n` +
         (recommendSort
@@ -277,7 +312,7 @@ export async function runGradeSplitSimulator(
     case 'ml-IN':
       text =
         `${cropName} ഗ്രേഡ്-വിഭജന ലാഭ കണക്ക് (${parsed.totalCrates} ${u.crates} · ${marketName}):\n` +
-        `• യാത്രാ ചൂട് കുറവ്: ${shrinkagePct}% (${tempC}°C, ${parsed.tripHours} മണിക്കൂർ)\n` +
+        `• യാത്രാ ചൂട് കുറവ്: ${shrinkagePct}% (${tempC}°C, ${effectiveTripHours} മണിക്കൂർ)\n` +
         `• മിക്സഡ് വിൽപ്പന: ${formatINR(mixedTotal)}\n` +
         `• ഗ്രേഡ് വേർതിരിച്ച തുക (കൂലി ${formatINR(sortingLabourCost)} കുറച്ച്): ${formatINR(sortedNetTotal)}\n` +
         (recommendSort
@@ -287,7 +322,7 @@ export async function runGradeSplitSimulator(
     case 'hi-IN':
       text =
         `${cropName} ग्रेड-छंटाई लाभ हिसाब (${parsed.totalCrates} ${u.crates} · ${marketName}):\n` +
-        `• यात्रा गर्मी वजन हानि: ${shrinkagePct}% (${tempC}°C, ${parsed.tripHours} घंटे)\n` +
+        `• यात्रा गर्मी वजन हानि: ${shrinkagePct}% (${tempC}°C, ${effectiveTripHours} घंटे)\n` +
         `• बिना छंटाई (मिक्स बिक्री): ${formatINR(mixedTotal)}\n` +
         `• ग्रेड छंटाई शुद्ध बिक्री (मजदूरी ${formatINR(sortingLabourCost)} काटकर): ${formatINR(sortedNetTotal)}\n` +
         (recommendSort
@@ -297,7 +332,7 @@ export async function runGradeSplitSimulator(
     default:
       text =
         `${cropName} Sort vs. Mixed Profit (${parsed.totalCrates} ${u.crates} · ${marketName}):\n` +
-        `• Transit Heat Shrinkage: ${shrinkagePct}% (${tempC}°C, ${parsed.tripHours}h trip)\n` +
+        `• Transit Heat Shrinkage: ${shrinkagePct}% (${tempC}°C, ${effectiveTripHours}h trip)\n` +
         `• Unsorted Mixed Sale: ${formatINR(mixedTotal)}\n` +
         `• Sorted Grade A/B/C Net (minus ${formatINR(sortingLabourCost)} sorting): ${formatINR(sortedNetTotal)}\n` +
         (recommendSort

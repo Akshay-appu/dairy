@@ -1,4 +1,9 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import {
+  formatTempoDriveTime,
+  getRoadRoute,
+  type RoadRouteSource,
+} from '../services/roadRoutingService';
 import mandiData from './data/mandiPrices.json';
 import {
   DEFAULT_VAANI_LOCATION,
@@ -95,6 +100,8 @@ const FREIGHT_PER_KM_PER_QUINTAL = 2.5;
 export interface NearbyMarketQuote {
   market: SouthIndianMarket;
   distanceKm: number;
+  roadDurationMinutes?: number;
+  routeSource?: RoadRouteSource;
   minPrice: number;
   modalPrice: number;
   maxPrice: number;
@@ -580,14 +587,76 @@ export function analyzeNearbyCropMarkets(
   };
 }
 
-export function formatMandiReply(
+/**
+ * Enriches the top 3 nearby APMCs with real road distance and tempo drive time
+ * via OSRM (with seamless 1.25x road-factor fallback when offline) for accurate
+ * freight cost & net-return arbitrage.
+ */
+export async function analyzeNearbyCropMarketsWithRoadRouting(
   record: MandiRecord,
-  lang: VaaniLang,
-  loc?: VaaniLocation
+  loc: Pick<VaaniLocation, 'latitude' | 'longitude'> = DEFAULT_VAANI_LOCATION,
+  limit: number = 3
+): Promise<CropNearbyAnalysis> {
+  const base = analyzeNearbyCropMarkets(record, loc, limit);
+  const topCandidates = base.nearby.slice(0, 3);
+
+  const enriched = await Promise.all(
+    topCandidates.map(async (item) => {
+      const route = await getRoadRoute(
+        loc.latitude,
+        loc.longitude,
+        item.market.lat,
+        item.market.lon
+      );
+      const distanceKm = route.distanceKm > 0 ? route.distanceKm : item.distanceKm;
+      const estimatedTransportCost = Math.round(distanceKm * FREIGHT_PER_KM_PER_QUINTAL);
+      const netReturnPerQuintal = Math.max(0, item.modalPrice - estimatedTransportCost);
+      return {
+        ...item,
+        distanceKm,
+        roadDurationMinutes: route.durationMinutes,
+        routeSource: route.source,
+        estimatedTransportCost,
+        netReturnPerQuintal,
+      };
+    })
+  );
+
+  enriched.sort((a, b) => a.distanceKm - b.distanceKm);
+  const nearest = enriched[0] ?? base.nearest;
+  let bestNetReturn = nearest;
+  for (const item of enriched) {
+    if (item.netReturnPerQuintal > bestNetReturn.netReturnPerQuintal) {
+      bestNetReturn = item;
+    }
+  }
+
+  return {
+    record,
+    nearest,
+    nearby: enriched,
+    bestNetReturn,
+  };
+}
+
+function formatDistanceWithTempo(
+  distanceKm: number,
+  durationMinutes: number | undefined,
+  lang: VaaniLang
 ): string {
-  const effectiveLoc = loc ?? DEFAULT_VAANI_LOCATION;
-  const analysis = analyzeNearbyCropMarkets(record, effectiveLoc, 3);
-  const { nearest, nearby, bestNetReturn } = analysis;
+  const u = getLocalizedUnits(lang);
+  if (typeof durationMinutes === 'number' && durationMinutes > 0) {
+    return `${distanceKm} ${u.km}, ${formatTempoDriveTime(durationMinutes, lang)}`;
+  }
+  return `${distanceKm} ${u.km}`;
+}
+
+function formatMandiAnalysisText(
+  analysis: CropNearbyAnalysis,
+  lang: VaaniLang,
+  effectiveLoc: VaaniLocation
+): string {
+  const { record, nearest, nearby, bestNetReturn } = analysis;
   const perKg = Math.round(nearest.modalPrice / 100);
   const others = nearby.slice(1, 3);
   const u = getLocalizedUnits(lang);
@@ -595,6 +664,16 @@ export function formatMandiReply(
   const cropName = getLocalizedCropName(record, lang);
   const nearestName = getLocalizedMarketName(nearest.market, lang);
   const bestName = getLocalizedMarketName(bestNetReturn.market, lang);
+  const nearestDist = formatDistanceWithTempo(
+    nearest.distanceKm,
+    nearest.roadDurationMinutes,
+    lang
+  );
+  const bestDist = formatDistanceWithTempo(
+    bestNetReturn.distanceKm,
+    bestNetReturn.roadDurationMinutes,
+    lang
+  );
   const refLabel = localizePlaceLabel(
     effectiveLoc.placeName,
     effectiveLoc.district,
@@ -605,7 +684,7 @@ export function formatMandiReply(
   const othersText = others
     .map(
       (o) =>
-        `• ${getLocalizedMarketName(o.market, lang)} (${o.distanceKm} ${u.km}): ₹${o.modalPrice}${u.perQtl} (${u.approx} ₹${Math.round(o.modalPrice / 100)}${u.perKg})`
+        `• ${getLocalizedMarketName(o.market, lang)} (${formatDistanceWithTempo(o.distanceKm, o.roadDurationMinutes, lang)}): ₹${o.modalPrice}${u.perQtl} (${u.approx} ₹${Math.round(o.modalPrice / 100)}${u.perKg})`
     )
     .join('\n');
 
@@ -615,11 +694,11 @@ export function formatMandiReply(
     case 'kn-IN': {
       const bestLine =
         bestGain > 40
-          ? `ಉತ್ತಮ ನಿವ್ವಳ ಲಾಭ: ${bestName} (${bestNetReturn.distanceKm} ${u.km}) — ಸಾಗಣೆ ವೆಚ್ಚ (${u.approx} ₹${bestNetReturn.estimatedTransportCost}${u.perQtl}) ಕಳೆದ ನಂತರ ನಿವ್ವಳ ₹${bestNetReturn.netReturnPerQuintal}${u.perQtl} (+₹${bestGain} ಹೆಚ್ಚು).`
-          : `ಉತ್ತಮ ನಿವ್ವಳ ಲಾಭ: ಹತ್ತಿರದ ${bestName} (${bestNetReturn.distanceKm} ${u.km}) — ನಿವ್ವಳ ₹${bestNetReturn.netReturnPerQuintal}${u.perQtl}.`;
+          ? `ಉತ್ತಮ ನಿವ್ವಳ ಲಾಭ: ${bestName} (${bestDist}) — ಸಾಗಣೆ ವೆಚ್ಚ (${u.approx} ₹${bestNetReturn.estimatedTransportCost}${u.perQtl}) ಕಳೆದ ನಂತರ ನಿವ್ವಳ ₹${bestNetReturn.netReturnPerQuintal}${u.perQtl} (+₹${bestGain} ಹೆಚ್ಚು).`
+          : `ಉತ್ತಮ ನಿವ್ವಳ ಲಾಭ: ಹತ್ತಿರದ ${bestName} (${bestDist}) — ನಿವ್ವಳ ₹${bestNetReturn.netReturnPerQuintal}${u.perQtl}.`;
       return (
         `${cropName} — ಹತ್ತಿರದ ಎಪಿಎಂಸಿ ದರಗಳು (${refLabel} ಸಮೀಪ):\n` +
-        `• ${nearestName} (${nearest.distanceKm} ${u.km}): ₹${nearest.modalPrice}${u.perQtl} (₹${nearest.minPrice}–₹${nearest.maxPrice}), ${u.approx} ₹${perKg}${u.perKg}\n` +
+        `• ${nearestName} (${nearestDist}): ₹${nearest.modalPrice}${u.perQtl} (₹${nearest.minPrice}–₹${nearest.maxPrice}), ${u.approx} ₹${perKg}${u.perKg}\n` +
         (othersText ? `${othersText}\n` : '') +
         `${bestLine} (${u.updatedSample})`
       );
@@ -627,11 +706,11 @@ export function formatMandiReply(
     case 'kn-en': {
       const bestLine =
         bestGain > 40
-          ? `Best Net Return APMC: ${bestName} (${bestNetReturn.distanceKm} km) — transport (~₹${bestNetReturn.estimatedTransportCost}/qtl) kaleda mele net ₹${bestNetReturn.netReturnPerQuintal}/qtl (+₹${bestGain} jaasti).`
-          : `Best Net Return APMC: Hattirada ${bestName} (${bestNetReturn.distanceKm} km) — net ₹${bestNetReturn.netReturnPerQuintal}/qtl.`;
+          ? `Best Net Return APMC: ${bestName} (${bestDist}) — transport (~₹${bestNetReturn.estimatedTransportCost}/qtl) kaleda mele net ₹${bestNetReturn.netReturnPerQuintal}/qtl (+₹${bestGain} jaasti).`
+          : `Best Net Return APMC: Hattirada ${bestName} (${bestDist}) — net ₹${bestNetReturn.netReturnPerQuintal}/qtl.`;
       return (
         `${cropName} — Hattirada APMC Rates (${refLabel}):\n` +
-        `• ${nearestName} (${nearest.distanceKm} km): ₹${nearest.modalPrice}/qtl (₹${nearest.minPrice}–₹${nearest.maxPrice}), ~₹${perKg}/kg\n` +
+        `• ${nearestName} (${nearestDist}): ₹${nearest.modalPrice}/qtl (₹${nearest.minPrice}–₹${nearest.maxPrice}), ~₹${perKg}/kg\n` +
         (othersText ? `${othersText}\n` : '') +
         `${bestLine} (${u.updatedSample})`
       );
@@ -639,11 +718,11 @@ export function formatMandiReply(
     case 'te-IN': {
       const bestLine =
         bestGain > 40
-          ? `అత్యధిక నికర లాభం: ${bestName} (${bestNetReturn.distanceKm} ${u.km}) — రవాణా (${u.approx} ₹${bestNetReturn.estimatedTransportCost}${u.perQtl}) తర్వాత నికర ₹${bestNetReturn.netReturnPerQuintal}${u.perQtl} (+₹${bestGain} అదనం).`
-          : `అత్యధిక నికర లాభం: సమీప ${bestName} (${bestNetReturn.distanceKm} ${u.km}) — నికర ₹${bestNetReturn.netReturnPerQuintal}${u.perQtl}.`;
+          ? `అత్యధిక నికర లాభం: ${bestName} (${bestDist}) — రవాణా (${u.approx} ₹${bestNetReturn.estimatedTransportCost}${u.perQtl}) తర్వాత నికర ₹${bestNetReturn.netReturnPerQuintal}${u.perQtl} (+₹${bestGain} అదనం).`
+          : `అత్యధిక నికర లాభం: సమీప ${bestName} (${bestDist}) — నికర ₹${bestNetReturn.netReturnPerQuintal}${u.perQtl}.`;
       return (
         `${cropName} — సమీప ఏపీఎంసీ ధరలు (${refLabel}):\n` +
-        `• ${nearestName} (${nearest.distanceKm} ${u.km}): ₹${nearest.modalPrice}${u.perQtl} (₹${nearest.minPrice}–₹${nearest.maxPrice}), ${u.approx} ₹${perKg}${u.perKg}\n` +
+        `• ${nearestName} (${nearestDist}): ₹${nearest.modalPrice}${u.perQtl} (₹${nearest.minPrice}–₹${nearest.maxPrice}), ${u.approx} ₹${perKg}${u.perKg}\n` +
         (othersText ? `${othersText}\n` : '') +
         `${bestLine} (${u.updatedSample})`
       );
@@ -651,11 +730,11 @@ export function formatMandiReply(
     case 'ta-IN': {
       const bestLine =
         bestGain > 40
-          ? `சிறந்த நிகர வருமானம்: ${bestName} (${bestNetReturn.distanceKm} ${u.km}) — போக்குவரத்து (${u.approx} ₹${bestNetReturn.estimatedTransportCost}${u.perQtl}) கழித்த பின் நிகர ₹${bestNetReturn.netReturnPerQuintal}${u.perQtl} (+₹${bestGain} அதிகம்).`
-          : `சிறந்த நிகர வருமானம்: அருகிலுள்ள ${bestName} (${bestNetReturn.distanceKm} ${u.km}) — நிகர ₹${bestNetReturn.netReturnPerQuintal}${u.perQtl}.`;
+          ? `சிறந்த நிகர வருமானம்: ${bestName} (${bestDist}) — போக்குவரத்து (${u.approx} ₹${bestNetReturn.estimatedTransportCost}${u.perQtl}) கழித்த பின் நிகர ₹${bestNetReturn.netReturnPerQuintal}${u.perQtl} (+₹${bestGain} அதிகம்).`
+          : `சிறந்த நிகர வருமானம்: அருகிலுள்ள ${bestName} (${bestDist}) — நிகர ₹${bestNetReturn.netReturnPerQuintal}${u.perQtl}.`;
       return (
         `${cropName} — அருகிலுள்ள சந்தை விலைகள் (${refLabel}):\n` +
-        `• ${nearestName} (${nearest.distanceKm} ${u.km}): ₹${nearest.modalPrice}${u.perQtl} (₹${nearest.minPrice}–₹${nearest.maxPrice}), ${u.approx} ₹${perKg}${u.perKg}\n` +
+        `• ${nearestName} (${nearestDist}): ₹${nearest.modalPrice}${u.perQtl} (₹${nearest.minPrice}–₹${nearest.maxPrice}), ${u.approx} ₹${perKg}${u.perKg}\n` +
         (othersText ? `${othersText}\n` : '') +
         `${bestLine} (${u.updatedSample})`
       );
@@ -663,11 +742,11 @@ export function formatMandiReply(
     case 'ml-IN': {
       const bestLine =
         bestGain > 40
-          ? `മികച്ച അറ്റവരുമാനം: ${bestName} (${bestNetReturn.distanceKm} ${u.km}) — ഗതാഗത ചെലവ് (${u.approx} ₹${bestNetReturn.estimatedTransportCost}${u.perQtl}) കഴിഞ്ഞ് അറ്റം ₹${bestNetReturn.netReturnPerQuintal}${u.perQtl} (+₹${bestGain} കൂടുതൽ).`
-          : `മികച്ച അറ്റവരുമാനം: സമീപമുള്ള ${bestName} (${bestNetReturn.distanceKm} ${u.km}) — അറ്റം ₹${bestNetReturn.netReturnPerQuintal}${u.perQtl}.`;
+          ? `മികച്ച അറ്റവരുമാനം: ${bestName} (${bestDist}) — ഗതാഗത ചെലവ് (${u.approx} ₹${bestNetReturn.estimatedTransportCost}${u.perQtl}) കഴിഞ്ഞ് അറ്റം ₹${bestNetReturn.netReturnPerQuintal}${u.perQtl} (+₹${bestGain} കൂടുതൽ).`
+          : `മികച്ച അറ്റവരുമാനം: സമീപമുള്ള ${bestName} (${bestDist}) — അറ്റം ₹${bestNetReturn.netReturnPerQuintal}${u.perQtl}.`;
       return (
         `${cropName} — സമീപ മാർക്കറ്റ് നിരക്കുകൾ (${refLabel}):\n` +
-        `• ${nearestName} (${nearest.distanceKm} ${u.km}): ₹${nearest.modalPrice}${u.perQtl} (₹${nearest.minPrice}–₹${nearest.maxPrice}), ${u.approx} ₹${perKg}${u.perKg}\n` +
+        `• ${nearestName} (${nearestDist}): ₹${nearest.modalPrice}${u.perQtl} (₹${nearest.minPrice}–₹${nearest.maxPrice}), ${u.approx} ₹${perKg}${u.perKg}\n` +
         (othersText ? `${othersText}\n` : '') +
         `${bestLine} (${u.updatedSample})`
       );
@@ -675,11 +754,11 @@ export function formatMandiReply(
     case 'hi-IN': {
       const bestLine =
         bestGain > 40
-          ? `सर्वश्रेष्ठ शुद्ध लाभ: ${bestName} (${bestNetReturn.distanceKm} ${u.km}) — भाड़ा (${u.approx} ₹${bestNetReturn.estimatedTransportCost}${u.perQtl}) घटाकर शुद्ध ₹${bestNetReturn.netReturnPerQuintal}${u.perQtl} (+₹${bestGain} अधिक)।`
-          : `सर्वश्रेष्ठ शुद्ध लाभ: नजदीकी ${bestName} (${bestNetReturn.distanceKm} ${u.km}) — शुद्ध ₹${bestNetReturn.netReturnPerQuintal}${u.perQtl}।`;
+          ? `सर्वश्रेष्ठ शुद्ध लाभ: ${bestName} (${bestDist}) — भाड़ा (${u.approx} ₹${bestNetReturn.estimatedTransportCost}${u.perQtl}) घटाकर शुद्ध ₹${bestNetReturn.netReturnPerQuintal}${u.perQtl} (+₹${bestGain} अधिक)।`
+          : `सर्वश्रेष्ठ शुद्ध लाभ: नजदीकी ${bestName} (${bestDist}) — शुद्ध ₹${bestNetReturn.netReturnPerQuintal}${u.perQtl}।`;
       return (
         `${cropName} — नजदीकी मंडी भाव (${refLabel}):\n` +
-        `• ${nearestName} (${nearest.distanceKm} ${u.km}): ₹${nearest.modalPrice}${u.perQtl} (₹${nearest.minPrice}–₹${nearest.maxPrice}), ${u.approx} ₹${perKg}${u.perKg}\n` +
+        `• ${nearestName} (${nearestDist}): ₹${nearest.modalPrice}${u.perQtl} (₹${nearest.minPrice}–₹${nearest.maxPrice}), ${u.approx} ₹${perKg}${u.perKg}\n` +
         (othersText ? `${othersText}\n` : '') +
         `${bestLine} (${u.updatedSample})`
       );
@@ -687,16 +766,36 @@ export function formatMandiReply(
     default: {
       const bestLine =
         bestGain > 40
-          ? `Best Net Return APMC: ${bestName} (${bestNetReturn.distanceKm} km) — est. ₹${bestNetReturn.netReturnPerQuintal}/qtl after ~₹${bestNetReturn.estimatedTransportCost} freight (+₹${bestGain}/qtl vs nearest).`
-          : `Best Net Return APMC: Nearest ${bestName} (${bestNetReturn.distanceKm} km) — est. ₹${bestNetReturn.netReturnPerQuintal}/qtl net.`;
+          ? `Best Net Return APMC: ${bestName} (${bestDist}) — est. ₹${bestNetReturn.netReturnPerQuintal}/qtl after ~₹${bestNetReturn.estimatedTransportCost} freight (+₹${bestGain}/qtl vs nearest).`
+          : `Best Net Return APMC: Nearest ${bestName} (${bestDist}) — est. ₹${bestNetReturn.netReturnPerQuintal}/qtl net.`;
       return (
         `${cropName} — Nearby APMC Rates (${refLabel}):\n` +
-        `• Nearest: ${nearestName} (${nearest.distanceKm} km): ₹${nearest.modalPrice}/qtl (₹${nearest.minPrice}–₹${nearest.maxPrice}), ~₹${perKg}/kg\n` +
+        `• Nearest: ${nearestName} (${nearestDist}): ₹${nearest.modalPrice}/qtl (₹${nearest.minPrice}–₹${nearest.maxPrice}), ~₹${perKg}/kg\n` +
         (othersText ? `${othersText}\n` : '') +
         `${bestLine} (${u.updatedSample})`
       );
     }
   }
+}
+
+export function formatMandiReply(
+  record: MandiRecord,
+  lang: VaaniLang,
+  loc?: VaaniLocation
+): string {
+  const effectiveLoc = loc ?? DEFAULT_VAANI_LOCATION;
+  const analysis = analyzeNearbyCropMarkets(record, effectiveLoc, 3);
+  return formatMandiAnalysisText(analysis, lang, effectiveLoc);
+}
+
+export async function formatMandiReplyWithRoadRouting(
+  record: MandiRecord,
+  lang: VaaniLang,
+  loc?: VaaniLocation
+): Promise<string> {
+  const effectiveLoc = loc ?? DEFAULT_VAANI_LOCATION;
+  const analysis = await analyzeNearbyCropMarketsWithRoadRouting(record, effectiveLoc, 3);
+  return formatMandiAnalysisText(analysis, lang, effectiveLoc);
 }
 
 export function formatMultipleMandiReplies(
@@ -705,6 +804,80 @@ export function formatMultipleMandiReplies(
   loc?: VaaniLocation
 ): string {
   return items.map((item) => formatMandiReply(item, lang, loc)).join('\n\n');
+}
+
+export async function formatMultipleMandiRepliesWithRoadRouting(
+  items: MandiRecord[],
+  lang: VaaniLang,
+  loc?: VaaniLocation
+): Promise<string> {
+  const parts = await Promise.all(
+    items.map((item) => formatMandiReplyWithRoadRouting(item, lang, loc))
+  );
+  return parts.join('\n\n');
+}
+
+export async function formatNearbyMarketsOverviewWithRoadRouting(
+  lang: VaaniLang,
+  loc: VaaniLocation = DEFAULT_VAANI_LOCATION
+): Promise<string> {
+  const u = getLocalizedUnits(lang);
+  const locLabel = localizePlaceLabel(loc.placeName, loc.district, loc.state, lang);
+  const closest = getNearestMarkets(loc, 3);
+  const routedClosest = await Promise.all(
+    closest.map(async (c) => {
+      const route = await getRoadRoute(loc.latitude, loc.longitude, c.market.lat, c.market.lon);
+      return {
+        market: c.market,
+        distanceKm: route.distanceKm > 0 ? route.distanceKm : c.distanceKm,
+        durationMinutes: route.durationMinutes,
+      };
+    })
+  );
+  const routeByMarketId = new Map(routedClosest.map((r) => [r.market.id, r]));
+
+  const topMarketNames = routedClosest
+    .map(
+      (c) =>
+        `${getLocalizedMarketName(c.market, lang)} (${formatDistanceWithTempo(c.distanceKm, c.durationMinutes, lang)})`
+    )
+    .join(' • ');
+
+  const featuredIds = ['tomato', 'onion', 'potato', 'green-chilli', 'banana', 'mango'];
+  const cropLines = featuredIds
+    .map((id) => records.find((r) => r.id === id))
+    .filter((r): r is MandiRecord => Boolean(r))
+    .map((rec) => {
+      const a = analyzeNearbyCropMarkets(rec, loc, 3);
+      const n = a.nearest;
+      const routed = routeByMarketId.get(n.market.id);
+      const cropName = getLocalizedCropName(rec, lang);
+      const marketName = getLocalizedMarketName(n.market, lang);
+      const distStr = formatDistanceWithTempo(
+        routed?.distanceKm ?? n.distanceKm,
+        routed?.durationMinutes,
+        lang
+      );
+      return `• ${cropName}: ₹${n.modalPrice}${u.perQtl} (${u.approx} ₹${Math.round(n.modalPrice / 100)}${u.perKg}) — ${marketName} (${distStr})`;
+    })
+    .join('\n');
+
+  switch (lang) {
+    case 'kn-IN':
+      return `${locLabel} ಹತ್ತಿರದ ಮಾರುಕಟ್ಟೆಗಳು:\n${topMarketNames}\n\nಇಂದಿನ ಪ್ರಮುಖ ತರಕಾರಿ ಮತ್ತು ಹಣ್ಣು ದರಗಳು:\n${cropLines}`;
+    case 'kn-en':
+      return `${locLabel} hattirada markets:\n${topMarketNames}\n\nIndina pramukha veg & fruit rates:\n${cropLines}`;
+    case 'te-IN':
+      return `${locLabel} సమీప మార్కెట్లు:\n${topMarketNames}\n\nనేటి ప్రధాన కూరగాయలు & పండ్ల ధరలు:\n${cropLines}`;
+    case 'ta-IN':
+      return `${locLabel} அருகிலுள்ள சந்தைகள்:\n${topMarketNames}\n\nஇன்றைய முக்கிய காய்கறி & பழ விலைகள்:\n${cropLines}`;
+    case 'ml-IN':
+      return `${locLabel} സമീപ മാർക്കറ്റുകൾ:\n${topMarketNames}\n\nഇന്നത്തെ പ്രധാന പച്ചക്കറി & പഴം നിരക്കുകൾ:\n${cropLines}`;
+    case 'hi-IN':
+      return `${locLabel} के नजदीकी बाजार:\n${topMarketNames}\n\nआज के प्रमुख सब्जी व फल भाव:\n${cropLines}`;
+    default:
+      return `Nearest APMC Markets to ${locLabel}:\n${topMarketNames}\n\nToday's top Veg & Fruit rates:\n${cropLines}`;
+  }
 }
 
 /**

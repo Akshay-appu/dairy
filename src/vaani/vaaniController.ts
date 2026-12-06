@@ -1,5 +1,11 @@
 import { defaultDepositForContainer } from '../db/crateCustodyRepo';
+import { extractIndianPincode } from '../services/pincodeService';
 import { getUpiSettings } from '../services/upiService';
+import {
+  findNearbyVets,
+  formatVetFinderReply,
+  getVetFinderUiStrings,
+} from '../services/vetFinderService';
 import { todayDateString } from '../utils/format';
 import { parseAuctionQuery, runAuctionCopilot } from './auctionCopilot';
 import {
@@ -41,14 +47,15 @@ import {
   getUserLocation,
   getVaaniLangNativeBadge,
   localizePlaceLabel,
+  resolveIndianPincodeLocation,
 } from './locationService';
 import {
   fetchLiveAgmarknetPrices,
   formatLiveAgmarknetReply,
   formatLiveNearbyMarketsOverview,
-  formatMandiReply,
-  formatMultipleMandiReplies,
-  formatNearbyMarketsOverview,
+  formatMandiReplyWithRoadRouting,
+  formatMultipleMandiRepliesWithRoadRouting,
+  formatNearbyMarketsOverviewWithRoadRouting,
   getLocalizedCropName,
   listSupportedCrops,
   lookupMandiPrice,
@@ -87,7 +94,16 @@ import {
   VaaniLocation,
   VaaniReply,
 } from './types';
-import { fetchLiveWeather, formatWeatherReply, WeatherSummary } from './weatherService';
+import {
+  fetchAgriSoilAndIrrigation,
+  fetchLiveWeather,
+  formatIrrigationReply,
+  formatThi7DayReply,
+  formatWeatherReply,
+  getIrrigationUiStrings,
+  hasThiForecastSignal,
+  WeatherSummary,
+} from './weatherService';
 
 export interface VaaniSessionMemory {
   lastCrop: string | null;
@@ -664,8 +680,20 @@ async function processVaaniQueryInLanguage(
   const query = slotResolution.rewrittenQuery ?? rawInputQuery;
   const normalized = normalizeSpeechQuery(query);
   let intent = detectIntent(query);
+  const askedPincode = extractIndianPincode(query);
   const askedPlace = extractPlaceFromQuery(query);
   const resolvedBaseLocation = userLocation ?? (await getUserLocation());
+  const resolveQueryLocation = async (): Promise<VaaniLocation> => {
+    if (askedPincode) {
+      const pinLoc = await resolveIndianPincodeLocation(askedPincode);
+      if (pinLoc) return pinLoc;
+    }
+    if (askedPlace) {
+      const geo = await geocodePlaceName(askedPlace);
+      if (geo) return geo;
+    }
+    return resolvedBaseLocation;
+  };
 
   // --- Proactive Incomplete-Slot Check (e.g., "save 800 rupees" without expense/sale) ---
   if (!skipSlotMutation && (intent === 'out_of_scope' || intent === 'ambiguous')) {
@@ -782,6 +810,69 @@ async function processVaaniQueryInLanguage(
   if (intent === 'credit_passport') {
     if (!skipSlotMutation) sessionMemory.lastIntent = 'credit_passport';
     return buildCreditPassportReply(lang, ledgerContext, resolvedBaseLocation);
+  }
+
+  // 0g-pre1. Emergency Nearby Vet & 1962 Helpline (Overpass API + Offline 1962 Fallback)
+  if (intent === 'vet_finder') {
+    if (!skipSlotMutation) sessionMemory.lastIntent = 'vet_finder';
+    const targetLoc = await resolveQueryLocation();
+    const vetResult = await findNearbyVets(targetLoc.latitude, targetLoc.longitude);
+    const formatted = formatVetFinderReply(vetResult, targetLoc, lang);
+    const vetUi = getVetFinderUiStrings(lang);
+    const locLabel = localizePlaceLabel(
+      targetLoc.placeName,
+      targetLoc.district,
+      targetLoc.state,
+      lang
+    );
+    return {
+      intent: 'vet_finder',
+      text: formatted.text,
+      spokenText: formatted.spokenText,
+      sources: [
+        { name: vetUi.source1962Name, url: 'tel:1962' },
+        ...(vetResult.places.length > 0
+          ? [{ name: vetUi.sourceOsmName, url: 'https://www.openstreetmap.org' }]
+          : []),
+      ],
+      trustBadge: vetResult.isOfflineFallback
+        ? 'offline_cache'
+        : vetResult.isCached
+          ? 'offline_cache'
+          : 'live_api',
+      suggestedVetCard: {
+        locationLabel: locLabel,
+        places: vetResult.places,
+        helplineNumber: vetResult.helplineNumber,
+        helplineTelUrl: vetResult.helplineTelUrl,
+        mapsSearchUrl: vetResult.mapsSearchUrl,
+        whatsappBriefText: formatted.whatsappBriefText,
+        isOfflineFallback: vetResult.isOfflineFallback,
+        isCached: vetResult.isCached,
+      },
+      shareText: formatted.whatsappBriefText,
+      shareLabel: vetUi.shareWhatsAppBtn,
+    };
+  }
+
+  // 0g-pre2. Zero-Sensor Smart Irrigation, Soil Moisture & 7-Day Dairy THI Forecast
+  if (intent === 'irrigation') {
+    if (!skipSlotMutation) sessionMemory.lastIntent = 'irrigation';
+    const targetLoc = await resolveQueryLocation();
+    const soilData = await fetchAgriSoilAndIrrigation(targetLoc.latitude, targetLoc.longitude);
+    const irrUi = getIrrigationUiStrings(lang);
+    const isThiMode = hasThiForecastSignal(normalized, query);
+    const formatted = isThiMode
+      ? formatThi7DayReply(soilData, targetLoc, lang)
+      : formatIrrigationReply(soilData, targetLoc, lang);
+    return {
+      intent: 'irrigation',
+      text: formatted.text,
+      spokenText: formatted.spokenText,
+      sources: [{ name: irrUi.sourceSoilOpenMeteo, url: 'https://open-meteo.com' }],
+      trustBadge: soilData.isOfflineCache ? 'offline_cache' : 'live_api',
+      suggestedIrrigationCard: formatted.card,
+    };
   }
 
   // 0g. Dairy Shield (Milk Pour Passbook, FAT/SNF Slip-Doctor, AMCS Check, Cow Radar & Cow-Care Suite)
@@ -1020,21 +1111,24 @@ async function processVaaniQueryInLanguage(
     }
   }
 
-  // 9. Weather & Spraying/Sowing Reminder (place-aware + GPS reverse-geocoded)
+  // 9. Weather & Spraying/Sowing Reminder (place-aware + 6-digit PIN + GPS reverse-geocoded)
   if (intent === 'weather' || intent === 'reminder') {
     try {
-      const placeToUse = askedPlace ?? (intent === 'reminder' ? sessionMemory.lastPlace : null);
+      const pinLoc = askedPincode ? await resolveIndianPincodeLocation(askedPincode) : null;
+      const placeToUse = pinLoc ? null : askedPlace ?? (intent === 'reminder' ? sessionMemory.lastPlace : null);
       const weather =
-        (intent === 'reminder' || skipSlotMutation) && !askedPlace && sessionMemory.lastWeather
+        (intent === 'reminder' || skipSlotMutation) && !askedPlace && !pinLoc && sessionMemory.lastWeather
           ? sessionMemory.lastWeather
           : await fetchLiveWeather({
               placeQuery: placeToUse,
-              userLocation: resolvedBaseLocation,
+              userLocation: pinLoc ?? resolvedBaseLocation,
             });
       if (!skipSlotMutation) {
         sessionMemory.lastIntent = intent;
         sessionMemory.lastWeather = weather;
-        if (askedPlace) {
+        if (pinLoc) {
+          sessionMemory.lastPlace = pinLoc.placeName;
+        } else if (askedPlace) {
           sessionMemory.lastPlace = askedPlace;
         }
       }
@@ -1061,13 +1155,11 @@ async function processVaaniQueryInLanguage(
     }
   }
 
-  // 10. General Nearby Markets / Compare 3 Nearby Markets (Live Agmarknet + Seamless Offline Fallback)
+  // 10. General Nearby Markets / Compare 3 Nearby Markets (Live Agmarknet + Road-Routed Offline Fallback)
   if (intent === 'nearby_markets') {
-    const targetLoc = askedPlace
-      ? (await geocodePlaceName(askedPlace)) ?? resolvedBaseLocation
-      : resolvedBaseLocation;
+    const targetLoc = await resolveQueryLocation();
     sessionMemory.lastIntent = 'nearby_markets';
-    if (askedPlace) sessionMemory.lastPlace = askedPlace;
+    if (askedPlace || askedPincode) sessionMemory.lastPlace = targetLoc.placeName;
 
     const u = getLocalizedUnits(lang);
     if (/compare/i.test(lowerRaw) && sessionMemory.lastCrop) {
@@ -1084,7 +1176,7 @@ async function processVaaniQueryInLanguage(
       }
       const remembered = lookupMandiPrice(sessionMemory.lastCrop);
       if (remembered) {
-        const text = formatMandiReply(remembered, lang, targetLoc);
+        const text = await formatMandiReplyWithRoadRouting(remembered, lang, targetLoc);
         return {
           intent: 'mandi',
           text,
@@ -1107,7 +1199,7 @@ async function processVaaniQueryInLanguage(
       };
     }
 
-    const text = formatNearbyMarketsOverview(lang, targetLoc);
+    const text = await formatNearbyMarketsOverviewWithRoadRouting(lang, targetLoc);
     return {
       intent: 'nearby_markets',
       text,
@@ -1117,19 +1209,17 @@ async function processVaaniQueryInLanguage(
     };
   }
 
-  // 11. Crop-Specific Nationwide Live Agmarknet + Nearby APMC Offline Fallback
+  // 11. Crop-Specific Nationwide Live Agmarknet + Road-Routed Nearby APMC Fallback
   if (intent === 'mandi') {
     const u = getLocalizedUnits(lang);
-    const targetLoc = askedPlace
-      ? (await geocodePlaceName(askedPlace)) ?? resolvedBaseLocation
-      : resolvedBaseLocation;
+    const targetLoc = await resolveQueryLocation();
     const matches = lookupMandiPrices(`${normalized} ${query}`);
     const cropQueryForLive = matches[0]?.crop ?? `${normalized} ${query}`;
     const liveResult = await fetchLiveAgmarknetPrices(targetLoc, cropQueryForLive);
     if (liveResult.isLive && liveResult.records.length > 0) {
       sessionMemory.lastIntent = 'mandi';
       sessionMemory.lastCrop = liveResult.records[0].crop;
-      if (askedPlace) sessionMemory.lastPlace = askedPlace;
+      if (askedPlace || askedPincode) sessionMemory.lastPlace = targetLoc.placeName;
       const text = formatLiveAgmarknetReply(liveResult.records, lang, targetLoc);
       return {
         intent: 'mandi',
@@ -1143,8 +1233,8 @@ async function processVaaniQueryInLanguage(
     if (matches.length > 0) {
       sessionMemory.lastIntent = 'mandi';
       sessionMemory.lastCrop = matches[0].crop;
-      if (askedPlace) sessionMemory.lastPlace = askedPlace;
-      const text = formatMultipleMandiReplies(matches, lang, targetLoc);
+      if (askedPlace || askedPincode) sessionMemory.lastPlace = targetLoc.placeName;
+      const text = await formatMultipleMandiRepliesWithRoadRouting(matches, lang, targetLoc);
       return {
         intent: 'mandi',
         text,

@@ -1,3 +1,4 @@
+import { hasVetFinderSignal } from '../services/vetFinderService';
 import { hasAuctionCopilotSignal } from './auctionCopilot';
 import { hasCrateCustodySignal } from './crateCustodyEngine';
 import { hasCreditPassportSignal } from './creditPassportEngine';
@@ -17,6 +18,7 @@ import { normalizeSpeechQuery } from './speechNormalizer';
 import { hasSpoilageShieldSignal } from './spoilageShield';
 import { hasTempoPoolSignal } from './tempoPoolCalculator';
 import { VaaniIntent } from './types';
+import { hasIrrigationSignal, hasThiForecastSignal } from './weatherService';
 
 const WEATHER_KEYS = [
   'weather', 'rain', 'temperature', 'forecast', 'climate', 'wind', 'heat', 'spoilage', 'freshness', 'humidity',
@@ -28,11 +30,12 @@ const WEATHER_KEYS = [
 ];
 
 const NEARBY_MARKET_KEYS = [
-  'nearby market', 'nearby markets', 'nearby apmc', 'compare 3 nearby', 'compare nearby',
+  'nearby market', 'nearby markets', 'nearby apmc', 'mandi near', 'market near', 'apmc near',
+  'compare 3 nearby', 'compare nearby',
   'today’s market prices', "today's market prices", 'market prices', 'veg & fruit rates', 'veg and fruit',
-  'ಹತ್ತಿರದ ಮಾರುಕಟ್ಟೆ', 'ಹತ್ತಿರದ apmc', 'ಸಮೀಪದ ಮಾರುಕಟ್ಟೆ', 'hattirada market',
-  'సమీప మార్కెట్', 'సమీప apmc', 'அருகிலுள்ள சந்தை', 'அருகிலுள்ள apmc',
-  'സമീപ മാർക്കറ്റ്', 'സമീപ apmc', 'नजदीकी मंडी', 'नजदीकी बाजार',
+  'ಹತ್ತಿರದ ಮಾರುಕಟ್ಟೆ', 'ಹತ್ತಿರದ apmc', 'ಹತ್ತಿರದ ಮಂಡಿ', 'ಸಮೀಪದ ಮಾರುಕಟ್ಟೆ', 'hattirada market', 'hattirada mandi',
+  'సమీప మార్కెట్', 'సమీప apmc', 'సమీప మండీ', 'அருகிலுள்ள சந்தை', 'அருகிலுள்ள apmc', 'அருகிலுள்ள மண்டி',
+  'സമീപ മാർക്കറ്റ്', 'സമീപ apmc', 'नजदीकी मंडी', 'नजदीकी बाजार', 'के पास मंडी',
 ];
 
 const MANDI_KEYS = [
@@ -111,6 +114,16 @@ export function detectIntent(query: string): VaaniIntent {
   // 0f. Phase 2: Voice-Built Bank & KCC 6-Month Credit Passport
   if (hasCreditPassportSignal(normalized, raw)) {
     return 'credit_passport';
+  }
+
+  // 0g-pre1. Emergency Nearby Vet & 1962 Helpline (must run before dairy_shield so "call cow doctor" routes here)
+  if (hasVetFinderSignal(normalized, raw)) {
+    return 'vet_finder';
+  }
+
+  // 0g-pre2. Zero-Sensor Smart Irrigation, Soil Moisture & 7-Day Dairy THI Forecast
+  if (hasIrrigationSignal(normalized, raw) || hasThiForecastSignal(normalized, raw)) {
+    return 'irrigation';
   }
 
   // 0g. Dairy Shield (Milk Pour Passbook, FAT/SNF Slip-Doctor, AMCS Check, Cow Radar & Withdrawal Guard)

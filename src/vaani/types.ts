@@ -47,6 +47,8 @@ export type VaaniIntent =
   | 'credit_passport'
   | 'glut_radar'
   | 'dairy_shield'
+  | 'vet_finder'
+  | 'irrigation'
   | 'ambiguous'
   | 'out_of_scope';
 
@@ -304,6 +306,55 @@ export interface SuggestedCowWeight {
   summaryText: string;
 }
 
+export interface SuggestedVetPlace {
+  id: string;
+  name: string;
+  phone: string | null;
+  address: string;
+  lat: number;
+  lon: number;
+  type: 'vet_hospital' | 'vet_pharmacy';
+  distanceKm: number;
+  telUrl: string | null;
+  directionsUrl: string;
+}
+
+export interface SuggestedVetEmergencyCard {
+  locationLabel: string;
+  places: SuggestedVetPlace[];
+  helplineNumber: string;
+  helplineTelUrl: string;
+  mapsSearchUrl: string;
+  whatsappBriefText: string;
+  isOfflineFallback: boolean;
+  isCached: boolean;
+}
+
+export interface DailyThiForecastItem {
+  dateYmd: string;
+  dayOffset: number;
+  tempMaxC: number;
+  humidityMaxPct: number;
+  peakThi: number;
+  severity: 'comfort' | 'caution' | 'alert' | 'severe';
+}
+
+export interface SuggestedIrrigationCard {
+  mode: 'soil_irrigation' | 'thi_forecast';
+  locationLabel: string;
+  verdict: 'irrigate_today' | 'light_drip' | 'skip_irrigation';
+  verdictLabel: string;
+  explanation: string;
+  topsoilMoisture: number;
+  rootZoneMoisture: number;
+  soilTempC: number;
+  et0MmDay: number;
+  rainNext48hMm: number;
+  thiForecast7d: DailyThiForecastItem[];
+  nextHighThiDay: DailyThiForecastItem | null;
+  isOfflineCache: boolean;
+}
+
 export interface VaaniReply {
   intent: VaaniIntent;
   text: string;
@@ -323,6 +374,8 @@ export interface VaaniReply {
   suggestedMilkPour?: SuggestedMilkPour;
   suggestedCowAlert?: SuggestedCowAlert;
   suggestedCowWeight?: SuggestedCowWeight;
+  suggestedVetCard?: SuggestedVetEmergencyCard;
+  suggestedIrrigationCard?: SuggestedIrrigationCard;
   openNegotiationBridge?: { buyerLang?: VaaniLang | null };
   openDairyShield?: boolean;
   openDairyShieldTab?: DairyShieldTab;
@@ -358,6 +411,8 @@ export interface ChatMessage {
   suggestedMilkPour?: SuggestedMilkPour;
   suggestedCowAlert?: SuggestedCowAlert;
   suggestedCowWeight?: SuggestedCowWeight;
+  suggestedVetCard?: SuggestedVetEmergencyCard;
+  suggestedIrrigationCard?: SuggestedIrrigationCard;
   auditStatus?: PattiAuditStatus;
   pattiAudit?: PattiAuditInfo;
   shareText?: string;

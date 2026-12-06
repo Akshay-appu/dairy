@@ -52,6 +52,11 @@ import { addFinanceEntry, listFinanceEntries } from '../db/financeRepo';
 import type { FarmProfile, FinanceEntry } from '../db/schema';
 import { useActiveLanguage } from '../i18n/LanguageContext';
 import { scheduleDairyCowReminder } from '../services/notifications';
+import {
+  findNearbyVets,
+  getVetFinderUiStrings,
+  type VetFinderResult,
+} from '../services/vetFinderService';
 import { DANGER, GREEN, INK, LIGHT_GREEN, MUTED } from '../theme';
 import { sanitizeTypedPrice } from '../utils/billing';
 import { formatINR, todayDateString } from '../utils/format';
@@ -89,8 +94,10 @@ import {
 } from '../vaani/dairyShieldEngine';
 import { getDairyCareStrings, getDairyUiStrings } from '../vaani/dairyShieldI18n';
 import { analyzeCowDungPhotoWithGemini, type CowDungVisionResult } from '../vaani/geminiBrain';
+import { DEFAULT_VAANI_LOCATION } from '../vaani/locationService';
 import { formatTextForSpeech } from '../vaani/ttsFormatter';
 import type { DairyShieldTab, VaaniLocation } from '../vaani/types';
+import { getLocalizedUnits } from '../vaani/vaaniI18n';
 import {
   speakText,
   startVoiceListening,
@@ -98,7 +105,14 @@ import {
   stopVoiceListening,
   unlockWebAudio,
 } from '../vaani/voiceService';
-import { fetchLiveWeather, type WeatherSummary } from '../vaani/weatherService';
+import {
+  fetchAgriSoilAndIrrigation,
+  fetchLiveWeather,
+  getIrrigationUiStrings,
+  getShortDayLabelForOffset,
+  type AgriSoilAndIrrigationData,
+  type WeatherSummary,
+} from '../vaani/weatherService';
 
 type DairyTab = DairyShieldTab;
 
@@ -143,6 +157,9 @@ export function DairyShieldModal({
   const { vaaniLang } = useActiveLanguage();
   const ui = getDairyUiStrings(vaaniLang);
   const cs = getDairyCareStrings(vaaniLang);
+  const vetUi = getVetFinderUiStrings(vaaniLang);
+  const irrUi = getIrrigationUiStrings(vaaniLang);
+  const units = getLocalizedUnits(vaaniLang);
   const today = todayDateString();
 
   const [activeTab, setActiveTab] = useState<DairyTab>(initialTab || 'today');
@@ -162,6 +179,9 @@ export function DairyShieldModal({
     paidIncentiveMonths: {},
   });
   const [weather, setWeather] = useState<WeatherSummary | null>(null);
+  const [soilThiData, setSoilThiData] = useState<AgriSoilAndIrrigationData | null>(null);
+  const [vetResult, setVetResult] = useState<VetFinderResult | null>(null);
+  const [loadingVets, setLoadingVets] = useState(false);
   const [toast, setToast] = useState('');
   const [errorMsg, setErrorMsg] = useState('');
 
@@ -222,6 +242,8 @@ export function DairyShieldModal({
   const [speakingCardId, setSpeakingCardId] = useState<string | null>(null);
 
   const fetchSnapshot = useCallback(async () => {
+    const effLat = userLocation?.latitude ?? DEFAULT_VAANI_LOCATION.latitude;
+    const effLon = userLocation?.longitude ?? DEFAULT_VAANI_LOCATION.longitude;
     const [
       loadedPours,
       loadedCows,
@@ -233,6 +255,7 @@ export function DairyShieldModal({
       loadedChill,
       loadedColostrum,
       loadedRain,
+      loadedSoilThi,
     ] = await Promise.all([
       db ? listMilkPours(db, ownerId, workspaceId, 250).catch(() => []) : Promise.resolve([]),
       db ? listDairyCows(db, ownerId, workspaceId).catch(() => []) : Promise.resolve([]),
@@ -244,6 +267,7 @@ export function DairyShieldModal({
       db ? getActiveChillSession(db, ownerId, workspaceId).catch(() => null) : Promise.resolve(null),
       loadColostrumTimer(),
       fetchRecentRainfallContext(userLocation).catch(() => null),
+      fetchAgriSoilAndIrrigation(effLat, effLon).catch(() => null),
     ]);
     return {
       loadedPours,
@@ -256,9 +280,27 @@ export function DairyShieldModal({
       loadedChill,
       loadedColostrum,
       loadedRain,
+      loadedSoilThi,
       loadedAtMs: Date.now(),
     };
   }, [db, ownerId, userLocation, workspaceId]);
+
+  const loadNearbyVets = useCallback(
+    async (forceRefresh = false) => {
+      const effLat = userLocation?.latitude ?? DEFAULT_VAANI_LOCATION.latitude;
+      const effLon = userLocation?.longitude ?? DEFAULT_VAANI_LOCATION.longitude;
+      setLoadingVets(true);
+      try {
+        const res = await findNearbyVets(effLat, effLon, { forceRefresh });
+        setVetResult(res);
+      } catch {
+        // Non-fatal
+      } finally {
+        setLoadingVets(false);
+      }
+    },
+    [userLocation]
+  );
 
   const loadAll = useCallback(async () => {
     setLoading(true);
@@ -275,6 +317,7 @@ export function DairyShieldModal({
       setColostrumTimer(snap.loadedColostrum);
       if (snap.loadedRain) setRainfallCtx(snap.loadedRain);
       if (snap.loadedWeather) setWeather(snap.loadedWeather);
+      if (snap.loadedSoilThi) setSoilThiData(snap.loadedSoilThi);
     } finally {
       setLoading(false);
     }
@@ -287,6 +330,13 @@ export function DairyShieldModal({
       return;
     }
     let alive = true;
+    const effLat = userLocation?.latitude ?? DEFAULT_VAANI_LOCATION.latitude;
+    const effLon = userLocation?.longitude ?? DEFAULT_VAANI_LOCATION.longitude;
+    void findNearbyVets(effLat, effLon, { forceRefresh: false })
+      .then((res) => {
+        if (alive) setVetResult(res);
+      })
+      .catch(() => {});
     void fetchSnapshot().then((snap) => {
       if (!alive) return;
       if (initialTab) setActiveTab(initialTab);
@@ -303,12 +353,13 @@ export function DairyShieldModal({
       setColostrumTimer(snap.loadedColostrum);
       if (snap.loadedRain) setRainfallCtx(snap.loadedRain);
       if (snap.loadedWeather) setWeather(snap.loadedWeather);
+      if (snap.loadedSoilThi) setSoilThiData(snap.loadedSoilThi);
       setLoading(false);
     });
     return () => {
       alive = false;
     };
-  }, [visible, initialTab, fetchSnapshot]);
+  }, [visible, initialTab, fetchSnapshot, userLocation]);
 
   // Tick Chill-Clock & 2-Hour Colostrum Timer live every 30s while modal is visible
   useEffect(() => {
@@ -970,6 +1021,150 @@ export function DairyShieldModal({
       lang: vaaniLang,
     });
     await handleShareWhatsAppText(ui.shareVetBriefBtn, slip);
+  };
+
+  const handleOpenExternalLink = async (url: string) => {
+    try {
+      if (Platform.OS === 'web' && typeof window !== 'undefined') {
+        if (url.startsWith('tel:')) {
+          window.location.href = url;
+        } else {
+          window.open(url, '_blank', 'noopener,noreferrer');
+        }
+        return;
+      }
+      await Linking.openURL(url);
+    } catch {
+      // Ignore unsupported scheme errors
+    }
+  };
+
+  const renderEmergencyVetCard = () => {
+    const effLat = userLocation?.latitude ?? DEFAULT_VAANI_LOCATION.latitude;
+    const effLon = userLocation?.longitude ?? DEFAULT_VAANI_LOCATION.longitude;
+    const fallbackMapsUrl =
+      vetResult?.mapsSearchUrl ??
+      `https://www.google.com/maps/search/veterinary+hospital/@${effLat},${effLon},13z`;
+    const places = vetResult?.places ?? [];
+
+    return (
+      <View style={[styles.card, styles.vetEmergencyCard]}>
+        <View style={styles.cardHeaderRow}>
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 7, flex: 1 }}>
+            <View style={styles.vetIconBadge}>
+              <Ionicons name="medkit" size={17} color="#B91C1C" />
+            </View>
+            <View style={{ flex: 1 }}>
+              <Text style={styles.sectionTitle}>{vetUi.cardTitle}</Text>
+              <Text style={styles.sectionSub}>{vetUi.cardSubtitle}</Text>
+            </View>
+          </View>
+          <TouchableOpacity
+            onPress={() => void loadNearbyVets(true)}
+            disabled={loadingVets}
+            style={styles.alarmPill}
+            accessibilityRole="button"
+            accessibilityLabel={vetUi.refreshBtn}
+          >
+            {loadingVets ? (
+              <ActivityIndicator size="small" color={GREEN} />
+            ) : (
+              <Ionicons name="refresh-outline" size={14} color={GREEN} />
+            )}
+            <Text style={styles.alarmPillText}>{vetUi.refreshBtn}</Text>
+          </TouchableOpacity>
+        </View>
+
+        {/* 1-Tap Call 1962 India Mobile Veterinary Ambulance */}
+        <TouchableOpacity
+          onPress={() => void handleOpenExternalLink('tel:1962')}
+          style={styles.call1962Btn}
+          accessibilityRole="button"
+          accessibilityLabel={vetUi.call1962Btn}
+        >
+          <Ionicons name="call" size={17} color="#FFFFFF" />
+          <Text style={styles.call1962BtnText}>{vetUi.call1962Btn}</Text>
+        </TouchableOpacity>
+
+        {loadingVets && !vetResult ? (
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, paddingVertical: 6 }}>
+            <ActivityIndicator size="small" color={GREEN} />
+            <Text style={styles.sectionSub}>{vetUi.loadingLabel}</Text>
+          </View>
+        ) : places.length > 0 ? (
+          <View style={{ gap: 8 }}>
+            {places.slice(0, 3).map((place) => (
+              <View key={place.id} style={styles.vetPlaceRow}>
+                <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
+                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+                    <Text style={styles.pourTitle} numberOfLines={1}>
+                      {place.name}
+                    </Text>
+                    <View style={styles.vetTypePill}>
+                      <Text style={styles.vetTypePillText}>
+                        {place.type === 'vet_pharmacy' ? vetUi.vetPharmacyTag : vetUi.vetHospitalTag}
+                      </Text>
+                    </View>
+                  </View>
+                  <Text style={styles.pourMeta} numberOfLines={2}>
+                    {place.distanceKm} {units.km}
+                    {place.address ? ` · ${place.address}` : ''}
+                    {place.phone ? ` · ${place.phone}` : ''}
+                  </Text>
+                </View>
+                <View style={{ flexDirection: 'row', gap: 6, alignItems: 'center' }}>
+                  {place.telUrl && (
+                    <TouchableOpacity
+                      onPress={() => void handleOpenExternalLink(place.telUrl!)}
+                      style={styles.vetCallSmallBtn}
+                    >
+                      <Ionicons name="call-outline" size={14} color="#FFFFFF" />
+                      <Text style={styles.vetCallSmallText}>{vetUi.callClinicBtn}</Text>
+                    </TouchableOpacity>
+                  )}
+                  <TouchableOpacity
+                    onPress={() => void handleOpenExternalLink(place.directionsUrl)}
+                    style={styles.alarmPill}
+                  >
+                    <Ionicons name="navigate-outline" size={14} color={GREEN} />
+                    <Text style={styles.alarmPillText}>{vetUi.directionsBtn}</Text>
+                  </TouchableOpacity>
+                </View>
+              </View>
+            ))}
+          </View>
+        ) : (
+          <View style={[styles.diagnosisBanner, styles.diagCaution]}>
+            <Ionicons name="information-circle-outline" size={17} color="#B45309" />
+            <View style={{ flex: 1, gap: 2 }}>
+              <Text style={[styles.diagTitle, { color: '#B45309' }]}>
+                {vetUi.offlineFallbackTitle}
+              </Text>
+              <Text style={styles.diagDetail}>{vetUi.offlineFallbackHint}</Text>
+            </View>
+          </View>
+        )}
+
+        <View style={styles.rowWrap}>
+          <TouchableOpacity
+            onPress={() => void handleOpenExternalLink(fallbackMapsUrl)}
+            style={[styles.secondaryBtn, { flex: 1 }]}
+          >
+            <Ionicons name="map-outline" size={15} color={GREEN} />
+            <Text style={styles.secondaryBtnText} numberOfLines={1}>
+              {vetUi.searchMapsBtn}
+            </Text>
+          </TouchableOpacity>
+          <TouchableOpacity
+            onPress={() => void handleShareVetBrief()}
+            style={styles.waMiniBtn}
+          >
+            <Ionicons name="logo-whatsapp" size={15} color={GREEN} />
+            <Text style={styles.waMiniBtnText}>{vetUi.shareWhatsAppBtn}</Text>
+          </TouchableOpacity>
+        </View>
+      </View>
+    );
   };
 
   const handleListenDoctorAloud = () => {
@@ -1748,6 +1943,7 @@ export function DairyShieldModal({
             {/* TAB 3: COWS & HEALTH */}
             {activeTab === 'cows' && (
               <>
+                {renderEmergencyVetCard()}
                 <View style={styles.card}>
                   <View style={styles.cardHeaderRow}>
                     <Text style={styles.sectionTitle}>{ui.addCowBtn}</Text>
@@ -2003,6 +2199,110 @@ export function DairyShieldModal({
                     {heatStress.headline} ({heatStress.tempC}°C · {heatStress.humidityPct}%)
                   </Text>
                   <Text style={styles.diagDetail}>{heatStress.advice}</Text>
+
+                  {/* 7-Day Dairy THI Heat-Stress Forecast Strip */}
+                  {soilThiData && soilThiData.thiForecast7d.length > 0 && (
+                    <View style={styles.thi7dBox}>
+                      <View style={styles.cardHeaderRow}>
+                        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 5, flex: 1 }}>
+                          <Ionicons name="calendar-outline" size={15} color={GREEN} />
+                          <Text style={styles.milestoneLabel}>{irrUi.thi7dStripTitle}</Text>
+                        </View>
+                        <TouchableOpacity
+                          onPress={() => {
+                            const warnMsg = soilThiData.nextHighThiDay
+                              ? irrUi.thi7dAdvanceWarn
+                                  .replace(
+                                    '{days}',
+                                    String(Math.max(1, soilThiData.nextHighThiDay.dayOffset))
+                                  )
+                                  .replace('{date}', soilThiData.nextHighThiDay.dateYmd)
+                              : irrUi.thi7dAllSafe;
+                            speakSuitably('thi7d', `${irrUi.thiCardTitle}. ${warnMsg}`);
+                          }}
+                          style={[
+                            styles.alarmPill,
+                            speakingCardId === 'thi7d' && { borderColor: '#C62828', backgroundColor: '#FEF2F2' },
+                          ]}
+                        >
+                          <Ionicons
+                            name={speakingCardId === 'thi7d' ? 'stop-circle-outline' : 'volume-high-outline'}
+                            size={13}
+                            color={speakingCardId === 'thi7d' ? '#C62828' : GREEN}
+                          />
+                          <Text
+                            style={[
+                              styles.alarmPillText,
+                              speakingCardId === 'thi7d' && { color: '#C62828' },
+                            ]}
+                          >
+                            {speakingCardId === 'thi7d' ? ui.stopAudioBtn : ui.listenAloudBtn}
+                          </Text>
+                        </TouchableOpacity>
+                      </View>
+
+                      <ScrollView horizontal showsHorizontalScrollIndicator={false}>
+                        <View style={styles.thi7dRow}>
+                          {soilThiData.thiForecast7d.map((day) => {
+                            const pillColor =
+                              day.severity === 'severe'
+                                ? '#991B1B'
+                                : day.severity === 'alert'
+                                  ? '#C62828'
+                                  : day.severity === 'caution'
+                                    ? '#B45309'
+                                    : GREEN;
+                            const pillBg =
+                              day.severity === 'severe' || day.severity === 'alert'
+                                ? '#FEF2F2'
+                                : day.severity === 'caution'
+                                  ? '#FFFBEB'
+                                  : '#F0FDF4';
+                            return (
+                              <View
+                                key={day.dateYmd}
+                                style={[
+                                  styles.thiDayPill,
+                                  { borderColor: pillColor, backgroundColor: pillBg },
+                                ]}
+                              >
+                                <Text style={styles.thiDayLabel}>
+                                  {getShortDayLabelForOffset(day, vaaniLang)}
+                                </Text>
+                                <Text style={[styles.thiDayVal, { color: pillColor }]}>
+                                  {day.peakThi}
+                                </Text>
+                                <Text style={styles.thiDayTemp}>{Math.round(day.tempMaxC)}°C</Text>
+                              </View>
+                            );
+                          })}
+                        </View>
+                      </ScrollView>
+
+                      <View
+                        style={[
+                          styles.diagnosisBanner,
+                          soilThiData.nextHighThiDay ? styles.diagAlert : styles.diagGood,
+                        ]}
+                      >
+                        <Ionicons
+                          name={soilThiData.nextHighThiDay ? 'warning-outline' : 'checkmark-circle-outline'}
+                          size={15}
+                          color={soilThiData.nextHighThiDay ? '#B91C1C' : GREEN}
+                        />
+                        <Text style={styles.diagDetail}>
+                          {soilThiData.nextHighThiDay
+                            ? irrUi.thi7dAdvanceWarn
+                                .replace(
+                                  '{days}',
+                                  String(Math.max(1, soilThiData.nextHighThiDay.dayOffset))
+                                )
+                                .replace('{date}', soilThiData.nextHighThiDay.dateYmd)
+                            : irrUi.thi7dAllSafe}
+                        </Text>
+                      </View>
+                    </View>
+                  )}
                 </View>
 
                 {/* Richmond SNF Calibration Check */}
@@ -2068,6 +2368,7 @@ export function DairyShieldModal({
             {/* TAB 5: CARE & SAFETY (GREEN-GUARD FODDER + GOBAR-SCORE AI) */}
             {activeTab === 'care' && (
               <>
+                {renderEmergencyVetCard()}
                 {/* Tool 2: Green-Guard Fodder Poisoning & Bloat Radar */}
                 <View style={styles.card}>
                   <View style={styles.cardHeaderRow}>
@@ -3619,5 +3920,102 @@ const styles = StyleSheet.create({
   chartSubMeta: {
     fontSize: 9,
     color: MUTED,
+  },
+  vetEmergencyCard: {
+    borderColor: '#FCA5A5',
+    backgroundColor: '#FFFDFD',
+  },
+  vetIconBadge: {
+    width: 32,
+    height: 32,
+    borderRadius: 9,
+    backgroundColor: '#FEE2E2',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  call1962Btn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 7,
+    backgroundColor: '#B91C1C',
+    borderRadius: 11,
+    paddingVertical: 11,
+    paddingHorizontal: 14,
+  },
+  call1962BtnText: {
+    color: '#FFFFFF',
+    fontSize: 13,
+    fontWeight: '900',
+  },
+  vetPlaceRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    backgroundColor: '#F8FBF9',
+    borderWidth: 1,
+    borderColor: '#DCE8DE',
+    borderRadius: 11,
+    padding: 10,
+  },
+  vetTypePill: {
+    backgroundColor: '#E8F5E9',
+    borderRadius: 6,
+    paddingHorizontal: 6,
+    paddingVertical: 2,
+  },
+  vetTypePillText: {
+    fontSize: 10,
+    fontWeight: '800',
+    color: GREEN,
+  },
+  vetCallSmallBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    backgroundColor: GREEN,
+    borderRadius: 8,
+    paddingHorizontal: 8,
+    paddingVertical: 5,
+  },
+  vetCallSmallText: {
+    color: '#FFFFFF',
+    fontSize: 11,
+    fontWeight: '800',
+  },
+  thi7dBox: {
+    marginTop: 6,
+    paddingTop: 10,
+    borderTopWidth: 1,
+    borderTopColor: '#E2ECE4',
+    gap: 8,
+  },
+  thi7dRow: {
+    flexDirection: 'row',
+    gap: 6,
+    paddingVertical: 2,
+  },
+  thiDayPill: {
+    width: 58,
+    borderWidth: 1,
+    borderRadius: 10,
+    paddingVertical: 6,
+    paddingHorizontal: 4,
+    alignItems: 'center',
+    gap: 2,
+  },
+  thiDayLabel: {
+    fontSize: 10,
+    fontWeight: '700',
+    color: MUTED,
+  },
+  thiDayVal: {
+    fontSize: 14,
+    fontWeight: '900',
+  },
+  thiDayTemp: {
+    fontSize: 10,
+    fontWeight: '600',
+    color: INK,
   },
 });
