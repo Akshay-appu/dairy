@@ -3,13 +3,16 @@ import {
   ActivityIndicator,
   AppState,
   KeyboardAvoidingView,
+  LayoutAnimation,
   Linking,
+  PanResponder,
   Platform,
   ScrollView,
   StyleSheet,
   Text,
   TextInput,
   TouchableOpacity,
+  UIManager,
   useWindowDimensions,
   View,
 } from 'react-native';
@@ -149,6 +152,114 @@ import {
 const PRIMARY_GREEN = '#1B5E20';
 const SOFT_USER_BUBBLE = '#DCF5DF';
 const CHAT_CANVAS_BG = '#EEF5EE';
+
+if (
+  Platform.OS === 'android' &&
+  typeof UIManager.setLayoutAnimationEnabledExperimental === 'function' &&
+  !(globalThis as { nativeFabricUIManager?: unknown }).nativeFabricUIManager
+) {
+  UIManager.setLayoutAnimationEnabledExperimental(true);
+}
+
+const PULSE_DRAWER_LABELS: Record<
+  VaaniLang,
+  {
+    diaryShort: string;
+    openedToast: string;
+    closedToast: string;
+    swipeHintOpen: string;
+    swipeHintClose: string;
+  }
+> = {
+  'en-IN': {
+    diaryShort: 'Diary',
+    openedToast: 'Today’s Live Pulse opened.',
+    closedToast: 'Today’s Live Pulse hidden.',
+    swipeHintOpen: 'Tap or swipe down to open Today’s Live Pulse',
+    swipeHintClose: 'Tap or swipe up to hide Today’s Live Pulse',
+  },
+  'kn-IN': {
+    diaryShort: 'ಡೈರಿ',
+    openedToast: 'ಇಂದಿನ ಲೈವ್ ಚಟುವಟಿಕೆ ತೆರೆಯಲಾಗಿದೆ.',
+    closedToast: 'ಇಂದಿನ ಲೈವ್ ಚಟುವಟಿಕೆ ಮರೆಮಾಡಲಾಗಿದೆ.',
+    swipeHintOpen: 'ಇಂದಿನ ಲೈವ್ ಚಟುವಟಿಕೆ ತೆರೆಯಲು ಒತ್ತಿ ಅಥವಾ ಕೆಳಗೆ ಸ್ವೈಪ್ ಮಾಡಿ',
+    swipeHintClose: 'ಇಂದಿನ ಲೈವ್ ಚಟುವಟಿಕೆ ಮರೆಮಾಡಲು ಒತ್ತಿ ಅಥವಾ ಮೇಲೆ ಸ್ವೈಪ್ ಮಾಡಿ',
+  },
+  'kn-en': {
+    diaryShort: 'Diary',
+    openedToast: 'Indina Live Pulse open aagide.',
+    closedToast: 'Indina Live Pulse hide aagide.',
+    swipeHintOpen: 'Indina Live Pulse open maadakke tap athava swipe down maadi',
+    swipeHintClose: 'Indina Live Pulse hide maadakke tap athava swipe up maadi',
+  },
+  'te-IN': {
+    diaryShort: 'డైరీ',
+    openedToast: 'నేటి లైవ్ కార్యకలాపాలు తెరవబడ్డాయి.',
+    closedToast: 'నేటి లైవ్ కార్యకలాపాలు దాచబడ్డాయి.',
+    swipeHintOpen: 'నేటి లైవ్ కార్యకలాపాలు తెరవడానికి నొక్కండి లేదా కిందికి స్వైప్ చేయండి',
+    swipeHintClose: 'నేటి లైవ్ కార్యకలాపాలు దాచడానికి నొక్కండి లేదా పైకి స్వైప్ చేయండి',
+  },
+  'ta-IN': {
+    diaryShort: 'டைரி',
+    openedToast: 'இன்றைய நேரடி செயல்பாடுகள் திறக்கப்பட்டன.',
+    closedToast: 'இன்றைய நேரடி செயல்பாடுகள் மறைக்கப்பட்டன.',
+    swipeHintOpen: 'இன்றைய நேரடி செயல்பாடுகளைத் திறக்க தட்டவும் அல்லது கீழே ஸ்வைப் செய்யவும்',
+    swipeHintClose: 'இன்றைய நேரடி செயல்பாடுகளை மறைக்க தட்டவும் அல்லது மேலே ஸ்வைப் செய்யவும்',
+  },
+  'ml-IN': {
+    diaryShort: 'ഡയറി',
+    openedToast: 'ഇന്നത്തെ ലൈവ് പ്രവർത്തനങ്ങൾ തുറന്നു.',
+    closedToast: 'ഇന്നത്തെ ലൈവ് പ്രവർത്തനങ്ങൾ മറച്ചു.',
+    swipeHintOpen: 'ഇന്നത്തെ ലൈവ് പ്രവർത്തനങ്ങൾ തുറക്കാൻ ടാപ്പ് ചെയ്യുക അല്ലെങ്കിൽ താഴേക്ക് സ്വൈപ്പ് ചെയ്യുക',
+    swipeHintClose: 'ഇന്നത്തെ ലൈവ് പ്രവർത്തനങ്ങൾ മറയ്ക്കാൻ ടാപ്പ് ചെയ്യുക അല്ലെങ്കിൽ മുകളിലേക്ക് സ്വൈപ്പ് ചെയ്യുക',
+  },
+  'hi-IN': {
+    diaryShort: 'डायरी',
+    openedToast: 'आज की लाइव गतिविधियाँ खुल गई हैं।',
+    closedToast: 'आज की लाइव गतिविधियाँ छिपा दी गई हैं।',
+    swipeHintOpen: 'आज की लाइव गतिविधियाँ खोलने के लिए टैप या नीचे स्वाइप करें',
+    swipeHintClose: 'आज की लाइव गतिविधियाँ छिपाने के लिए टैप या ऊपर स्वाइप करें',
+  },
+};
+
+function detectPulseDrawerVoiceToggle(rawText: string): 'open' | 'close' | null {
+  const normalized = rawText
+    .trim()
+    .toLowerCase()
+    .replace(/[.!?।,]+$/g, '')
+    .replace(/\s+/g, ' ');
+  if (
+    /^(show|open|expand)\s+(today'?s\s+)?(live\s+)?(pulse|dashboard)(\s+(drawer|panel|bar))?$/.test(
+      normalized
+    ) ||
+    /^(live\s+pulse|pulse|dashboard)\s+(torsi|open\s+maadi|tegeyiri|dikhaye|dikhao|kholo)$/.test(
+      normalized
+    )
+  ) {
+    return 'open';
+  }
+  if (
+    /^(hide|close|collapse|minimize)\s+(today'?s\s+)?(live\s+)?(pulse|dashboard)(\s+(drawer|panel|bar))?$/.test(
+      normalized
+    ) ||
+    /^(live\s+pulse|pulse|dashboard)\s+(hide\s+maadi|muchchi|chhipao|band\s+karo)$/.test(
+      normalized
+    )
+  ) {
+    return 'close';
+  }
+  return null;
+}
+
+function isVerticalPulseDrawerSwipe(
+  _: unknown,
+  gestureState: { dx: number; dy: number }
+): boolean {
+  return (
+    Math.abs(gestureState.dy) > 10 &&
+    Math.abs(gestureState.dy) > Math.abs(gestureState.dx) * 1.2
+  );
+}
 
 const HEADER_AUDIO_LABELS: Record<
   VaaniLang,
@@ -1559,7 +1670,7 @@ export function VaaniAssistantScreen({
   onOpenQuickBillWithPrefill,
   onShowAlert,
 }: VaaniAssistantScreenProps) {
-  const { width: windowWidth, height: windowHeight } = useWindowDimensions();
+  const { width: windowWidth } = useWindowDimensions();
   const isNarrow = windowWidth < 380;
   const isDesktopWeb = Platform.OS === 'web' && windowWidth >= 768;
   const langCtx = useActiveLanguage();
@@ -1629,7 +1740,7 @@ export function VaaniAssistantScreen({
     text: string;
   } | null>(null);
   const [pulseSnapshot, setPulseSnapshot] = useState<DailyActivitySnapshot | null>(null);
-  const [pulseExpanded, setPulseExpanded] = useState(() => windowHeight >= 880);
+  const [isPulseDrawerOpen, setIsPulseDrawerOpen] = useState(() => windowWidth >= 768);
   const [smartAlarms, setSmartAlarms] = useState<SmartAlarmRecord[]>([]);
   const [liveAlarmBanner, setLiveAlarmBanner] = useState<SmartAlarmRecord | null>(null);
   const [savedAlarmIds, setSavedAlarmIds] = useState<Record<string, boolean>>({});
@@ -1701,10 +1812,76 @@ export function VaaniAssistantScreen({
   const vetUi = getVetFinderUiStrings(selectedLang);
   const irrUi = getIrrigationUiStrings(selectedLang);
   const pulseUi = getDailyPulseUiStrings(selectedLang);
+  const pulseDrawerUi = PULSE_DRAWER_LABELS[selectedLang] || PULSE_DRAWER_LABELS['en-IN'];
   const vaaniUnits = getLocalizedUnits(selectedLang);
   const activeAlarmsCount = useMemo(
     () => smartAlarms.filter((a) => a.enabled).length,
     [smartAlarms]
+  );
+
+  const triggerPulseDrawerAnimation = useCallback(() => {
+    if (Platform.OS !== 'web' && typeof LayoutAnimation?.configureNext === 'function') {
+      try {
+        LayoutAnimation.configureNext(LayoutAnimation.Presets.easeInEaseOut);
+      } catch {
+        // Safely ignore if LayoutAnimation is unsupported in the current runtime
+      }
+    }
+  }, []);
+
+  const setPulseDrawerOpen = useCallback(
+    (next: boolean) => {
+      triggerPulseDrawerAnimation();
+      setIsPulseDrawerOpen(next);
+    },
+    [triggerPulseDrawerAnimation]
+  );
+
+  const togglePulseDrawer = useCallback(() => {
+    triggerPulseDrawerAnimation();
+    setIsPulseDrawerOpen((prev) => !prev);
+  }, [triggerPulseDrawerAnimation]);
+
+  const pulseDrawerHeaderPanResponder = useMemo(
+    () =>
+      PanResponder.create({
+        onStartShouldSetPanResponder: () => false,
+        onStartShouldSetPanResponderCapture: () => false,
+        onMoveShouldSetPanResponder: isVerticalPulseDrawerSwipe,
+        onMoveShouldSetPanResponderCapture: isVerticalPulseDrawerSwipe,
+        onPanResponderTerminationRequest: () => false,
+        onPanResponderRelease: (_, gestureState) => {
+          if (gestureState.dy > 18 && Math.abs(gestureState.dy) > Math.abs(gestureState.dx)) {
+            setPulseDrawerOpen(true);
+          } else if (
+            gestureState.dy < -18 &&
+            Math.abs(gestureState.dy) > Math.abs(gestureState.dx)
+          ) {
+            setPulseDrawerOpen(false);
+          }
+        },
+      }),
+    [setPulseDrawerOpen]
+  );
+
+  const pulseDrawerBodyPanResponder = useMemo(
+    () =>
+      PanResponder.create({
+        onStartShouldSetPanResponder: () => false,
+        onStartShouldSetPanResponderCapture: () => false,
+        onMoveShouldSetPanResponder: isVerticalPulseDrawerSwipe,
+        onPanResponderRelease: (_, gestureState) => {
+          if (gestureState.dy > 18 && Math.abs(gestureState.dy) > Math.abs(gestureState.dx)) {
+            setPulseDrawerOpen(true);
+          } else if (
+            gestureState.dy < -18 &&
+            Math.abs(gestureState.dy) > Math.abs(gestureState.dx)
+          ) {
+            setPulseDrawerOpen(false);
+          }
+        },
+      }),
+    [setPulseDrawerOpen]
   );
 
   const refreshSavedStrip = useCallback(async () => {
@@ -2172,6 +2349,16 @@ export function VaaniAssistantScreen({
         langCtx.setVaaniLang(detectedLang);
       }
 
+      // --- Quick UI Toggle Voice Command for Live Pulse Drawer (strictly scoped, non-interfering) ---
+      const pulseDrawerVoiceToggle = detectPulseDrawerVoiceToggle(clean);
+      if (pulseDrawerVoiceToggle) {
+        const shouldOpen = pulseDrawerVoiceToggle === 'open';
+        setPulseDrawerOpen(shouldOpen);
+        const drawerLabels = PULSE_DRAWER_LABELS[lang] || PULSE_DRAWER_LABELS['en-IN'];
+        showBanner('info', shouldOpen ? drawerLabels.openedToast : drawerLabels.closedToast);
+        return;
+      }
+
       // --- Hands-Free Voice Confirm / Cancel / Share on Latest Pending Card ---
       const voiceCmd = detectVoiceActionCommand(clean);
       if (voiceCmd) {
@@ -2507,7 +2694,7 @@ export function VaaniAssistantScreen({
         isThinkingRef.current = false;
       }
     },
-    [handlePauseInteractive, langCtx, scrollToBottom, voice]
+    [handlePauseInteractive, langCtx, scrollToBottom, setPulseDrawerOpen, showBanner, voice]
   );
 
   useEffect(() => {
@@ -3353,6 +3540,7 @@ export function VaaniAssistantScreen({
   );
   const activeLangBadge = getVaaniLangNativeBadge(selectedLang);
   const headerAudioUi = HEADER_AUDIO_LABELS[selectedLang] || HEADER_AUDIO_LABELS['en-IN'];
+  const collapsedPulseSummary = `${pulseUi.tileGalla} ${formatINR(savedSnapshot.gallaNetSales)} · ${pulseUi.tileKhata} ${savedSnapshot.khataPendingCustomers} · ${pulseDrawerUi.diaryShort} ${savedSnapshot.diaryCount}`;
 
   return (
     <KeyboardAvoidingView
@@ -3804,313 +3992,366 @@ export function VaaniAssistantScreen({
             </View>
           )}
 
-          {/* Collapsible Today's Live Daily Activity Pulse + Smart Alarms Bar */}
-          {pulseSnapshot && (
-            <View style={[styles.pulseStripWrap, { marginHorizontal: sidePad }]}>
-              <View style={styles.pulseHeaderRow}>
+          {/* Collapsible & Swipeable Today's Live Pulse Quick-Dashboard Drawer */}
+          <View
+            style={[
+              styles.pulseDrawerWrap,
+              !isPulseDrawerOpen && styles.pulseDrawerWrapCollapsed,
+              { marginHorizontal: sidePad },
+            ]}
+            {...pulseDrawerBodyPanResponder.panHandlers}
+          >
+            {/* Compact High-Contrast Drawer Header / Swipe Grip Area */}
+            <View
+              style={styles.pulseDrawerGripArea}
+              {...pulseDrawerHeaderPanResponder.panHandlers}
+            >
+              <View style={styles.pulseDrawerGripBar} />
+              <View style={styles.pulseDrawerHeaderRow}>
                 <TouchableOpacity
-                  style={styles.pulseTitleHit}
-                  onPress={() => setPulseExpanded((prev) => !prev)}
+                  style={styles.pulseDrawerHeaderHit}
+                  onPress={togglePulseDrawer}
+                  activeOpacity={0.78}
                   accessibilityRole="button"
+                  accessibilityState={{ expanded: isPulseDrawerOpen }}
                   accessibilityLabel={
-                    pulseExpanded ? pulseUi.collapsePulseLabel : pulseUi.expandPulseLabel
+                    isPulseDrawerOpen ? pulseUi.collapsePulseLabel : pulseUi.expandPulseLabel
+                  }
+                  accessibilityHint={
+                    isPulseDrawerOpen ? pulseDrawerUi.swipeHintClose : pulseDrawerUi.swipeHintOpen
                   }
                 >
                   <Ionicons name="pulse-outline" size={16} color={PRIMARY_GREEN} />
                   <Text style={styles.pulseHeaderTitle} numberOfLines={1}>
                     {pulseUi.pulseBarTitle}
                   </Text>
-                  <Ionicons
-                    name={pulseExpanded ? 'chevron-up' : 'chevron-down'}
-                    size={15}
-                    color={MUTED}
-                  />
+                  {!isPulseDrawerOpen && (
+                    <View style={styles.pulseStatusPill}>
+                      <Ionicons name="stats-chart-outline" size={11} color={PRIMARY_GREEN} />
+                      <Text style={styles.pulseStatusPillText} numberOfLines={1}>
+                        {collapsedPulseSummary}
+                      </Text>
+                    </View>
+                  )}
                 </TouchableOpacity>
 
-                <View style={styles.pulseHeaderActions}>
-                  <TouchableOpacity
-                    style={[
-                      styles.pulseBriefBtn,
-                      voice.isSpeaking &&
-                        voice.speakingMessageId === 'daily-pulse-brief' &&
-                        styles.pulseBriefBtnActive,
-                    ]}
-                    onPress={handleSpeakTodayBrief}
-                    accessibilityRole="button"
-                    accessibilityLabel={pulseUi.speakBriefBtn}
-                  >
-                    <Ionicons
-                      name={
-                        voice.isSpeaking && voice.speakingMessageId === 'daily-pulse-brief'
-                          ? 'stop-circle'
-                          : 'volume-high'
-                      }
-                      size={14}
-                      color="#FFFFFF"
-                    />
-                    <Text style={styles.pulseBriefBtnText} numberOfLines={1}>
-                      {voice.isSpeaking && voice.speakingMessageId === 'daily-pulse-brief'
-                        ? pulseUi.stopBriefBtn
-                        : pulseUi.speakBriefBtn}
-                    </Text>
-                  </TouchableOpacity>
-
-                  <TouchableOpacity
-                    style={styles.pulseAlarmBtn}
-                    onPress={() => {
-                      unlockWebAudio();
-                      liveTalkRef.current = false;
-                      setLiveTalk(false);
-                      stopAllVoiceActivity('vaani_assistant');
-                      setShowSmartAlarms(true);
-                    }}
-                    accessibilityRole="button"
-                    accessibilityLabel={pulseUi.alarmsBtn}
-                  >
-                    <Ionicons name="alarm-outline" size={14} color={PRIMARY_GREEN} />
-                    <Text style={styles.pulseAlarmBtnText} numberOfLines={1}>
-                      {pulseUi.alarmsBtn}
-                    </Text>
-                    {activeAlarmsCount > 0 && (
-                      <View style={styles.pulseAlarmBadge}>
-                        <Text style={styles.pulseAlarmBadgeText}>{activeAlarmsCount}</Text>
-                      </View>
-                    )}
-                  </TouchableOpacity>
-                </View>
+                <TouchableOpacity
+                  style={[
+                    styles.pulseChevronToggleBtn,
+                    isPulseDrawerOpen && styles.pulseChevronToggleBtnOpen,
+                  ]}
+                  onPress={togglePulseDrawer}
+                  activeOpacity={0.78}
+                  hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
+                  accessibilityRole="button"
+                  accessibilityState={{ expanded: isPulseDrawerOpen }}
+                  accessibilityLabel={
+                    isPulseDrawerOpen ? pulseUi.collapsePulseLabel : pulseUi.expandPulseLabel
+                  }
+                >
+                  <Ionicons
+                    name={isPulseDrawerOpen ? 'chevron-up' : 'chevron-down'}
+                    size={16}
+                    color={isPulseDrawerOpen ? '#FFFFFF' : PRIMARY_GREEN}
+                  />
+                </TouchableOpacity>
               </View>
+            </View>
 
-              {pulseExpanded && (
-                <PortableHorizontalBar contentContainerStyle={styles.pulseTilesRow}>
-                  {pulseSnapshot.tiles.map((tile) => {
-                    const accentColor =
-                      tile.tone === 'alert'
-                        ? DANGER
-                        : tile.tone === 'caution'
-                          ? '#B45309'
-                          : tile.tone === 'good'
-                            ? PRIMARY_GREEN
-                            : MUTED;
-                    const bgTint =
-                      tile.tone === 'alert'
-                        ? '#FEF2F2'
-                        : tile.tone === 'caution'
-                          ? '#FFFBEB'
-                          : tile.tone === 'good'
-                            ? '#F0FDF4'
-                            : '#F8FAFC';
-                    const borderTint =
-                      tile.tone === 'alert'
-                        ? '#FECACA'
-                        : tile.tone === 'caution'
-                          ? '#FDE68A'
-                          : tile.tone === 'good'
-                            ? '#BBF7D0'
-                            : '#E2E8F0';
-                    return (
+            {isPulseDrawerOpen && (
+              <View style={styles.pulseDrawerBody}>
+                {/* Today's Live Daily Activity Pulse Controls + Live Tiles */}
+                {pulseSnapshot && (
+                  <View style={styles.pulseDrawerSection}>
+                    <View style={styles.pulseHeaderActions}>
                       <TouchableOpacity
-                        key={tile.id}
                         style={[
-                          styles.pulseTileCard,
-                          { backgroundColor: bgTint, borderColor: borderTint },
+                          styles.pulseBriefBtn,
+                          voice.isSpeaking &&
+                            voice.speakingMessageId === 'daily-pulse-brief' &&
+                            styles.pulseBriefBtnActive,
                         ]}
-                        onPress={() => handleTapPulseTile(tile)}
+                        onPress={handleSpeakTodayBrief}
                         accessibilityRole="button"
-                        accessibilityLabel={`${tile.label} ${tile.primaryValue}`}
+                        accessibilityLabel={pulseUi.speakBriefBtn}
                       >
-                        <View style={styles.pulseTileTop}>
-                          <Ionicons name={tile.icon} size={14} color={accentColor} />
-                          <Text style={styles.pulseTileLabel} numberOfLines={1}>
-                            {tile.label}
-                          </Text>
-                        </View>
-                        <Text
-                          style={[styles.pulseTileValue, { color: accentColor }]}
-                          numberOfLines={1}
-                        >
-                          {tile.primaryValue}
-                        </Text>
-                        <Text style={styles.pulseTileMeta} numberOfLines={1}>
-                          {tile.secondaryMeta}
+                        <Ionicons
+                          name={
+                            voice.isSpeaking && voice.speakingMessageId === 'daily-pulse-brief'
+                              ? 'stop-circle'
+                              : 'volume-high'
+                          }
+                          size={14}
+                          color="#FFFFFF"
+                        />
+                        <Text style={styles.pulseBriefBtnText} numberOfLines={1}>
+                          {voice.isSpeaking && voice.speakingMessageId === 'daily-pulse-brief'
+                            ? pulseUi.stopBriefBtn
+                            : pulseUi.speakBriefBtn}
                         </Text>
                       </TouchableOpacity>
-                    );
-                  })}
+
+                      <TouchableOpacity
+                        style={styles.pulseAlarmBtn}
+                        onPress={() => {
+                          unlockWebAudio();
+                          liveTalkRef.current = false;
+                          setLiveTalk(false);
+                          stopAllVoiceActivity('vaani_assistant');
+                          setShowSmartAlarms(true);
+                        }}
+                        accessibilityRole="button"
+                        accessibilityLabel={pulseUi.alarmsBtn}
+                      >
+                        <Ionicons name="alarm-outline" size={14} color={PRIMARY_GREEN} />
+                        <Text style={styles.pulseAlarmBtnText} numberOfLines={1}>
+                          {pulseUi.alarmsBtn}
+                        </Text>
+                        {activeAlarmsCount > 0 && (
+                          <View style={styles.pulseAlarmBadge}>
+                            <Text style={styles.pulseAlarmBadgeText}>{activeAlarmsCount}</Text>
+                          </View>
+                        )}
+                      </TouchableOpacity>
+                    </View>
+
+                    <PortableHorizontalBar contentContainerStyle={styles.pulseTilesRow}>
+                      {pulseSnapshot.tiles.map((tile) => {
+                        const accentColor =
+                          tile.tone === 'alert'
+                            ? DANGER
+                            : tile.tone === 'caution'
+                              ? '#B45309'
+                              : tile.tone === 'good'
+                                ? PRIMARY_GREEN
+                                : MUTED;
+                        const bgTint =
+                          tile.tone === 'alert'
+                            ? '#FEF2F2'
+                            : tile.tone === 'caution'
+                              ? '#FFFBEB'
+                              : tile.tone === 'good'
+                                ? '#F0FDF4'
+                                : '#F8FAFC';
+                        const borderTint =
+                          tile.tone === 'alert'
+                            ? '#FECACA'
+                            : tile.tone === 'caution'
+                              ? '#FDE68A'
+                              : tile.tone === 'good'
+                                ? '#BBF7D0'
+                                : '#E2E8F0';
+                        return (
+                          <TouchableOpacity
+                            key={tile.id}
+                            style={[
+                              styles.pulseTileCard,
+                              { backgroundColor: bgTint, borderColor: borderTint },
+                            ]}
+                            onPress={() => handleTapPulseTile(tile)}
+                            accessibilityRole="button"
+                            accessibilityLabel={`${tile.label} ${tile.primaryValue}`}
+                          >
+                            <View style={styles.pulseTileTop}>
+                              <Ionicons name={tile.icon} size={14} color={accentColor} />
+                              <Text style={styles.pulseTileLabel} numberOfLines={1}>
+                                {tile.label}
+                              </Text>
+                            </View>
+                            <Text
+                              style={[styles.pulseTileValue, { color: accentColor }]}
+                              numberOfLines={1}
+                            >
+                              {tile.primaryValue}
+                            </Text>
+                            <Text style={styles.pulseTileMeta} numberOfLines={1}>
+                              {tile.secondaryMeta}
+                            </Text>
+                          </TouchableOpacity>
+                        );
+                      })}
+                    </PortableHorizontalBar>
+                  </View>
+                )}
+
+                {/* Role-Specific Localized Quick-Ask Demo Chips */}
+                <PortableHorizontalBar contentContainerStyle={styles.horizontalScrollInner}>
+                  {activeQuickChips.map((chip) => (
+                    <TouchableOpacity
+                      key={chip.id}
+                      style={styles.quickChip}
+                      onPress={() => {
+                        unlockWebAudio();
+                        void handleSubmitQuery(chip.query, { preserveSelectedLang: true });
+                      }}
+                      disabled={isThinking}
+                      accessibilityRole="button"
+                      accessibilityLabel={chip.label}
+                    >
+                      <Ionicons name={chip.icon} size={15} color={PRIMARY_GREEN} />
+                      <Text style={[styles.quickChipText, { fontSize: chipFontSize }]}>
+                        {chip.label}
+                      </Text>
+                    </TouchableOpacity>
+                  ))}
                 </PortableHorizontalBar>
-              )}
-            </View>
-          )}
 
-          {/* Role-Specific Localized Quick-Ask Demo Chips */}
-          <PortableHorizontalBar
-            contentContainerStyle={[styles.horizontalScrollInner, { paddingHorizontal: sidePad }]}
-          >
-            {activeQuickChips.map((chip) => (
-              <TouchableOpacity
-                key={chip.id}
-                style={styles.quickChip}
-                onPress={() => {
-                  unlockWebAudio();
-                  void handleSubmitQuery(chip.query, { preserveSelectedLang: true });
-                }}
-                disabled={isThinking}
-                accessibilityRole="button"
-                accessibilityLabel={chip.label}
-              >
-                <Ionicons name={chip.icon} size={15} color={PRIMARY_GREEN} />
-                <Text style={[styles.quickChipText, { fontSize: chipFontSize }]}>{chip.label}</Text>
-              </TouchableOpacity>
-            ))}
-          </PortableHorizontalBar>
+                {/* Live Saved Records & Activities Strip (SQLite-backed, tap to hear spoken summary) */}
+                <PortableHorizontalBar contentContainerStyle={styles.savedStripInner}>
+                  <TouchableOpacity
+                    style={styles.savedBox}
+                    onPress={() => {
+                      unlockWebAudio();
+                      void handleSubmitQuery('What is today’s Galla sales total?', {
+                        preserveSelectedLang: true,
+                      });
+                    }}
+                    accessibilityRole="button"
+                    accessibilityLabel={ui.savedStripLabels.galla}
+                  >
+                    <View style={styles.savedBoxTop}>
+                      <Ionicons name="cash-outline" size={13} color={PRIMARY_GREEN} />
+                      <Text style={styles.savedBoxLabel} numberOfLines={1}>
+                        {ui.savedStripLabels.galla}
+                      </Text>
+                    </View>
+                    <Text style={styles.savedBoxValue} numberOfLines={1}>
+                      {formatINR(savedSnapshot.gallaNetSales)}
+                    </Text>
+                    <Text style={styles.savedBoxMeta} numberOfLines={1}>
+                      {savedSnapshot.gallaBillsCount}{' '}
+                      {savedSnapshot.gallaBillsCount === 1
+                        ? ui.savedStripLabels.billSingular
+                        : ui.savedStripLabels.billsLabel}{' '}
+                      • {ui.savedStripLabels.tapToHear}
+                    </Text>
+                  </TouchableOpacity>
 
-          {/* Live Saved Records & Activities Strip (SQLite-backed, tap to hear spoken summary) */}
-          <PortableHorizontalBar
-            contentContainerStyle={[styles.savedStripInner, { paddingHorizontal: sidePad }]}
-          >
-            <TouchableOpacity
-              style={styles.savedBox}
-              onPress={() => {
-                unlockWebAudio();
-                void handleSubmitQuery('What is today’s Galla sales total?', {
-                  preserveSelectedLang: true,
-                });
-              }}
-              accessibilityRole="button"
-              accessibilityLabel={ui.savedStripLabels.galla}
-            >
-              <View style={styles.savedBoxTop}>
-                <Ionicons name="cash-outline" size={13} color={PRIMARY_GREEN} />
-                <Text style={styles.savedBoxLabel} numberOfLines={1}>
-                  {ui.savedStripLabels.galla}
-                </Text>
+                  <TouchableOpacity
+                    style={styles.savedBox}
+                    onPress={() => {
+                      unlockWebAudio();
+                      void handleSubmitQuery('Check pending customer Khata balances', {
+                        preserveSelectedLang: true,
+                      });
+                    }}
+                    accessibilityRole="button"
+                    accessibilityLabel={ui.savedStripLabels.khata}
+                  >
+                    <View style={styles.savedBoxTop}>
+                      <Ionicons name="people-outline" size={13} color="#B45309" />
+                      <Text style={styles.savedBoxLabel} numberOfLines={1}>
+                        {ui.savedStripLabels.khata}
+                      </Text>
+                    </View>
+                    <Text
+                      style={[
+                        styles.savedBoxValue,
+                        savedSnapshot.khataPendingTotal > 0 && { color: '#B45309' },
+                      ]}
+                      numberOfLines={1}
+                    >
+                      {formatINR(savedSnapshot.khataPendingTotal)}
+                    </Text>
+                    <Text style={styles.savedBoxMeta} numberOfLines={1}>
+                      {savedSnapshot.khataPendingCustomers} {ui.savedStripLabels.dueLabel} •{' '}
+                      {ui.savedStripLabels.tapToHear}
+                    </Text>
+                  </TouchableOpacity>
+
+                  <TouchableOpacity
+                    style={styles.savedBox}
+                    onPress={() => {
+                      unlockWebAudio();
+                      void handleSubmitQuery('Show my recent farm diary logs', {
+                        preserveSelectedLang: true,
+                      });
+                    }}
+                    accessibilityRole="button"
+                    accessibilityLabel={ui.savedStripLabels.diary}
+                  >
+                    <View style={styles.savedBoxTop}>
+                      <Ionicons name="book-outline" size={13} color={PRIMARY_GREEN} />
+                      <Text style={styles.savedBoxLabel} numberOfLines={1}>
+                        {ui.savedStripLabels.diary}
+                      </Text>
+                    </View>
+                    <Text style={styles.savedBoxValue} numberOfLines={1}>
+                      {savedSnapshot.latestDiaryTitle || ui.savedStripLabels.noLogs}
+                    </Text>
+                    <Text style={styles.savedBoxMeta} numberOfLines={1}>
+                      {savedSnapshot.diaryCount}{' '}
+                      {savedSnapshot.diaryCount === 1
+                        ? ui.savedStripLabels.logSingular
+                        : ui.savedStripLabels.logsLabel}{' '}
+                      • {ui.savedStripLabels.tapToHear}
+                    </Text>
+                  </TouchableOpacity>
+
+                  <TouchableOpacity
+                    style={styles.savedBox}
+                    onPress={() => {
+                      unlockWebAudio();
+                      void handleSubmitQuery(
+                        savedSnapshot.rateBookCount > 0
+                          ? 'Check my Rate Book prices'
+                          : 'This week’s farm expenses',
+                        { preserveSelectedLang: true }
+                      );
+                    }}
+                    accessibilityRole="button"
+                    accessibilityLabel={ui.savedStripLabels.rateBook}
+                  >
+                    <View style={styles.savedBoxTop}>
+                      <Ionicons name="list-outline" size={13} color="#0D47A1" />
+                      <Text style={styles.savedBoxLabel} numberOfLines={1}>
+                        {ui.savedStripLabels.rateBook}
+                      </Text>
+                    </View>
+                    <Text style={styles.savedBoxValue} numberOfLines={1}>
+                      {savedSnapshot.rateBookCount} {ui.savedStripLabels.itemsLabel}
+                    </Text>
+                    <Text style={styles.savedBoxMeta} numberOfLines={1}>
+                      {ui.savedStripLabels.exp7dPrefix} {formatINR(savedSnapshot.weekExpensesTotal)}
+                    </Text>
+                  </TouchableOpacity>
+
+                  <TouchableOpacity
+                    style={styles.savedBox}
+                    onPress={() => {
+                      unlockWebAudio();
+                      void handleSubmitQuery('Pending crates list', {
+                        preserveSelectedLang: true,
+                      });
+                    }}
+                    accessibilityRole="button"
+                    accessibilityLabel={ui.savedStripLabels.crates}
+                  >
+                    <View style={styles.savedBoxTop}>
+                      <Ionicons name="cube-outline" size={13} color="#B45309" />
+                      <Text style={styles.savedBoxLabel} numberOfLines={1}>
+                        {ui.savedStripLabels.crates}
+                      </Text>
+                    </View>
+                    <Text
+                      style={[
+                        styles.savedBoxValue,
+                        savedSnapshot.pendingCratesCount > 0 && { color: '#B45309' },
+                      ]}
+                      numberOfLines={1}
+                    >
+                      {savedSnapshot.pendingCratesCount}{' '}
+                      {localizeContainerWord('crate', selectedLang, savedSnapshot.pendingCratesCount)}
+                    </Text>
+                    <Text style={styles.savedBoxMeta} numberOfLines={1}>
+                      {ui.savedStripLabels.crateRiskPrefix}{' '}
+                      {formatINR(savedSnapshot.pendingCratesValue)}
+                    </Text>
+                  </TouchableOpacity>
+                </PortableHorizontalBar>
               </View>
-              <Text style={styles.savedBoxValue} numberOfLines={1}>
-                {formatINR(savedSnapshot.gallaNetSales)}
-              </Text>
-              <Text style={styles.savedBoxMeta} numberOfLines={1}>
-                {savedSnapshot.gallaBillsCount}{' '}
-                {savedSnapshot.gallaBillsCount === 1
-                  ? ui.savedStripLabels.billSingular
-                  : ui.savedStripLabels.billsLabel}{' '}
-                • {ui.savedStripLabels.tapToHear}
-              </Text>
-            </TouchableOpacity>
-
-            <TouchableOpacity
-              style={styles.savedBox}
-              onPress={() => {
-                unlockWebAudio();
-                void handleSubmitQuery('Check pending customer Khata balances', {
-                  preserveSelectedLang: true,
-                });
-              }}
-              accessibilityRole="button"
-              accessibilityLabel={ui.savedStripLabels.khata}
-            >
-              <View style={styles.savedBoxTop}>
-                <Ionicons name="people-outline" size={13} color="#B45309" />
-                <Text style={styles.savedBoxLabel} numberOfLines={1}>
-                  {ui.savedStripLabels.khata}
-                </Text>
-              </View>
-              <Text style={[styles.savedBoxValue, savedSnapshot.khataPendingTotal > 0 && { color: '#B45309' }]} numberOfLines={1}>
-                {formatINR(savedSnapshot.khataPendingTotal)}
-              </Text>
-              <Text style={styles.savedBoxMeta} numberOfLines={1}>
-                {savedSnapshot.khataPendingCustomers} {ui.savedStripLabels.dueLabel} •{' '}
-                {ui.savedStripLabels.tapToHear}
-              </Text>
-            </TouchableOpacity>
-
-            <TouchableOpacity
-              style={styles.savedBox}
-              onPress={() => {
-                unlockWebAudio();
-                void handleSubmitQuery('Show my recent farm diary logs', {
-                  preserveSelectedLang: true,
-                });
-              }}
-              accessibilityRole="button"
-              accessibilityLabel={ui.savedStripLabels.diary}
-            >
-              <View style={styles.savedBoxTop}>
-                <Ionicons name="book-outline" size={13} color={PRIMARY_GREEN} />
-                <Text style={styles.savedBoxLabel} numberOfLines={1}>
-                  {ui.savedStripLabels.diary}
-                </Text>
-              </View>
-              <Text style={styles.savedBoxValue} numberOfLines={1}>
-                {savedSnapshot.latestDiaryTitle || ui.savedStripLabels.noLogs}
-              </Text>
-              <Text style={styles.savedBoxMeta} numberOfLines={1}>
-                {savedSnapshot.diaryCount}{' '}
-                {savedSnapshot.diaryCount === 1
-                  ? ui.savedStripLabels.logSingular
-                  : ui.savedStripLabels.logsLabel}{' '}
-                • {ui.savedStripLabels.tapToHear}
-              </Text>
-            </TouchableOpacity>
-
-            <TouchableOpacity
-              style={styles.savedBox}
-              onPress={() => {
-                unlockWebAudio();
-                void handleSubmitQuery(
-                  savedSnapshot.rateBookCount > 0
-                    ? 'Check my Rate Book prices'
-                    : 'This week’s farm expenses',
-                  { preserveSelectedLang: true }
-                );
-              }}
-              accessibilityRole="button"
-              accessibilityLabel={ui.savedStripLabels.rateBook}
-            >
-              <View style={styles.savedBoxTop}>
-                <Ionicons name="list-outline" size={13} color="#0D47A1" />
-                <Text style={styles.savedBoxLabel} numberOfLines={1}>
-                  {ui.savedStripLabels.rateBook}
-                </Text>
-              </View>
-              <Text style={styles.savedBoxValue} numberOfLines={1}>
-                {savedSnapshot.rateBookCount} {ui.savedStripLabels.itemsLabel}
-              </Text>
-              <Text style={styles.savedBoxMeta} numberOfLines={1}>
-                {ui.savedStripLabels.exp7dPrefix} {formatINR(savedSnapshot.weekExpensesTotal)}
-              </Text>
-            </TouchableOpacity>
-
-            <TouchableOpacity
-              style={styles.savedBox}
-              onPress={() => {
-                unlockWebAudio();
-                void handleSubmitQuery('Pending crates list', {
-                  preserveSelectedLang: true,
-                });
-              }}
-              accessibilityRole="button"
-              accessibilityLabel={ui.savedStripLabels.crates}
-            >
-              <View style={styles.savedBoxTop}>
-                <Ionicons name="cube-outline" size={13} color="#B45309" />
-                <Text style={styles.savedBoxLabel} numberOfLines={1}>
-                  {ui.savedStripLabels.crates}
-                </Text>
-              </View>
-              <Text
-                style={[
-                  styles.savedBoxValue,
-                  savedSnapshot.pendingCratesCount > 0 && { color: '#B45309' },
-                ]}
-                numberOfLines={1}
-              >
-                {savedSnapshot.pendingCratesCount}{' '}
-                {localizeContainerWord('crate', selectedLang, savedSnapshot.pendingCratesCount)}
-              </Text>
-              <Text style={styles.savedBoxMeta} numberOfLines={1}>
-                {ui.savedStripLabels.crateRiskPrefix} {formatINR(savedSnapshot.pendingCratesValue)}
-              </Text>
-            </TouchableOpacity>
-          </PortableHorizontalBar>
+            )}
+          </View>
         </View>
 
         {/* WhatsApp-Style Chat Message List with generous bottom clearance */}
@@ -7358,34 +7599,95 @@ const styles = StyleSheet.create({
     fontSize: 11,
     fontWeight: '700',
   },
-  pulseStripWrap: {
-    marginTop: 6,
-    marginBottom: 4,
+  pulseDrawerWrap: {
+    marginTop: 2,
     backgroundColor: '#FFFFFF',
     borderWidth: 1,
-    borderColor: '#D4E6D6',
+    borderColor: '#C5DEC8',
     borderRadius: 12,
-    paddingVertical: 7,
+    paddingTop: 4,
+    paddingBottom: 8,
     paddingHorizontal: 9,
-    gap: 6,
+    gap: 7,
   },
-  pulseHeaderRow: {
+  pulseDrawerWrapCollapsed: {
+    backgroundColor: '#F3FAF4',
+    borderColor: '#B8D9BC',
+    paddingBottom: 6,
+    gap: 0,
+  },
+  pulseDrawerGripArea: {
+    gap: 3,
+  },
+  pulseDrawerGripBar: {
+    alignSelf: 'center',
+    width: 34,
+    height: 3.5,
+    borderRadius: 2,
+    backgroundColor: '#B5D3B9',
+    marginBottom: 1,
+  },
+  pulseDrawerHeaderRow: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    flexWrap: 'wrap',
-    gap: 6,
+    gap: 8,
   },
-  pulseTitleHit: {
+  pulseDrawerHeaderHit: {
+    flex: 1,
+    minWidth: 0,
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 5,
-    flexShrink: 1,
+    flexWrap: 'wrap',
+    gap: 6,
+    paddingVertical: 2,
   },
   pulseHeaderTitle: {
     fontSize: 12,
     fontWeight: '900',
     color: PRIMARY_GREEN,
+  },
+  pulseStatusPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    backgroundColor: '#FFFFFF',
+    borderWidth: 1,
+    borderColor: '#C4DFC8',
+    borderRadius: 999,
+    paddingHorizontal: 8,
+    paddingVertical: 2,
+    maxWidth: '100%',
+  },
+  pulseStatusPillText: {
+    fontSize: 10.5,
+    fontWeight: '800',
+    color: INK,
+    flexShrink: 1,
+  },
+  pulseChevronToggleBtn: {
+    width: 28,
+    height: 28,
+    borderRadius: 14,
+    backgroundColor: '#E3F3E6',
+    borderWidth: 1,
+    borderColor: '#A9D3B0',
+    alignItems: 'center',
+    justifyContent: 'center',
+    flexShrink: 0,
+  },
+  pulseChevronToggleBtnOpen: {
+    backgroundColor: PRIMARY_GREEN,
+    borderColor: PRIMARY_GREEN,
+  },
+  pulseDrawerBody: {
+    borderTopWidth: 1,
+    borderTopColor: '#E4EFE5',
+    paddingTop: 7,
+    gap: 7,
+  },
+  pulseDrawerSection: {
+    gap: 6,
   },
   pulseHeaderActions: {
     flexDirection: 'row',
