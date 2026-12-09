@@ -2,7 +2,10 @@
   "expo": {
     "name": "BS Vaani",
     "slug": "BhoomiShaktiDiary-App",
-    "scheme": "bsdiary",
+    "scheme": [
+      "bsdiary",
+      "com.googleusercontent.apps.245230735012-iqo09ji3kgcor2tjacenvbqojue0k2tt"
+    ],
     "version": "1.0.0",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
