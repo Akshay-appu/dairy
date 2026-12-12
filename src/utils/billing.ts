@@ -1,5 +1,6 @@
 import type {
   BillContainerType,
+  BillPaymentMethod,
   BillPaymentMode,
   CustomerBillItem,
 } from '../db/customerBillsRepo';
@@ -43,6 +44,9 @@ export type SharedCustomerBillPayload = {
   subtotalAmount?: number;
   discountAmount?: number;
   paymentMode?: BillPaymentMode;
+  paymentMethod?: BillPaymentMethod;
+  cashPaidAmount?: number;
+  upiPaidAmount?: number;
   paidAmount?: number;
   balanceDue?: number;
   containerType?: BillContainerType;
@@ -70,6 +74,9 @@ type CompactBillPayload = {
   sb?: number;
   da?: number;
   pm?: BillPaymentMode;
+  pmt?: BillPaymentMethod;
+  cp?: number;
+  up?: number;
   pa?: number;
   bd?: number;
   ct?: 'g' | 'c';
@@ -177,6 +184,17 @@ export function encodeBillReceiptPayload(payload: SharedCustomerBillPayload): st
     ...(payload.paymentMode && payload.paymentMode !== 'paid'
       ? { pm: payload.paymentMode }
       : {}),
+    ...(payload.paymentMethod === 'split'
+      ? {
+          pmt: 'split' as const,
+          ...(payload.cashPaidAmount != null && payload.cashPaidAmount > 0
+            ? { cp: r2(payload.cashPaidAmount) }
+            : {}),
+          ...(payload.upiPaidAmount != null && payload.upiPaidAmount >= 0
+            ? { up: r2(payload.upiPaidAmount) }
+            : {}),
+        }
+      : {}),
     ...(payload.paidAmount != null && (payload.paymentMode !== 'paid' || (payload.balanceDue ?? 0) > 0)
       ? { pa: r2(payload.paidAmount) }
       : {}),
@@ -267,6 +285,15 @@ export function decodeBillReceiptPayload(encoded: string): SharedCustomerBillPay
       discountAmount:
         typeof parsed.da === 'number' && Number.isFinite(parsed.da) ? parsed.da : 0,
       paymentMode,
+      ...(parsed.pmt === 'split' || parsed.pmt === 'upi' || parsed.pmt === 'cash'
+        ? { paymentMethod: parsed.pmt }
+        : {}),
+      ...(typeof parsed.cp === 'number' && Number.isFinite(parsed.cp)
+        ? { cashPaidAmount: parsed.cp }
+        : {}),
+      ...(typeof parsed.up === 'number' && Number.isFinite(parsed.up)
+        ? { upiPaidAmount: parsed.up }
+        : {}),
       paidAmount,
       balanceDue,
       containerType: parsed.ct === 'c' ? 'crate' : 'gunny_bag',

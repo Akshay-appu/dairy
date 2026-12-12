@@ -18,6 +18,11 @@ import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import * as SQLite from 'expo-sqlite';
 import { PortableHorizontalBar } from './PortableHorizontalBar';
+import {
+  mergeDictatedText,
+  useSyncedVoiceLang,
+  VoiceLanguageBar,
+} from './VoiceLanguageBar';
 import { subscribeDataChanged } from '../db/dataChangeBus';
 import type { FarmProfile } from '../db/schema';
 import {
@@ -69,6 +74,7 @@ import {
   parseWholesaleOrderVoiceCommand,
 } from '../vaani/tradeRelayEngine';
 import { getTradeRelayUiStrings, type WholesaleHubTab } from '../vaani/tradeRelayI18n';
+import type { VaaniLang } from '../vaani/types';
 import { formatTextForSpeech } from '../vaani/ttsFormatter';
 import {
   registerVoiceOwnerYield,
@@ -190,10 +196,12 @@ export function WholesaleProcurementModal({
   const [auditItems, setAuditItems] = useState<PurchaseOrderItem[]>([]);
   const [paymentInputs, setPaymentInputs] = useState<Record<string, string>>({});
 
+  const [voiceLang, setVoiceLang] = useSyncedVoiceLang(vaaniLang);
+
   const poListening = activeVoiceTarget === 'po';
   const harvestListening = activeVoiceTarget === 'harvest';
-  const activeSttLocale = resolveSttLocale(vaaniLang);
-  const activeTtsLocale = resolveTtsLocale(vaaniLang);
+  const activeSttLocale = resolveSttLocale(voiceLang);
+  const activeTtsLocale = resolveTtsLocale(voiceLang);
 
   // --- Tab 3: Connected Orders Inbox State ---
   const [importText, setImportText] = useState('');
@@ -209,14 +217,15 @@ export function WholesaleProcurementModal({
   const [restockPhone, setRestockPhone] = useState('');
 
   // Refs for voice safety (zero stale closures)
-  const vaaniLangRef = useRef(vaaniLang);
+  const voiceLangRef = useRef<VaaniLang>(voiceLang);
   const suppliersRef = useRef(suppliers);
+  const poBaseTextRef = useRef('');
   const poTranscriptRef = useRef('');
   const poProcessedRef = useRef(false);
 
   useEffect(() => {
-    vaaniLangRef.current = vaaniLang;
-  }, [vaaniLang]);
+    voiceLangRef.current = voiceLang;
+  }, [voiceLang]);
 
   useEffect(() => {
     suppliersRef.current = suppliers;
@@ -482,6 +491,23 @@ export function WholesaleProcurementModal({
     setActiveTab(nextTab);
   }, []);
 
+  const handleSelectVoiceLang = useCallback(
+    (next: VaaniLang) => {
+      unlockWebAudio();
+      if (activeVoiceTarget) {
+        stopVoiceListening('wholesaler_orders');
+        setActiveVoiceTarget(null);
+        setVoiceInterimText('');
+      }
+      if (speakingId) {
+        stopSpeaking('wholesaler_orders');
+        setSpeakingId(null);
+      }
+      setVoiceLang(next);
+    },
+    [activeVoiceTarget, setVoiceLang, speakingId]
+  );
+
   const handleToggleReadAloud = useCallback(
     (id: string, rawText: string) => {
       unlockWebAudio();
@@ -497,11 +523,12 @@ export function WholesaleProcurementModal({
         setActiveVoiceTarget(null);
         setVoiceInterimText('');
       }
+      const targetLang = voiceLangRef.current;
       setSpeakingId(id);
-      const formatted = formatTextForSpeech(clean, vaaniLang);
+      const formatted = formatTextForSpeech(clean, targetLang);
       speakText(
         formatted,
-        vaaniLang,
+        targetLang,
         () => {
           setSpeakingId((cur) => (cur === id ? null : cur));
         },
@@ -509,7 +536,7 @@ export function WholesaleProcurementModal({
         'wholesaler_orders'
       );
     },
-    [activeVoiceTarget, speakingId, vaaniLang]
+    [activeVoiceTarget, speakingId]
   );
 
   // --- Tab 2 Handlers: Voice PO, Merge Pending Orders, Save & Dispatch, 5 AM Gate-Check ---
@@ -518,7 +545,7 @@ export function WholesaleProcurementModal({
       const parsed = parseWholesaleOrderVoiceCommand(
         rawText,
         suppliersRef.current,
-        vaaniLangRef.current
+        voiceLangRef.current
       );
       if (parsed.matchedSupplier) {
         setSelectedSupplierId(parsed.matchedSupplier.id);
@@ -535,7 +562,7 @@ export function WholesaleProcurementModal({
     (rawText: string) => {
       const clean = rawText.trim();
       if (!clean) return;
-      const parsed = parseWholesaleOrderVoiceCommand(clean, [], vaaniLangRef.current);
+      const parsed = parseWholesaleOrderVoiceCommand(clean, [], voiceLangRef.current);
       if (parsed.items.length > 0) {
         const first = parsed.items[0];
         if (first.name.trim()) setFarmerCrop(first.name.trim());
@@ -558,10 +585,17 @@ export function WholesaleProcurementModal({
       setVoiceInterimText('');
       if (!poProcessedRef.current && poTranscriptRef.current.trim()) {
         poProcessedRef.current = true;
+        const merged = mergeDictatedText(
+          poBaseTextRef.current,
+          poTranscriptRef.current,
+          target === 'po' ? 'comma' : 'space'
+        );
         if (target === 'po') {
-          applyVoicePoText(poTranscriptRef.current);
+          setPoVoiceText(merged);
+          applyVoicePoText(merged);
         } else {
-          applyVoiceHarvestText(poTranscriptRef.current);
+          setFarmerCrop(merged);
+          applyVoiceHarvestText(merged);
         }
       }
       return;
@@ -570,27 +604,36 @@ export function WholesaleProcurementModal({
       stopSpeaking('wholesaler_orders');
       setSpeakingId(null);
     }
+    poBaseTextRef.current = target === 'po' ? poVoiceText : farmerCrop;
     poTranscriptRef.current = '';
     poProcessedRef.current = false;
     setErrorMsg('');
     setVoiceInterimText('');
     setActiveVoiceTarget(target);
+    const chosenLang = voiceLangRef.current;
     await startVoiceListening(
-      vaaniLangRef.current,
+      chosenLang,
       (transcript, isFinal) => {
         poTranscriptRef.current = transcript;
-        setVoiceInterimText(transcript);
+        const merged = mergeDictatedText(
+          poBaseTextRef.current,
+          transcript,
+          target === 'po' ? 'comma' : 'space'
+        );
+        setVoiceInterimText(merged);
         if (target === 'po') {
-          setPoVoiceText(transcript);
+          setPoVoiceText(merged);
+        } else {
+          setFarmerCrop(merged);
         }
         if (isFinal && !poProcessedRef.current) {
           poProcessedRef.current = true;
           setActiveVoiceTarget(null);
           setVoiceInterimText('');
           if (target === 'po') {
-            applyVoicePoText(transcript);
+            applyVoicePoText(merged);
           } else {
-            applyVoiceHarvestText(transcript);
+            applyVoiceHarvestText(merged);
           }
         }
       },
@@ -599,10 +642,17 @@ export function WholesaleProcurementModal({
         setVoiceInterimText('');
         if (!poProcessedRef.current && poTranscriptRef.current.trim()) {
           poProcessedRef.current = true;
+          const merged = mergeDictatedText(
+            poBaseTextRef.current,
+            poTranscriptRef.current,
+            target === 'po' ? 'comma' : 'space'
+          );
           if (target === 'po') {
-            applyVoicePoText(poTranscriptRef.current);
+            setPoVoiceText(merged);
+            applyVoicePoText(merged);
           } else {
-            applyVoiceHarvestText(poTranscriptRef.current);
+            setFarmerCrop(merged);
+            applyVoiceHarvestText(merged);
           }
         }
       },
@@ -634,9 +684,10 @@ export function WholesaleProcurementModal({
     const msg = ui.mergeDemandLoadedToast.replace('{count}', String(merged.length));
     showToast(msg);
     setSpeakingId('merge_toast');
+    const targetLang = voiceLangRef.current;
     speakText(
-      formatTextForSpeech(msg, vaaniLang),
-      vaaniLang,
+      formatTextForSpeech(msg, targetLang),
+      targetLang,
       () => setSpeakingId((cur) => (cur === 'merge_toast' ? null : cur)),
       VAANI_RATE_NORMAL,
       'wholesaler_orders'
@@ -1200,6 +1251,12 @@ export function WholesaleProcurementModal({
               <View style={styles.sectionWrap}>
                 <View style={styles.card}>
                   <Text style={styles.cardTitle}>{ui.createPoHeading}</Text>
+
+                  <VoiceLanguageBar
+                    selectedLang={voiceLang}
+                    onSelectLang={handleSelectVoiceLang}
+                    accessibilityLabel="Select voice language for purchase order"
+                  />
 
                   {/* 1-Tap Merge Pending Orders + Speak PO */}
                   <View style={styles.rowWrap}>
@@ -1914,6 +1971,11 @@ export function WholesaleProcurementModal({
                         </View>
                       </View>
                       <Text style={styles.rowMeta}>{ui.farmerOfferSubtitle}</Text>
+                      <VoiceLanguageBar
+                        selectedLang={voiceLang}
+                        onSelectLang={handleSelectVoiceLang}
+                        accessibilityLabel="Select voice language for harvest offer"
+                      />
                       {harvestListening && (
                         <View style={styles.listeningBanner}>
                           <Ionicons name="radio-outline" size={15} color="#B91C1C" />

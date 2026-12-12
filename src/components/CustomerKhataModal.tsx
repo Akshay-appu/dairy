@@ -35,9 +35,21 @@ import type { FarmProfile } from '../db/schema';
 import { useStopVoiceOnHide } from '../hooks/useVoiceInput';
 import type { Copy, Language } from '../i18n/copy';
 import {
+  useActiveLanguage,
+  type VoiceSpeechLocale,
+} from '../i18n/LanguageContext';
+import type { VaaniLang } from '../vaani/types';
+import {
+  registerVoiceOwnerYield,
+  resolveSttLocale,
+  stopAllVoiceActivity,
+  unlockWebAudio,
+} from '../vaani/voiceService';
+import {
   buildKhataWhatsAppReminderUrl,
   shareCustomerKhataPdf,
 } from '../services/billPdf';
+import { getUpiUiStrings } from '../services/upiService';
 import { shared } from '../styles/shared';
 import { GREEN, INK, LIGHT_GREEN, MUTED } from '../theme';
 import { resolveShopIdentity } from '../utils/billing';
@@ -49,6 +61,7 @@ import {
   todayDateString,
 } from '../utils/format';
 import { VoiceTextInput } from './FormField';
+import { useSyncedVoiceLang, VoiceLanguageBar } from './VoiceLanguageBar';
 
 type KhataFilter = 'all' | 'due' | 'bags';
 
@@ -82,8 +95,17 @@ export function CustomerKhataModal({
     insets.top,
     Platform.OS === 'android' ? (StatusBar.currentHeight ?? 0) : 0
   );
-  const locale = language === 'kn' ? 'kn-IN' : language === 'hi' ? 'hi-IN' : 'en-IN';
+  const { vaaniLang, setVoiceLocale } = useActiveLanguage();
+  const upiUi = getUpiUiStrings(vaaniLang);
+  const [voiceLang, setVoiceLang] = useSyncedVoiceLang(vaaniLang);
+  const locale = resolveSttLocale(voiceLang);
   useStopVoiceOnHide(visible);
+
+  const handleSelectVoiceLang = (next: VaaniLang) => {
+    unlockWebAudio();
+    setVoiceLang(next);
+    setVoiceLocale(resolveSttLocale(next) as VoiceSpeechLocale);
+  };
 
   const shopIdentity = useMemo(
     () => resolveShopIdentity(farmProfile, workspaceName),
@@ -115,6 +137,20 @@ export function CustomerKhataModal({
     listeningLabel: string;
     errorMessage: string | null;
   }>({ isListening: false, listeningLabel: '', errorMessage: null });
+
+  useEffect(() => {
+    if (!visible) {
+      stopAllVoiceActivity('customer_khata');
+      return;
+    }
+    const unreg = registerVoiceOwnerYield('customer_khata', () => {
+      setVoiceStatus({ isListening: false, listeningLabel: '', errorMessage: null });
+    });
+    return () => {
+      unreg();
+      stopAllVoiceActivity('customer_khata');
+    };
+  }, [visible]);
 
   // Load grouped customer summaries & wallets whenever modal opens
   useEffect(() => {
@@ -624,6 +660,13 @@ export function CustomerKhataModal({
                         </TouchableOpacity>
                       </View>
 
+                      <VoiceLanguageBar
+                        selectedLang={voiceLang}
+                        onSelectLang={handleSelectVoiceLang}
+                        style={{ marginBottom: 8 }}
+                        accessibilityLabel="Select voice language for khata payment"
+                      />
+
                       <VoiceTextInput
                         value={lumpSumText}
                         onChangeText={v => {
@@ -806,9 +849,11 @@ export function CustomerKhataModal({
                               {bill.paidAmount > 0 && (
                                 <View style={styles.tinyMetaPill}>
                                   <Text style={styles.tinyMetaText}>
-                                    {bill.paymentMethod === 'upi'
-                                      ? t.billPaymentMethodUpi
-                                      : t.billPaymentMethodCash}
+                                    {bill.paymentMethod === 'split'
+                                      ? `${upiUi.splitPaymentOption} (${formatINR(bill.cashPaidAmount)} + ${formatINR(bill.upiPaidAmount)})`
+                                      : bill.paymentMethod === 'upi'
+                                        ? t.billPaymentMethodUpi
+                                        : t.billPaymentMethodCash}
                                   </Text>
                                 </View>
                               )}
@@ -894,6 +939,13 @@ export function CustomerKhataModal({
                   </Text>
                 </View>
               </View>
+
+              <VoiceLanguageBar
+                selectedLang={voiceLang}
+                onSelectLang={handleSelectVoiceLang}
+                style={{ marginBottom: 8 }}
+                accessibilityLabel="Select voice language for khata search"
+              />
 
               {/* Search Bar */}
               <VoiceTextInput

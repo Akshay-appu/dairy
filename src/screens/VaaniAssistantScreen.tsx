@@ -47,16 +47,20 @@ import {
   startWebSmartAlarmWatcher,
 } from '../services/smartAlarmsService';
 import {
+  buildSplitPaymentSpeech,
   buildUpiPayUri,
+  computeSplitUpiAmounts,
   getCachedUpiSettings,
   getUpiSettings,
   getUpiUiStrings,
   resolveEffectiveUpiSettings,
+  SPLIT_CASH_PRESETS,
   subscribeUpiSettings,
   type UpiSettings,
 } from '../services/upiService';
 import { getVetFinderUiStrings } from '../services/vetFinderService';
 import { DANGER, GREEN, INK, LIGHT_GREEN, MUTED } from '../theme';
+import { sanitizeTypedPrice } from '../utils/billing';
 import { formatINR } from '../utils/format';
 import { shareTextMessage } from '../utils/share';
 import {
@@ -1706,6 +1710,7 @@ export function VaaniAssistantScreen({
   const [savedKhataIds, setSavedKhataIds] = useState<Record<string, boolean>>({});
   const [savingKhataId, setSavingKhataId] = useState<string | null>(null);
   const [expandedKhataQrIds, setExpandedKhataQrIds] = useState<Record<string, boolean>>({});
+  const [khataSplitCashByMsg, setKhataSplitCashByMsg] = useState<Record<string, string>>({});
   const [storedUpiSettings, setStoredUpiSettings] = useState<UpiSettings>(() => getCachedUpiSettings());
   const [savedFarmLogIds, setSavedFarmLogIds] = useState<Record<string, boolean>>({});
   const [savingFarmLogId, setSavingFarmLogId] = useState<string | null>(null);
@@ -5871,31 +5876,179 @@ export function VaaniAssistantScreen({
                             </View>
                           </TouchableOpacity>
 
-                          {expandedKhataQrIds[msg.id] && (
-                            <View style={styles.khataUpiQrBox}>
-                              <QRCode
-                                value={buildUpiPayUri({
-                                  upiId: effectiveUpiSettings.upiId,
-                                  payeeName: effectiveUpiSettings.payeeName,
-                                  amount: msg.suggestedKhataEntry.amount,
-                                  note: [
-                                    effectiveUpiSettings.defaultNote,
-                                    `Khata ${msg.suggestedKhataEntry.customerName}`,
-                                  ]
-                                    .filter(Boolean)
-                                    .join(' - '),
-                                })}
-                                size={156}
-                                backgroundColor="#FFFFFF"
-                                color="#111827"
-                                ecl="M"
-                              />
-                              <Text style={styles.khataUpiIdText}>
-                                {effectiveUpiSettings.upiId} · {formatINR(msg.suggestedKhataEntry.amount)}
-                              </Text>
-                              <Text style={styles.khataUpiHintText}>{upiUi.khataSettleHint}</Text>
-                            </View>
-                          )}
+                          {expandedKhataQrIds[msg.id] && (() => {
+                            const rawCashText = khataSplitCashByMsg[msg.id] ?? '';
+                            const parsedCash = Number(rawCashText) > 0 ? Number(rawCashText) : 0;
+                            const khataSplitCalc = computeSplitUpiAmounts(
+                              msg.suggestedKhataEntry.amount,
+                              parsedCash
+                            );
+                            const khataSplitUpiUri =
+                              khataSplitCalc.remainingUpiAmount > 0
+                                ? buildUpiPayUri({
+                                    upiId: effectiveUpiSettings.upiId,
+                                    payeeName: effectiveUpiSettings.payeeName,
+                                    amount: khataSplitCalc.remainingUpiAmount,
+                                    note: [
+                                      effectiveUpiSettings.defaultNote,
+                                      `Khata ${msg.suggestedKhataEntry.customerName}`,
+                                    ]
+                                      .filter(Boolean)
+                                      .join(' - '),
+                                  })
+                                : '';
+                            const speakKey = `khata-split-${msg.id}`;
+                            const isSpeakingSplit =
+                              voice.isSpeaking && voice.speakingMessageId === speakKey;
+                            return (
+                              <View style={styles.khataUpiQrBox}>
+                                <View style={styles.khataSplitHeader}>
+                                  <Text style={styles.khataSplitLabel}>
+                                    {upiUi.splitCashReceivedLabel}
+                                  </Text>
+                                  <TouchableOpacity
+                                    onPress={() => {
+                                      unlockWebAudio();
+                                      if (isSpeakingSplit) {
+                                        voice.stopAudio();
+                                        return;
+                                      }
+                                      voice.speakMessage(
+                                        speakKey,
+                                        formatTextForSpeech(
+                                          buildSplitPaymentSpeech(khataSplitCalc, selectedLang),
+                                          selectedLang
+                                        ),
+                                        selectedLang,
+                                        speechRate
+                                      );
+                                    }}
+                                    style={[
+                                      styles.khataSplitSpeakBtn,
+                                      isSpeakingSplit && styles.khataSplitSpeakBtnActive,
+                                    ]}
+                                  >
+                                    <Ionicons
+                                      name={
+                                        isSpeakingSplit
+                                          ? 'stop-circle-outline'
+                                          : 'volume-high-outline'
+                                      }
+                                      size={13}
+                                      color={isSpeakingSplit ? '#FFFFFF' : '#1D4ED8'}
+                                    />
+                                    <Text
+                                      style={[
+                                        styles.khataSplitSpeakText,
+                                        isSpeakingSplit && { color: '#FFFFFF' },
+                                      ]}
+                                    >
+                                      {isSpeakingSplit
+                                        ? upiUi.splitStopSpeakBtn
+                                        : upiUi.splitSpeakBtn}
+                                    </Text>
+                                  </TouchableOpacity>
+                                </View>
+
+                                <View style={styles.khataSplitInputRow}>
+                                  <Text style={styles.khataSplitPrefix}>₹</Text>
+                                  <TextInput
+                                    value={rawCashText}
+                                    onChangeText={(v) =>
+                                      setKhataSplitCashByMsg((prev) => ({
+                                        ...prev,
+                                        [msg.id]: sanitizeTypedPrice(v),
+                                      }))
+                                    }
+                                    placeholder={upiUi.splitCashPlaceholder}
+                                    placeholderTextColor="#94A3B8"
+                                    keyboardType="decimal-pad"
+                                    maxLength={10}
+                                    style={styles.khataSplitInput}
+                                  />
+                                  {rawCashText.length > 0 && (
+                                    <TouchableOpacity
+                                      onPress={() =>
+                                        setKhataSplitCashByMsg((prev) => ({
+                                          ...prev,
+                                          [msg.id]: '',
+                                        }))
+                                      }
+                                      hitSlop={6}
+                                    >
+                                      <Ionicons name="close-circle" size={16} color={MUTED} />
+                                    </TouchableOpacity>
+                                  )}
+                                </View>
+
+                                <PortableHorizontalBar contentContainerStyle={styles.khataSplitPresetRow}>
+                                  {SPLIT_CASH_PRESETS.map((amt) => {
+                                    const active = parsedCash === amt;
+                                    return (
+                                      <TouchableOpacity
+                                        key={amt}
+                                        onPress={() =>
+                                          setKhataSplitCashByMsg((prev) => ({
+                                            ...prev,
+                                            [msg.id]: String(amt),
+                                          }))
+                                        }
+                                        style={[
+                                          styles.khataSplitPresetChip,
+                                          active && styles.khataSplitPresetChipActive,
+                                        ]}
+                                      >
+                                        <Text
+                                          style={[
+                                            styles.khataSplitPresetText,
+                                            active && styles.khataSplitPresetTextActive,
+                                          ]}
+                                        >
+                                          ₹{amt}
+                                        </Text>
+                                      </TouchableOpacity>
+                                    );
+                                  })}
+                                </PortableHorizontalBar>
+
+                                {parsedCash > 0 && (
+                                  <View style={styles.khataSplitSummaryRow}>
+                                    <Text style={styles.khataSplitSummaryText}>
+                                      {upiUi.splitBillTotalLabel}: {formatINR(khataSplitCalc.billTotal)} ·{' '}
+                                      {upiUi.splitCashPaidLabel}: {formatINR(khataSplitCalc.cashReceived)} ·{' '}
+                                      {khataSplitCalc.isFullyCoveredByCash
+                                        ? `${upiUi.splitReturnChangeLabel}: ${formatINR(khataSplitCalc.returnChange)}`
+                                        : `${upiUi.splitUpiShortLabel}: ${formatINR(khataSplitCalc.remainingUpiAmount)}`}
+                                    </Text>
+                                  </View>
+                                )}
+
+                                {khataSplitCalc.isFullyCoveredByCash ? (
+                                  <View style={styles.khataCashDoneBox}>
+                                    <Ionicons name="checkmark-circle" size={24} color="#15803D" />
+                                    <Text style={styles.khataCashDoneText}>
+                                      {khataSplitCalc.returnChange > 0
+                                        ? `${upiUi.splitReturnChangeLabel}: ${formatINR(khataSplitCalc.returnChange)}`
+                                        : upiUi.splitExactCashSettled}
+                                    </Text>
+                                  </View>
+                                ) : khataSplitUpiUri ? (
+                                  <QRCode
+                                    value={khataSplitUpiUri}
+                                    size={156}
+                                    backgroundColor="#FFFFFF"
+                                    color="#111827"
+                                    ecl="M"
+                                  />
+                                ) : null}
+                                <Text style={styles.khataUpiIdText}>
+                                  {effectiveUpiSettings.upiId} ·{' '}
+                                  {formatINR(khataSplitCalc.remainingUpiAmount)}
+                                </Text>
+                                <Text style={styles.khataUpiHintText}>{upiUi.khataSettleHint}</Text>
+                              </View>
+                            );
+                          })()}
                         </View>
                       ) : (
                         <View style={styles.khataUpiWrap}>
@@ -7856,5 +8009,118 @@ const styles = StyleSheet.create({
     color: '#FFFFFF',
     fontSize: 11,
     fontWeight: '800',
+  },
+  khataSplitHeader: {
+    width: '100%',
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    flexWrap: 'wrap',
+    gap: 6,
+  },
+  khataSplitLabel: {
+    fontSize: 11,
+    fontWeight: '700',
+    color: '#1E3A8A',
+  },
+  khataSplitSpeakBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    backgroundColor: '#EFF6FF',
+    borderWidth: 1,
+    borderColor: '#93C5FD',
+    borderRadius: 999,
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+  },
+  khataSplitSpeakBtnActive: {
+    backgroundColor: '#DC2626',
+    borderColor: '#DC2626',
+  },
+  khataSplitSpeakText: {
+    fontSize: 10.5,
+    fontWeight: '800',
+    color: '#1D4ED8',
+  },
+  khataSplitInputRow: {
+    width: '100%',
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    backgroundColor: '#FFFFFF',
+    borderWidth: 1,
+    borderColor: '#93C5FD',
+    borderRadius: 9,
+    paddingHorizontal: 9,
+    minHeight: 36,
+  },
+  khataSplitPrefix: {
+    fontSize: 13.5,
+    fontWeight: '800',
+    color: PRIMARY_GREEN,
+  },
+  khataSplitInput: {
+    flex: 1,
+    minWidth: 0,
+    fontSize: 13.5,
+    fontWeight: '800',
+    color: INK,
+    paddingVertical: 5,
+  },
+  khataSplitPresetRow: {
+    gap: 5,
+    paddingVertical: 1,
+  },
+  khataSplitPresetChip: {
+    paddingHorizontal: 9,
+    paddingVertical: 4,
+    borderRadius: 999,
+    backgroundColor: '#FFFFFF',
+    borderWidth: 1,
+    borderColor: '#93C5FD',
+  },
+  khataSplitPresetChipActive: {
+    backgroundColor: '#1D4ED8',
+    borderColor: '#1D4ED8',
+  },
+  khataSplitPresetText: {
+    fontSize: 11,
+    fontWeight: '800',
+    color: '#1D4ED8',
+  },
+  khataSplitPresetTextActive: {
+    color: '#FFFFFF',
+  },
+  khataSplitSummaryRow: {
+    width: '100%',
+    backgroundColor: '#EFF6FF',
+    borderWidth: 1,
+    borderColor: '#BFDBFE',
+    borderRadius: 8,
+    paddingHorizontal: 8,
+    paddingVertical: 5,
+  },
+  khataSplitSummaryText: {
+    fontSize: 11,
+    fontWeight: '800',
+    color: '#1E3A8A',
+    textAlign: 'center',
+  },
+  khataCashDoneBox: {
+    width: '100%',
+    backgroundColor: '#F0FDF4',
+    borderWidth: 1,
+    borderColor: '#86EFAC',
+    borderRadius: 10,
+    padding: 12,
+    alignItems: 'center',
+    gap: 4,
+  },
+  khataCashDoneText: {
+    fontSize: 13,
+    fontWeight: '900',
+    color: '#14532D',
+    textAlign: 'center',
   },
 });

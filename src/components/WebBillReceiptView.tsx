@@ -16,6 +16,9 @@ import {
   formatReturnDeadlineDisplay,
   type SharedCustomerBillPayload,
 } from '../utils/billing';
+import { languageToVaaniLang } from '../i18n/LanguageContext';
+import { getUpiUiStrings } from '../services/upiService';
+
 import { formatINR } from '../utils/format';
 
 function formatReceiptDateTime(iso: string, locale: string): string {
@@ -248,6 +251,41 @@ export function WebBillReceiptView({
                 <Text style={styles.grandTotalLabel}>{t.webReceiptGrandTotal}</Text>
                 <Text style={styles.grandTotalValue}>{formatINR(bill.totalAmount)}</Text>
               </View>
+
+              {/* Split Cash + UPI Breakdown */}
+              {bill.paymentMethod === 'split' && (bill.cashPaidAmount ?? 0) > 0 && (() => {
+                const upiUi = getUpiUiStrings(languageToVaaniLang(language));
+                const splitCash = Math.max(0, bill.cashPaidAmount ?? 0);
+                const splitUpi = Math.max(
+                  0,
+                  bill.upiPaidAmount != null
+                    ? bill.upiPaidAmount
+                    : Number((bill.totalAmount - splitCash).toFixed(2))
+                );
+                return (
+                  <View style={styles.splitSummaryBox}>
+                    <View style={styles.paymentSummaryHeader}>
+                      <Ionicons name="swap-horizontal-outline" size={15} color="#1D4ED8" />
+                      <Text style={styles.splitSummaryTitle}>{upiUi.splitReceiptHeading}</Text>
+                    </View>
+                    <View style={styles.paymentSummarySplit}>
+                      <View style={styles.paymentSummaryCol}>
+                        <Text style={styles.paymentColLabel}>{upiUi.splitCashPaidLabel}</Text>
+                        <Text style={[styles.paymentColVal, { color: '#15803D' }]}>
+                          {formatINR(splitCash)}
+                        </Text>
+                      </View>
+                      <View style={styles.paymentSummaryDivider} />
+                      <View style={[styles.paymentSummaryCol, { alignItems: 'flex-end' }]}>
+                        <Text style={styles.paymentColLabel}>{upiUi.splitUpiShortLabel}</Text>
+                        <Text style={[styles.paymentColVal, { color: '#1D4ED8' }]}>
+                          {formatINR(splitUpi)}
+                        </Text>
+                      </View>
+                    </View>
+                  </View>
+                );
+              })()}
 
               {/* Payment Summary Box for Partial / Udhaar */}
               {hasPartialOrUdhaar && (
@@ -635,5 +673,20 @@ const styles = StyleSheet.create({
     color: INK,
     textAlign: 'center',
     fontWeight: '600',
+  },
+  splitSummaryBox: {
+    marginTop: 10,
+    backgroundColor: '#EFF6FF',
+    borderWidth: 1,
+    borderColor: '#93C5FD',
+    borderRadius: 12,
+    padding: 12,
+    gap: 8,
+  },
+  splitSummaryTitle: {
+    fontSize: 12,
+    fontWeight: '800',
+    color: '#1D4ED8',
+    textTransform: 'uppercase',
   },
 });

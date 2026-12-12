@@ -39,8 +39,10 @@ import {
 } from '../vaani/farmDiaryProEngine';
 import { getFarmDiaryProStrings } from '../vaani/farmDiaryProI18n';
 import { formatTextForSpeech } from '../vaani/ttsFormatter';
+import type { VaaniLang } from '../vaani/types';
 import {
   registerVoiceOwnerYield,
+  resolveSttLocale,
   speakText,
   startVoiceListening,
   stopAllVoiceActivity,
@@ -49,6 +51,7 @@ import {
   VAANI_RATE_NORMAL,
 } from '../vaani/voiceService';
 import { PortableHorizontalBar } from './PortableHorizontalBar';
+import { useSyncedVoiceLang, VoiceLanguageBar } from './VoiceLanguageBar';
 
 const PRIMARY_GREEN = '#14532D';
 
@@ -86,16 +89,19 @@ export function FarmMusterModal({
   const [advanceText, setAdvanceText] = useState('');
   const [saving, setSaving] = useState(false);
   const [listening, setListening] = useState(false);
+  const [voiceInterim, setVoiceInterim] = useState('');
+  const [voiceLang, setVoiceLang] = useSyncedVoiceLang(vaaniLang);
+  const activeSttLocale = resolveSttLocale(voiceLang);
   const [toast, setToast] = useState('');
   const [errorMsg, setErrorMsg] = useState('');
 
-  const vaaniLangRef = useRef(vaaniLang);
+  const voiceLangRef = useRef<VaaniLang>(voiceLang);
   const voiceTranscriptRef = useRef('');
   const voiceProcessedRef = useRef(false);
 
   useEffect(() => {
-    vaaniLangRef.current = vaaniLang;
-  }, [vaaniLang]);
+    voiceLangRef.current = voiceLang;
+  }, [voiceLang]);
 
   const reload = useCallback(async () => {
     if (!db) return;
@@ -123,6 +129,7 @@ export function FarmMusterModal({
     });
     const unregYield = registerVoiceOwnerYield('farm_diary_pro', () => {
       setListening(false);
+      setVoiceInterim('');
     });
     return () => {
       alive = false;
@@ -143,9 +150,22 @@ export function FarmMusterModal({
   const previewAdvance = Math.max(0, Number(advanceText) || 0);
   const previewNet = Math.max(0, Math.round((previewUnits * previewRate - previewAdvance) * 100) / 100);
 
+  const handleSelectVoiceLang = useCallback((next: VaaniLang) => {
+    unlockWebAudio();
+    if (listening) {
+      stopVoiceListening('farm_diary_pro');
+      setListening(false);
+      setVoiceInterim('');
+    }
+    setVoiceLang(next);
+  }, [listening, setVoiceLang]);
+
   const applySpokenMuster = useCallback((transcript: string) => {
-    const parsed = parseVoiceMusterCommand(transcript, vaaniLangRef.current);
-    if (!parsed) return;
+    const parsed = parseVoiceMusterCommand(transcript, voiceLangRef.current);
+    if (!parsed) {
+      if (transcript.trim()) setWorkerName(transcript.trim());
+      return;
+    }
     setEntryType(parsed.entryType);
     setWorkerName(parsed.workerOrOwnerName);
     setUnitsText(String(parsed.units));
@@ -159,6 +179,7 @@ export function FarmMusterModal({
     if (listening) {
       stopVoiceListening('farm_diary_pro');
       setListening(false);
+      setVoiceInterim('');
       if (!voiceProcessedRef.current && voiceTranscriptRef.current.trim()) {
         voiceProcessedRef.current = true;
         applySpokenMuster(voiceTranscriptRef.current);
@@ -168,19 +189,24 @@ export function FarmMusterModal({
     setErrorMsg('');
     voiceTranscriptRef.current = '';
     voiceProcessedRef.current = false;
+    setVoiceInterim('');
     setListening(true);
     await startVoiceListening(
-      vaaniLangRef.current,
+      voiceLangRef.current,
       (transcript, isFinal) => {
         voiceTranscriptRef.current = transcript;
+        setVoiceInterim(transcript);
+        setWorkerName(transcript);
         if (isFinal && !voiceProcessedRef.current) {
           voiceProcessedRef.current = true;
           setListening(false);
+          setVoiceInterim('');
           applySpokenMuster(transcript);
         }
       },
       () => {
         setListening(false);
+        setVoiceInterim('');
         if (!voiceProcessedRef.current && voiceTranscriptRef.current.trim()) {
           voiceProcessedRef.current = true;
           applySpokenMuster(voiceTranscriptRef.current);
@@ -188,6 +214,7 @@ export function FarmMusterModal({
       },
       (err) => {
         setListening(false);
+        setVoiceInterim('');
         if (err) setErrorMsg(err);
       },
       { ownerId: 'farm_diary_pro' }
@@ -227,10 +254,12 @@ export function FarmMusterModal({
       setUpiId('');
       setTaskLabel('');
       setAdvanceText('');
-      setToast(ui.musterSavedToast);
+      const targetLang = voiceLangRef.current;
+      const savedToast = getFarmDiaryProStrings(targetLang).musterSavedToast;
+      setToast(savedToast);
       speakText(
-        formatTextForSpeech(ui.musterSavedToast, vaaniLang),
-        vaaniLang,
+        formatTextForSpeech(savedToast, targetLang),
+        targetLang,
         undefined,
         VAANI_RATE_NORMAL,
         'farm_diary_pro'
@@ -426,9 +455,27 @@ export function FarmMusterModal({
                   </TouchableOpacity>
                 </View>
 
+                <VoiceLanguageBar
+                  selectedLang={voiceLang}
+                  onSelectLang={handleSelectVoiceLang}
+                  accessibilityLabel="Select voice language for farm muster"
+                />
+
+                {listening && (
+                  <View style={styles.listeningBox}>
+                    <Ionicons name="radio-outline" size={14} color="#B91C1C" />
+                    <Text style={styles.listeningText} numberOfLines={2}>
+                      {voiceInterim || ui.speakAttendanceBtn}
+                    </Text>
+                    <View style={styles.listeningLocaleBadge}>
+                      <Text style={styles.listeningLocaleText}>{activeSttLocale}</Text>
+                    </View>
+                  </View>
+                )}
+
                 <Text style={styles.fieldLabel}>{ui.workerNameLabel}</Text>
                 <TextInput
-                  style={styles.input}
+                  style={[styles.input, listening && styles.inputListening]}
                   value={workerName}
                   onChangeText={setWorkerName}
                   placeholder={
@@ -1002,5 +1049,40 @@ const styles = StyleSheet.create({
   entrySub: {
     fontSize: 11,
     color: MUTED,
+  },
+  listeningBox: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 7,
+    backgroundColor: '#FEF2F2',
+    borderWidth: 1,
+    borderColor: '#FECACA',
+    borderRadius: 10,
+    paddingHorizontal: 10,
+    paddingVertical: 7,
+  },
+  listeningText: {
+    flex: 1,
+    fontSize: 12,
+    fontWeight: '700',
+    color: '#991B1B',
+  },
+  listeningLocaleBadge: {
+    paddingHorizontal: 7,
+    paddingVertical: 2,
+    borderRadius: 999,
+    backgroundColor: '#FFFFFF',
+    borderWidth: 1,
+    borderColor: '#FCA5A5',
+    flexShrink: 0,
+  },
+  listeningLocaleText: {
+    fontSize: 10,
+    fontWeight: '800',
+    color: '#B91C1C',
+  },
+  inputListening: {
+    borderColor: '#DC2626',
+    borderWidth: 1.5,
   },
 });

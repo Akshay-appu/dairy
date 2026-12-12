@@ -19,6 +19,7 @@ import * as ImagePicker from 'expo-image-picker';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import * as SQLite from 'expo-sqlite';
 import { PortableHorizontalBar } from './PortableHorizontalBar';
+import { useSyncedVoiceLang, VoiceLanguageBar } from './VoiceLanguageBar';
 import {
   addDairyDungCheck,
   addDairyWeightLog,
@@ -97,10 +98,11 @@ import { getDairyCareStrings, getDairyUiStrings } from '../vaani/dairyShieldI18n
 import { analyzeCowDungPhotoWithGemini, type CowDungVisionResult } from '../vaani/geminiBrain';
 import { DEFAULT_VAANI_LOCATION } from '../vaani/locationService';
 import { formatTextForSpeech } from '../vaani/ttsFormatter';
-import type { DairyShieldTab, VaaniLocation } from '../vaani/types';
+import type { DairyShieldTab, VaaniLang, VaaniLocation } from '../vaani/types';
 import { getLocalizedUnits } from '../vaani/vaaniI18n';
 import {
   registerVoiceOwnerYield,
+  resolveSttLocale,
   speakText,
   startVoiceListening,
   stopAllVoiceActivity,
@@ -202,6 +204,8 @@ export function DairyShieldModal({
   const [savingPour, setSavingPour] = useState(false);
   const [listeningPour, setListeningPour] = useState(false);
   const [pourInterim, setPourInterim] = useState('');
+  const [voiceLang, setVoiceLang] = useSyncedVoiceLang(vaaniLang);
+  const activeSttLocale = resolveSttLocale(voiceLang);
   const pourTranscriptRef = useRef('');
   const pourProcessedRef = useRef(false);
 
@@ -506,11 +510,12 @@ export function DairyShieldModal({
       setSpeakingCardId(null);
       return;
     }
+    const targetLang = voiceLangRef.current;
     setSpeakingDoctor(false);
     setSpeakingCardId(cardId);
     speakText(
-      formatTextForSpeech(text, vaaniLang),
-      vaaniLang,
+      formatTextForSpeech(text, targetLang),
+      targetLang,
       () => {
         setSpeakingCardId((cur) => (cur === cardId ? null : cur));
       },
@@ -780,13 +785,31 @@ export function DairyShieldModal({
     setToast(msg);
   };
 
-  const vaaniLangRef = useRef(vaaniLang);
+  const voiceLangRef = useRef<VaaniLang>(voiceLang);
   useEffect(() => {
-    vaaniLangRef.current = vaaniLang;
-  }, [vaaniLang]);
+    voiceLangRef.current = voiceLang;
+  }, [voiceLang]);
+
+  const handleSelectVoiceLang = useCallback(
+    (next: VaaniLang) => {
+      unlockWebAudio();
+      if (listeningPour) {
+        stopVoiceListening('dairy_shield');
+        setListeningPour(false);
+        setPourInterim('');
+      }
+      if (speakingDoctor || speakingCardId) {
+        stopSpeaking('dairy_shield');
+        setSpeakingDoctor(false);
+        setSpeakingCardId(null);
+      }
+      setVoiceLang(next);
+    },
+    [listeningPour, setVoiceLang, speakingCardId, speakingDoctor]
+  );
 
   const applySpokenPour = useCallback((transcript: string) => {
-    const cmd = parseDairyVoiceCommand(transcript, vaaniLangRef.current);
+    const cmd = parseDairyVoiceCommand(transcript, voiceLangRef.current);
     if (cmd && cmd.kind === 'log_pour') {
       setShift(cmd.shift);
       setAnimalType(cmd.animalType);
@@ -812,21 +835,26 @@ export function DairyShieldModal({
       return;
     }
 
+    if (speakingDoctor || speakingCardId) {
+      stopSpeaking('dairy_shield');
+      setSpeakingDoctor(false);
+      setSpeakingCardId(null);
+    }
     pourTranscriptRef.current = '';
     pourProcessedRef.current = false;
     setPourInterim('');
     setListeningPour(true);
 
     await startVoiceListening(
-      vaaniLangRef.current,
+      voiceLangRef.current,
       (transcript, isFinal) => {
         pourTranscriptRef.current = transcript;
         setPourInterim(transcript);
+        applySpokenPour(transcript);
         if (isFinal && !pourProcessedRef.current) {
           pourProcessedRef.current = true;
           setListeningPour(false);
           setPourInterim('');
-          applySpokenPour(transcript);
         }
       },
       () => {
@@ -1233,17 +1261,19 @@ export function DairyShieldModal({
       `${ui.thiMeterTitle}: THI ${heatStress.thi}. ${heatStress.headline}. ${heatStress.advice}`,
       liveSlipDiagnosis.spokenSummary,
     ].filter(Boolean);
-    const formatted = formatTextForSpeech(parts.join(' '), vaaniLang);
+    const targetLang = voiceLangRef.current;
+    const formatted = formatTextForSpeech(parts.join(' '), targetLang);
     setSpeakingDoctor(true);
-    speakText(formatted, vaaniLang, () => setSpeakingDoctor(false), VAANI_RATE_NORMAL, 'dairy_shield');
+    speakText(formatted, targetLang, () => setSpeakingDoctor(false), VAANI_RATE_NORMAL, 'dairy_shield');
   };
 
   const handleListenWithdrawalWarning = () => {
     if (!withdrawalWarningText) return;
     unlockWebAudio();
+    const targetLang = voiceLangRef.current;
     speakText(
-      formatTextForSpeech(withdrawalWarningText, vaaniLang),
-      vaaniLang,
+      formatTextForSpeech(withdrawalWarningText, targetLang),
+      targetLang,
       undefined,
       VAANI_RATE_NORMAL,
       'dairy_shield'
@@ -1576,6 +1606,12 @@ export function DairyShieldModal({
                 </View>
 
                 <View style={styles.card}>
+                  <VoiceLanguageBar
+                    selectedLang={voiceLang}
+                    onSelectLang={handleSelectVoiceLang}
+                    accessibilityLabel="Select voice language for dairy pour"
+                  />
+
                   {/* Shift + Species + Speak Pour Mic */}
                   <View style={styles.rowWrap}>
                     <TouchableOpacity
@@ -1647,10 +1683,13 @@ export function DairyShieldModal({
 
                   {listeningPour && (
                     <View style={styles.listeningBox}>
-                      <Ionicons name="radio-outline" size={14} color={GREEN} />
+                      <Ionicons name="radio-outline" size={14} color="#B91C1C" />
                       <Text style={styles.listeningText}>
                         {pourInterim || ui.listeningHint}
                       </Text>
+                      <View style={styles.listeningLocaleBadge}>
+                        <Text style={styles.listeningLocaleText}>{activeSttLocale}</Text>
+                      </View>
                     </View>
                   )}
 
@@ -4075,5 +4114,19 @@ const styles = StyleSheet.create({
     fontSize: 10,
     fontWeight: '600',
     color: INK,
+  },
+  listeningLocaleBadge: {
+    paddingHorizontal: 7,
+    paddingVertical: 2,
+    borderRadius: 999,
+    backgroundColor: '#FFFFFF',
+    borderWidth: 1,
+    borderColor: '#FCA5A5',
+    flexShrink: 0,
+  },
+  listeningLocaleText: {
+    fontSize: 10,
+    fontWeight: '800',
+    color: '#B91C1C',
   },
 });

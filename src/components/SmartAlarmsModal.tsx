@@ -17,6 +17,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import * as SQLite from 'expo-sqlite';
 import { PortableHorizontalBar } from './PortableHorizontalBar';
+import { useSyncedVoiceLang, VoiceLanguageBar } from './VoiceLanguageBar';
 import { subscribeDataChanged } from '../db/dataChangeBus';
 import {
   listSmartAlarms,
@@ -50,9 +51,10 @@ import {
 import { DANGER, GREEN, INK, LIGHT_GREEN, MUTED } from '../theme';
 import { getDailyPulseUiStrings } from '../vaani/dailyPulseI18n';
 import { formatTextForSpeech } from '../vaani/ttsFormatter';
-import type { VaaniRole } from '../vaani/types';
+import type { VaaniLang, VaaniRole } from '../vaani/types';
 import {
   registerVoiceOwnerYield,
+  resolveSttLocale,
   speakText,
   startVoiceListening,
   stopAllVoiceActivity,
@@ -110,6 +112,9 @@ export function SmartAlarmsModal({
   const [savingCustom, setSavingCustom] = useState(false);
   const [speakingAlarmId, setSpeakingAlarmId] = useState<string | null>(null);
   const [listeningAlarm, setListeningAlarm] = useState(false);
+  const [alarmInterim, setAlarmInterim] = useState('');
+  const [voiceLang, setVoiceLang] = useSyncedVoiceLang(vaaniLang);
+  const activeSttLocale = resolveSttLocale(voiceLang);
   const [toast, setToast] = useState('');
   const [errorMsg, setErrorMsg] = useState('');
 
@@ -120,14 +125,16 @@ export function SmartAlarmsModal({
   const [customRepeatDaily, setCustomRepeatDaily] = useState(true);
 
   const vaaniLangRef = useRef(vaaniLang);
+  const voiceLangRef = useRef<VaaniLang>(voiceLang);
   const activeRoleRef = useRef(activeVaaniRole);
   const voiceTranscriptRef = useRef('');
   const voiceProcessedRef = useRef(false);
 
   useEffect(() => {
     vaaniLangRef.current = vaaniLang;
+    voiceLangRef.current = voiceLang;
     activeRoleRef.current = activeVaaniRole;
-  }, [vaaniLang, activeVaaniRole]);
+  }, [vaaniLang, voiceLang, activeVaaniRole]);
 
   // Sync default role filter when modal opens
   const [prevOpenSig, setPrevOpenSig] = useState<string | null>(null);
@@ -195,6 +202,7 @@ export function SmartAlarmsModal({
       setPreviewingToneKey(null);
       setSpeakingAlarmId(null);
       setListeningAlarm(false);
+      setAlarmInterim('');
     });
     return () => {
       unreg();
@@ -230,11 +238,28 @@ export function SmartAlarmsModal({
     }
   };
 
+  const handleSelectVoiceLang = useCallback(
+    (next: VaaniLang) => {
+      unlockWebAudio();
+      if (listeningAlarm) {
+        stopVoiceListening('smart_alarms');
+        setListeningAlarm(false);
+        setAlarmInterim('');
+      }
+      if (speakingAlarmId) {
+        stopSpeaking('smart_alarms');
+        setSpeakingAlarmId(null);
+      }
+      setVoiceLang(next);
+    },
+    [listeningAlarm, setVoiceLang, speakingAlarmId]
+  );
+
   const applySpokenAlarm = useCallback((transcript: string) => {
     const parsed = parseVoiceAlarmCommand(
       transcript,
       activeRoleRef.current,
-      vaaniLangRef.current
+      voiceLangRef.current
     );
     if (parsed) {
       setCustomTitle(parsed.title);
@@ -251,27 +276,37 @@ export function SmartAlarmsModal({
     if (listeningAlarm) {
       stopVoiceListening('smart_alarms');
       setListeningAlarm(false);
+      setAlarmInterim('');
       if (!voiceProcessedRef.current && voiceTranscriptRef.current.trim()) {
         voiceProcessedRef.current = true;
         applySpokenAlarm(voiceTranscriptRef.current);
       }
       return;
     }
+    if (speakingAlarmId) {
+      stopSpeaking('smart_alarms');
+      setSpeakingAlarmId(null);
+    }
     voiceTranscriptRef.current = '';
     voiceProcessedRef.current = false;
+    setAlarmInterim('');
     setListeningAlarm(true);
     await startVoiceListening(
-      vaaniLangRef.current,
+      voiceLangRef.current,
       (transcript, isFinal) => {
         voiceTranscriptRef.current = transcript;
+        setAlarmInterim(transcript);
+        setCustomTitle(transcript);
         if (isFinal && !voiceProcessedRef.current) {
           voiceProcessedRef.current = true;
           setListeningAlarm(false);
+          setAlarmInterim('');
           applySpokenAlarm(transcript);
         }
       },
       () => {
         setListeningAlarm(false);
+        setAlarmInterim('');
         if (!voiceProcessedRef.current && voiceTranscriptRef.current.trim()) {
           voiceProcessedRef.current = true;
           applySpokenAlarm(voiceTranscriptRef.current);
@@ -279,6 +314,7 @@ export function SmartAlarmsModal({
       },
       (err) => {
         setListeningAlarm(false);
+        setAlarmInterim('');
         if (err) setErrorMsg(err);
       },
       { ownerId: 'smart_alarms' }
@@ -374,9 +410,10 @@ export function SmartAlarmsModal({
     if (alarm.ringtoneId !== 'voice_only' && alarm.ringtoneId !== 'vibrate_silent') {
       playAlarmRingtonePreview(alarm.ringtoneId);
     }
+    const targetLang = voiceLangRef.current;
     speakText(
-      formatTextForSpeech(alarm.voiceMessage || alarm.title, vaaniLang),
-      vaaniLang,
+      formatTextForSpeech(alarm.voiceMessage || alarm.title, targetLang),
+      targetLang,
       () => setSpeakingAlarmId((cur) => (cur === alarm.id ? null : cur)),
       VAANI_RATE_NORMAL,
       'smart_alarms'
@@ -741,12 +778,30 @@ export function SmartAlarmsModal({
                     </TouchableOpacity>
                   </View>
 
+                  <VoiceLanguageBar
+                    selectedLang={voiceLang}
+                    onSelectLang={handleSelectVoiceLang}
+                    accessibilityLabel="Select voice language for smart alarm"
+                  />
+
+                  {listeningAlarm && (
+                    <View style={styles.listeningBox}>
+                      <Ionicons name="radio-outline" size={14} color="#B91C1C" />
+                      <Text style={styles.listeningText} numberOfLines={2}>
+                        {alarmInterim || ui.speakAlarmBtn}
+                      </Text>
+                      <View style={styles.listeningLocaleBadge}>
+                        <Text style={styles.listeningLocaleText}>{activeSttLocale}</Text>
+                      </View>
+                    </View>
+                  )}
+
                   <TextInput
                     value={customTitle}
                     onChangeText={setCustomTitle}
                     placeholder={ui.alarmTitlePlaceholder}
                     placeholderTextColor="#94A3B8"
-                    style={styles.textInput}
+                    style={[styles.textInput, listeningAlarm && styles.textInputListening]}
                   />
                   <TextInput
                     value={customTime}
@@ -1199,5 +1254,40 @@ const styles = StyleSheet.create({
     fontWeight: '800',
     color: PRIMARY_GREEN,
     flexShrink: 1,
+  },
+  listeningBox: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 7,
+    backgroundColor: '#FEF2F2',
+    borderWidth: 1,
+    borderColor: '#FECACA',
+    borderRadius: 10,
+    paddingHorizontal: 10,
+    paddingVertical: 7,
+  },
+  listeningText: {
+    flex: 1,
+    fontSize: 12,
+    fontWeight: '700',
+    color: '#991B1B',
+  },
+  listeningLocaleBadge: {
+    paddingHorizontal: 7,
+    paddingVertical: 2,
+    borderRadius: 999,
+    backgroundColor: '#FFFFFF',
+    borderWidth: 1,
+    borderColor: '#FCA5A5',
+    flexShrink: 0,
+  },
+  listeningLocaleText: {
+    fontSize: 10,
+    fontWeight: '800',
+    color: '#B91C1C',
+  },
+  textInputListening: {
+    borderColor: '#DC2626',
+    borderWidth: 1.5,
   },
 });

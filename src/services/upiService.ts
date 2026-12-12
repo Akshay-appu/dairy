@@ -47,6 +47,89 @@ export interface UpiUiStrings {
   dynamicQrPairedTitle: string;
   pdfBillQrTitle: string;
   khataSettleHint: string;
+  splitPaymentOption: string;
+  splitCardTitle: string;
+  splitCashReceivedLabel: string;
+  splitCashPlaceholder: string;
+  splitBillTotalLabel: string;
+  splitCashPaidLabel: string;
+  splitUpiBalanceLabel: string;
+  splitUpiShortLabel: string;
+  splitReturnChangeTitle: string;
+  splitExactCashSettled: string;
+  splitReturnChangeLabel: string;
+  splitSpeakBtn: string;
+  splitStopSpeakBtn: string;
+  splitMicA11y: string;
+  splitListeningHint: string;
+  splitClearCashBtn: string;
+  splitReceiptHeading: string;
+  splitSpokenTemplate: string;
+  splitSpokenChangeTemplate: string;
+  splitSpokenExactCashTemplate: string;
+}
+
+export const SPLIT_CASH_PRESETS = [50, 100, 200, 500] as const;
+
+export interface SplitUpiCalculation {
+  billTotal: number;
+  cashReceived: number;
+  appliedCashPaid: number;
+  remainingUpiAmount: number;
+  returnChange: number;
+  isFullyCoveredByCash: boolean;
+}
+
+/**
+ * Computes exact Cash + Dynamic Remainder UPI QR values without floating-point drift.
+ */
+export function computeSplitUpiAmounts(
+  billTotal: number,
+  cashReceived: number
+): SplitUpiCalculation {
+  const safeTotal = Math.max(0, Number((Number.isFinite(billTotal) ? billTotal : 0).toFixed(2)));
+  const safeCash = Math.max(0, Number((Number.isFinite(cashReceived) ? cashReceived : 0).toFixed(2)));
+  const remainingUpiAmount = Math.max(0, Number((safeTotal - safeCash).toFixed(2)));
+  const returnChange = safeCash > safeTotal ? Number((safeCash - safeTotal).toFixed(2)) : 0;
+  const appliedCashPaid = Math.min(safeTotal, safeCash);
+  return {
+    billTotal: safeTotal,
+    cashReceived: safeCash,
+    appliedCashPaid,
+    remainingUpiAmount,
+    returnChange,
+    isFullyCoveredByCash: safeCash >= safeTotal && safeTotal > 0,
+  };
+}
+
+function formatSpokenNumber(amount: number): string {
+  const rounded = Math.max(0, Number((Number.isFinite(amount) ? amount : 0).toFixed(2)));
+  return Number.isInteger(rounded) ? String(rounded) : rounded.toFixed(2);
+}
+
+/**
+ * Builds crisp localized speech announcing Bill Total, Cash Received, and exact UPI QR balance
+ * (or Return Change when cash covers the full bill).
+ */
+export function buildSplitPaymentSpeech(calc: SplitUpiCalculation, lang: VaaniLang): string {
+  const ui = getUpiUiStrings(lang);
+  const totalStr = formatSpokenNumber(calc.billTotal);
+  const cashStr = formatSpokenNumber(calc.cashReceived);
+  if (calc.isFullyCoveredByCash) {
+    if (calc.returnChange > 0) {
+      return ui.splitSpokenChangeTemplate
+        .replace('{total}', totalStr)
+        .replace('{cash}', cashStr)
+        .replace('{change}', formatSpokenNumber(calc.returnChange));
+    }
+    return ui.splitSpokenExactCashTemplate
+      .replace('{total}', totalStr)
+      .replace('{cash}', cashStr);
+  }
+  return ui.splitSpokenTemplate
+    .replace('{total}', totalStr)
+    .replace('{cash}', cashStr)
+    .replace('{upi}', formatSpokenNumber(calc.remainingUpiAmount));
 }
 
 const UPI_ID_REGEX = /^[a-zA-Z0-9._-]{2,256}@[a-zA-Z][a-zA-Z0-9.-]{1,63}$/;
@@ -238,6 +321,29 @@ export const UPI_UI_STRINGS: Record<VaaniLang, UpiUiStrings> = {
     dynamicQrPairedTitle: 'Dynamic UPI QR',
     pdfBillQrTitle: 'PDF Bill QR',
     khataSettleHint: 'Customer can scan now to settle pending udhaar directly to your bank.',
+    splitPaymentOption: 'Cash + UPI Split',
+    splitCardTitle: 'Cash + Dynamic UPI Split',
+    splitCashReceivedLabel: 'Cash Received (₹)',
+    splitCashPlaceholder: 'Enter or speak cash received',
+    splitBillTotalLabel: 'Bill Total',
+    splitCashPaidLabel: 'Cash Paid',
+    splitUpiBalanceLabel: 'Scan UPI QR for Exact Balance',
+    splitUpiShortLabel: 'UPI Balance',
+    splitReturnChangeTitle: 'Full Cash Received — Return Change',
+    splitExactCashSettled: 'Exact Cash Received — No UPI Scan Needed',
+    splitReturnChangeLabel: 'Return Change',
+    splitSpeakBtn: 'Speak Split',
+    splitStopSpeakBtn: 'Stop Audio',
+    splitMicA11y: 'Speak cash received amount',
+    splitListeningHint: 'Listening… Say e.g. "200 cash"',
+    splitClearCashBtn: 'Clear',
+    splitReceiptHeading: 'Split Payment Breakdown',
+    splitSpokenTemplate:
+      'Bill total {total} rupees. Cash received {cash} rupees. Scan UPI QR for exact balance {upi} rupees.',
+    splitSpokenChangeTemplate:
+      'Bill total {total} rupees. Cash received {cash} rupees. Return change {change} rupees. No UPI scan needed.',
+    splitSpokenExactCashTemplate:
+      'Bill total {total} rupees. Exact cash {cash} rupees received. No UPI scan needed.',
   },
   'kn-IN': {
     cardTitle: 'ಅಂಗಡಿ UPI ಪಾವತಿ ಸೆಟಪ್',
@@ -268,6 +374,29 @@ export const UPI_UI_STRINGS: Record<VaaniLang, UpiUiStrings> = {
     dynamicQrPairedTitle: 'ಡೈನಾಮಿಕ್ UPI QR',
     pdfBillQrTitle: 'PDF ಬಿಲ್ QR',
     khataSettleHint: 'ಬಾಕಿ ಉದ್ರಿ ಹಣವನ್ನು ತಕ್ಷಣ ನಿಮ್ಮ ಬ್ಯಾಂಕ್‌ಗೆ ಪಾವತಿಸಲು ಗ್ರಾಹಕರು ಇಲ್ಲಿ ಸ್ಕ್ಯಾನ್ ಮಾಡಬಹುದು.',
+    splitPaymentOption: 'ನಗದು + UPI ವಿಭಜನೆ',
+    splitCardTitle: 'ನಗದು + ಡೈನಾಮಿಕ್ UPI ವಿಭಜನೆ',
+    splitCashReceivedLabel: 'ಪಡೆದ ನಗದು (₹)',
+    splitCashPlaceholder: 'ಪಡೆದ ನಗದು ನಮೂದಿಸಿ ಅಥವಾ ಮಾತನಾಡಿ',
+    splitBillTotalLabel: 'ಒಟ್ಟು ಬಿಲ್',
+    splitCashPaidLabel: 'ನಗದು ಪಾವತಿ',
+    splitUpiBalanceLabel: 'ನಿಖರ ಬಾಕಿಗೆ UPI QR ಸ್ಕ್ಯಾನ್ ಮಾಡಿ',
+    splitUpiShortLabel: 'UPI ಬಾಕಿ',
+    splitReturnChangeTitle: 'ಪೂರ್ಣ ನಗದು ಪಾವತಿ — ಚಿಲ್ಲರೆ ವಾಪಸ್ ನೀಡಿ',
+    splitExactCashSettled: 'ನಿಖರ ನಗದು ಪಡೆಯಲಾಗಿದೆ — UPI ಸ್ಕ್ಯಾನ್ ಅಗತ್ಯವಿಲ್ಲ',
+    splitReturnChangeLabel: 'ವಾಪಸ್ ಚಿಲ್ಲರೆ',
+    splitSpeakBtn: 'ವಿಭಜನೆ ಹೇಳಿ',
+    splitStopSpeakBtn: 'ಧ್ವನಿ ನಿಲ್ಲಿಸಿ',
+    splitMicA11y: 'ಪಡೆದ ನಗದು ಮೊತ್ತವನ್ನು ಮಾತನಾಡಿ',
+    splitListeningHint: 'ಕೇಳಿಸಿಕೊಳ್ಳುತ್ತಿದೆ… ಉದಾ. "200 ನಗದು" ಹೇಳಿ',
+    splitClearCashBtn: 'ತೆರವು',
+    splitReceiptHeading: 'ವಿಭಜಿತ ಪಾವತಿ ವಿವರ',
+    splitSpokenTemplate:
+      'ಒಟ್ಟು ಬಿಲ್ {total} ರೂಪಾಯಿ. ನಗದು ಪಡೆಯಲಾಗಿದೆ {cash} ರೂಪಾಯಿ. ನಿಖರ ಬಾಕಿ {upi} ರೂಪಾಯಿಗೆ UPI QR ಸ್ಕ್ಯಾನ್ ಮಾಡಿ.',
+    splitSpokenChangeTemplate:
+      'ಒಟ್ಟು ಬಿಲ್ {total} ರೂಪಾಯಿ. ನಗದು ಪಡೆಯಲಾಗಿದೆ {cash} ರೂಪಾಯಿ. ವಾಪಸ್ ಚಿಲ್ಲರೆ {change} ರೂಪಾಯಿ. UPI ಸ್ಕ್ಯಾನ್ ಅಗತ್ಯವಿಲ್ಲ.',
+    splitSpokenExactCashTemplate:
+      'ಒಟ್ಟು ಬಿಲ್ {total} ರೂಪಾಯಿ. ನಿಖರ ನಗದು {cash} ರೂಪಾಯಿ ಪಡೆಯಲಾಗಿದೆ. UPI ಸ್ಕ್ಯಾನ್ ಅಗತ್ಯವಿಲ್ಲ.',
   },
   'kn-en': {
     cardTitle: 'Shop UPI Payment Setup',
@@ -298,6 +427,29 @@ export const UPI_UI_STRINGS: Record<VaaniLang, UpiUiStrings> = {
     dynamicQrPairedTitle: 'Dynamic UPI QR',
     pdfBillQrTitle: 'PDF Bill QR',
     khataSettleHint: 'Pending udhaar takshana nimma bank ge pay maadakke customer illi scan maadabahudu.',
+    splitPaymentOption: 'Cash + UPI Split',
+    splitCardTitle: 'Cash + Dynamic UPI Split',
+    splitCashReceivedLabel: 'Cash Received (₹)',
+    splitCashPlaceholder: 'Cash amount haaki athava maatanadi',
+    splitBillTotalLabel: 'Bill Total',
+    splitCashPaidLabel: 'Cash Paid',
+    splitUpiBalanceLabel: 'Exact Balance ge UPI QR Scan Maadi',
+    splitUpiShortLabel: 'UPI Balance',
+    splitReturnChangeTitle: 'Full Cash Bandide — Change Wapas Kodi',
+    splitExactCashSettled: 'Exact Cash Bandide — UPI Scan Beda',
+    splitReturnChangeLabel: 'Return Change',
+    splitSpeakBtn: 'Split Heli',
+    splitStopSpeakBtn: 'Audio Nillisi',
+    splitMicA11y: 'Cash received amount maatanadi',
+    splitListeningHint: 'Kelisikolluttide… e.g. "200 cash" heli',
+    splitClearCashBtn: 'Clear',
+    splitReceiptHeading: 'Split Payment Breakdown',
+    splitSpokenTemplate:
+      'Bill total {total} rupees. Cash {cash} rupees bandide. Exact balance {upi} rupees ge UPI QR scan maadi.',
+    splitSpokenChangeTemplate:
+      'Bill total {total} rupees. Cash {cash} rupees bandide. Return change {change} rupees kodi. UPI scan beda.',
+    splitSpokenExactCashTemplate:
+      'Bill total {total} rupees. Exact cash {cash} rupees bandide. UPI scan beda.',
   },
   'te-IN': {
     cardTitle: 'దుకాణం UPI చెల్లింపు సెటప్',
@@ -328,6 +480,29 @@ export const UPI_UI_STRINGS: Record<VaaniLang, UpiUiStrings> = {
     dynamicQrPairedTitle: 'డైనమిక్ UPI QR',
     pdfBillQrTitle: 'PDF బిల్లు QR',
     khataSettleHint: 'బాకీ ఉన్న ఉధార్‌ను వెంటనే మీ బ్యాంకుకు చెల్లించడానికి కస్టమర్ ఇక్కడ స్కాన్ చేయవచ్చు.',
+    splitPaymentOption: 'నగదు + UPI విభజన',
+    splitCardTitle: 'నగదు + డైనమిక్ UPI విభజన',
+    splitCashReceivedLabel: 'అందిన నగదు (₹)',
+    splitCashPlaceholder: 'అందిన నగదు నమోదు చేయండి లేదా చెప్పండి',
+    splitBillTotalLabel: 'మొత్తం బిల్లు',
+    splitCashPaidLabel: 'నగదు చెల్లింపు',
+    splitUpiBalanceLabel: 'ఖచ్చితమైన బాకీకి UPI QR స్కాన్ చేయండి',
+    splitUpiShortLabel: 'UPI బాకీ',
+    splitReturnChangeTitle: 'పూర్తి నగదు అందింది — చిల్లర తిరిగి ఇవ్వండి',
+    splitExactCashSettled: 'ఖచ్చితమైన నగదు అందింది — UPI స్కాన్ అవసరం లేదు',
+    splitReturnChangeLabel: 'తిరిగి ఇచ్చే చిల్లర',
+    splitSpeakBtn: 'విభజన చెప్పండి',
+    splitStopSpeakBtn: 'ఆడియో ఆపండి',
+    splitMicA11y: 'అందిన నగదు మొత్తం చెప్పండి',
+    splitListeningHint: 'వింటోంది… ఉదా. "200 నగదు" చెప్పండి',
+    splitClearCashBtn: 'క్లియర్',
+    splitReceiptHeading: 'విభజించిన చెల్లింపు వివరాలు',
+    splitSpokenTemplate:
+      'మొత్తం బిల్లు {total} రూపాయలు. నగదు అందింది {cash} రూపాయలు. ఖచ్చితమైన బాకీ {upi} రూపాయలకు UPI QR స్కాన్ చేయండి.',
+    splitSpokenChangeTemplate:
+      'మొత్తం బిల్లు {total} రూపాయలు. నగదు అందింది {cash} రూపాయలు. చిల్లర {change} రూపాయలు తిరిగి ఇవ్వండి. UPI స్కాన్ అవసరం లేదు.',
+    splitSpokenExactCashTemplate:
+      'మొత్తం బిల్లు {total} రూపాయలు. ఖచ్చితమైన నగదు {cash} రూపాయలు అందింది. UPI స్కాన్ అవసరం లేదు.',
   },
   'ta-IN': {
     cardTitle: 'கடை UPI கட்டண அமைப்பு',
@@ -358,6 +533,29 @@ export const UPI_UI_STRINGS: Record<VaaniLang, UpiUiStrings> = {
     dynamicQrPairedTitle: 'டைனமிக் UPI QR',
     pdfBillQrTitle: 'PDF பில் QR',
     khataSettleHint: 'நிலுவை கடனை உடனடியாக வங்கியில் செலுத்த வாடிக்கையாளர் இங்கு ஸ்கேன் செய்யலாம்.',
+    splitPaymentOption: 'ரொக்கம் + UPI பிரிவு',
+    splitCardTitle: 'ரொக்கம் + டைனமிக் UPI பிரிவு',
+    splitCashReceivedLabel: 'பெற்ற ரொக்கம் (₹)',
+    splitCashPlaceholder: 'பெற்ற ரொக்கத்தை உள்ளிடவும் அல்லது பேசவும்',
+    splitBillTotalLabel: 'மொத்த பில்',
+    splitCashPaidLabel: 'ரொக்கம் செலுத்தியது',
+    splitUpiBalanceLabel: 'சரியான மீதிக்கு UPI QR ஸ்கேன் செய்யவும்',
+    splitUpiShortLabel: 'UPI மீதி',
+    splitReturnChangeTitle: 'முழு ரொக்கம் பெறப்பட்டது — மீதி சில்லறை தரவும்',
+    splitExactCashSettled: 'சரியான ரொக்கம் பெறப்பட்டது — UPI ஸ்கேன் தேவையில்லை',
+    splitReturnChangeLabel: 'திரும்பத் தரும் சில்லறை',
+    splitSpeakBtn: 'பிரிவைச் சொல்',
+    splitStopSpeakBtn: 'ஒலியை நிறுத்து',
+    splitMicA11y: 'பெற்ற ரொக்கத் தொகையைப் பேசவும்',
+    splitListeningHint: 'கேட்கிறது… எ.கா. "200 ரொக்கம்" என்று பேசவும்',
+    splitClearCashBtn: 'அழி',
+    splitReceiptHeading: 'பிரிவு கட்டண விவரம்',
+    splitSpokenTemplate:
+      'மொத்த பில் {total} ரூபாய். பெற்ற ரொக்கம் {cash} ரூபாய். சரியான மீதி {upi} ரூபாய்க்கு UPI QR ஸ்கேன் செய்யவும்.',
+    splitSpokenChangeTemplate:
+      'மொத்த பில் {total} ரூபாய். பெற்ற ரொக்கம் {cash} ரூபாய். திரும்பத் தரும் சில்லறை {change} ரூபாய். UPI ஸ்கேன் தேவையில்லை.',
+    splitSpokenExactCashTemplate:
+      'மொத்த பில் {total} ரூபாய். சரியான ரொக்கம் {cash} ரூபாய் பெறப்பட்டது. UPI ஸ்கேன் தேவையில்லை.',
   },
   'ml-IN': {
     cardTitle: 'കടയുടെ UPI പേയ്‌മെന്റ് സജ്ജീകരണം',
@@ -388,6 +586,29 @@ export const UPI_UI_STRINGS: Record<VaaniLang, UpiUiStrings> = {
     dynamicQrPairedTitle: 'ഡൈനാമിക് UPI QR',
     pdfBillQrTitle: 'PDF ബിൽ QR',
     khataSettleHint: 'ബാക്കി ഉധാർ തുക ഉടൻ നിങ്ങളുടെ ബാങ്കിലേക്ക് അടയ്ക്കാൻ ഉപഭോക്താവിന് ഇവിടെ സ്കാൻ ചെയ്യാം.',
+    splitPaymentOption: 'ക്യാഷ് + UPI വിഭജനം',
+    splitCardTitle: 'ക്യാഷ് + ഡൈനാമിക് UPI വിഭജനം',
+    splitCashReceivedLabel: 'ലഭിച്ച പണം (₹)',
+    splitCashPlaceholder: 'ലഭിച്ച പണം നൽകുക അല്ലെങ്കിൽ പറയുക',
+    splitBillTotalLabel: 'ആകെ ബിൽ',
+    splitCashPaidLabel: 'നൽകിയ പണം',
+    splitUpiBalanceLabel: 'കൃത്യമായ ബാക്കിക്ക് UPI QR സ്കാൻ ചെയ്യുക',
+    splitUpiShortLabel: 'UPI ബാക്കി',
+    splitReturnChangeTitle: 'മുഴുവൻ പണവും ലഭിച്ചു — ബാക്കി ചില്ലറ നൽകുക',
+    splitExactCashSettled: 'കൃത്യമായ പണം ലഭിച്ചു — UPI സ്കാൻ ആവശ്യമില്ല',
+    splitReturnChangeLabel: 'തിരികെ നൽകേണ്ട ചില്ലറ',
+    splitSpeakBtn: 'വിഭജനം പറയുക',
+    splitStopSpeakBtn: 'ശബ്ദം നിർത്തുക',
+    splitMicA11y: 'ലഭിച്ച പണം പറയുക',
+    splitListeningHint: 'കേൾക്കുന്നു… ഉദാ. "200 ക്യാഷ്" എന്ന് പറയുക',
+    splitClearCashBtn: 'മായ്ക്കുക',
+    splitReceiptHeading: 'വിഭജിച്ച പേയ്‌മെന്റ് വിവരങ്ങൾ',
+    splitSpokenTemplate:
+      'ആകെ ബിൽ {total} രൂപ. ലഭിച്ച പണം {cash} രൂപ. കൃത്യമായ ബാക്കി {upi} രൂപയ്ക്ക് UPI QR സ്കാൻ ചെയ്യുക.',
+    splitSpokenChangeTemplate:
+      'ആകെ ബിൽ {total} രൂപ. ലഭിച്ച പണം {cash} രൂപ. തിരികെ നൽകേണ്ട ചില്ലറ {change} രൂപ. UPI സ്കാൻ ആവശ്യമില്ല.',
+    splitSpokenExactCashTemplate:
+      'ആകെ ബിൽ {total} രൂപ. കൃത്യമായ പണം {cash} രൂപ ലഭിച്ചു. UPI സ്കാൻ ആവശ്യമില്ല.',
   },
   'hi-IN': {
     cardTitle: 'दुकान UPI भुगतान सेटअप',
@@ -418,6 +639,29 @@ export const UPI_UI_STRINGS: Record<VaaniLang, UpiUiStrings> = {
     dynamicQrPairedTitle: 'डायनामिक UPI QR',
     pdfBillQrTitle: 'PDF बिल QR',
     khataSettleHint: 'ग्राहक बकाया उधार सीधे आपके बैंक में चुकाने के लिए अभी स्कैन कर सकते हैं।',
+    splitPaymentOption: 'नकद + UPI स्प्लिट',
+    splitCardTitle: 'नकद + डायनामिक UPI स्प्लिट',
+    splitCashReceivedLabel: 'प्राप्त नकद (₹)',
+    splitCashPlaceholder: 'प्राप्त नकद लिखें या बोलें',
+    splitBillTotalLabel: 'कुल बिल',
+    splitCashPaidLabel: 'नकद भुगतान',
+    splitUpiBalanceLabel: 'सटीक बकाया के लिए UPI QR स्कैन करें',
+    splitUpiShortLabel: 'UPI बकाया',
+    splitReturnChangeTitle: 'पूरा नकद प्राप्त — छुट्टे वापस दें',
+    splitExactCashSettled: 'सटीक नकद प्राप्त — UPI स्कैन की आवश्यकता नहीं',
+    splitReturnChangeLabel: 'वापस छुट्टे',
+    splitSpeakBtn: 'स्प्लिट बोलें',
+    splitStopSpeakBtn: 'आवाज़ रोकें',
+    splitMicA11y: 'प्राप्त नकद राशि बोलें',
+    splitListeningHint: 'सुन रही हूँ… जैसे "200 नकद" बोलें',
+    splitClearCashBtn: 'साफ़ करें',
+    splitReceiptHeading: 'विभाजित भुगतान विवरण',
+    splitSpokenTemplate:
+      'कुल बिल {total} रुपये। प्राप्त नकद {cash} रुपये। सटीक बकाया {upi} रुपये के लिए UPI QR स्कैन करें।',
+    splitSpokenChangeTemplate:
+      'कुल बिल {total} रुपये। प्राप्त नकद {cash} रुपये। वापस छुट्टे {change} रुपये दें। UPI स्कैन की आवश्यकता नहीं है।',
+    splitSpokenExactCashTemplate:
+      'कुल बिल {total} रुपये। सटीक नकद {cash} रुपये प्राप्त। UPI स्कैन की आवश्यकता नहीं है।',
   },
 };
 

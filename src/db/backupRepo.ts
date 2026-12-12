@@ -91,6 +91,7 @@ import {
 } from './dairyShieldRepo';
 import { listCropSchedules } from './cropSchedulesRepo';
 import {
+  encodePaymentMethodColumn,
   listCustomerBills,
   normalizePaymentMethod,
   normalizePricingTier,
@@ -945,7 +946,12 @@ export async function restoreBackup(db: SQLite.SQLiteDatabase, data: BackupData,
       const containerReturnBy = bill.containerReturnBy ?? null;
       const containerReturnedQty = Math.max(0, Math.floor(Number(bill.containerReturnedQty) || 0));
       const containerRefundedAmount = Number(bill.containerRefundedAmount) || 0;
-      const paymentMethod = normalizePaymentMethod(bill.paymentMethod);
+      const normalizedMethod = normalizePaymentMethod(bill.paymentMethod);
+      const paymentMethod = encodePaymentMethodColumn(
+        normalizedMethod,
+        bill.cashPaidAmount,
+        bill.upiPaidAmount
+      );
       const pricingTier = normalizePricingTier(bill.pricingTier);
       const customerPhone = bill.customerPhone?.trim() || null;
       const walletUsed = Math.max(0, Number(bill.walletUsed) || 0);

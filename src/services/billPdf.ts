@@ -122,6 +122,17 @@ function resolveVaaniLangFromLocale(locale: string, fallback: Language = 'en'): 
 }
 
 function resolveBillUpiPayAmount(bill: SharedCustomerBillPayload): number {
+  if (bill.paymentMethod === 'split') {
+    if (bill.upiPaidAmount != null && Number.isFinite(bill.upiPaidAmount)) {
+      return Math.max(0, Math.round(bill.upiPaidAmount * 100) / 100);
+    }
+    const base =
+      bill.paymentMode === 'partial' && (bill.paidAmount ?? 0) > 0
+        ? bill.paidAmount ?? 0
+        : bill.totalAmount;
+    const cash = Math.max(0, bill.cashPaidAmount ?? 0);
+    return Math.max(0, Math.round((base - cash) * 100) / 100);
+  }
   if (bill.paymentMode === 'partial' && (bill.paidAmount ?? 0) > 0) {
     return bill.paidAmount ?? 0;
   }
@@ -251,6 +262,29 @@ export function buildCustomerBillHtml(
        </div>`
     : '';
 
+  const hasSplitBreakdown =
+    bill.paymentMethod === 'split' && (bill.cashPaidAmount ?? 0) > 0;
+  const splitCashVal = Math.max(0, bill.cashPaidAmount ?? 0);
+  const splitUpiVal = resolveBillUpiPayAmount(bill);
+
+  const splitBreakdownHtml = hasSplitBreakdown
+    ? `<div style="margin-top:12px;padding:10px 14px;border-radius:10px;background:#EFF6FF;border:1.5px solid #93C5FD;color:#1E3A8A;">
+         <div style="font-size:11px;font-weight:800;text-transform:uppercase;color:#1D4ED8;margin-bottom:6px;">${escapeHtml(upiUi.splitReceiptHeading)}</div>
+         <div style="display:flex;justify-content:space-between;font-size:13px;font-weight:700;">
+           <span>${escapeHtml(upiUi.splitBillTotalLabel)}</span>
+           <span>${escapeHtml(formatINR(bill.totalAmount))}</span>
+         </div>
+         <div style="display:flex;justify-content:space-between;font-size:13px;font-weight:800;color:#15803D;margin-top:3px;">
+           <span>${escapeHtml(upiUi.splitCashPaidLabel)}</span>
+           <span>${escapeHtml(formatINR(splitCashVal))}</span>
+         </div>
+         <div style="display:flex;justify-content:space-between;font-size:13px;font-weight:800;color:#1D4ED8;margin-top:3px;">
+           <span>${escapeHtml(upiUi.splitUpiShortLabel)}</span>
+           <span>${escapeHtml(formatINR(splitUpiVal))}</span>
+         </div>
+       </div>`
+    : '';
+
   const paymentSummaryHtml = hasPartialOrUdhaar
     ? `<div style="margin-top:12px;padding:10px 14px;border-radius:10px;background:#FFFBEB;border:1.5px solid #FCD34D;">
          <div style="font-size:11px;font-weight:800;text-transform:uppercase;color:#92400E;margin-bottom:6px;">${escapeHtml(t.billPaymentSummaryTitle)}</div>
@@ -321,6 +355,7 @@ export function buildCustomerBillHtml(
         <span>${escapeHtml(formatINR(bill.totalAmount))}</span>
       </div>
       ${paymentSummaryHtml}
+      ${splitBreakdownHtml}
       ${walletSummaryHtml}
       ${upiPaymentBoxHtml}
     </div>
@@ -446,6 +481,14 @@ export function buildCustomerBillWhatsAppUrl(params: {
     ((bill.walletUsed ?? 0) > 0 || (bill.walletCredited ?? 0) > 0)
   ) {
     lines.push(`${t.walletUpdatedBalanceLabel}: ${formatINR(bill.walletBalanceAfter)}`);
+  }
+
+  const upiUi = getUpiUiStrings(activeVaaniLang);
+  if (bill.paymentMethod === 'split' && (bill.cashPaidAmount ?? 0) > 0) {
+    const splitUpiRem = resolveBillUpiPayAmount(bill);
+    lines.push(
+      `${upiUi.splitReceiptHeading}: ${upiUi.splitCashPaidLabel} ${formatINR(bill.cashPaidAmount ?? 0)} | ${upiUi.splitUpiShortLabel} ${formatINR(splitUpiRem)}`
+    );
   }
 
   const upiPayAmount = resolveBillUpiPayAmount(bill);

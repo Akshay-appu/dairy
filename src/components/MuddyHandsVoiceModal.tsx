@@ -26,16 +26,12 @@ import {
 } from '../db/farmOpsRepo';
 import { addFinanceEntry } from '../db/financeRepo';
 import type { Crop } from '../db/schema';
-import { useStopVoiceOnHide, useVoiceInput } from '../hooks/useVoiceInput';
+import { useStopVoiceOnHide } from '../hooks/useVoiceInput';
 import type { Copy, Language } from '../i18n/copy';
 import {
   useActiveLanguage,
   type VoiceSpeechLocale,
 } from '../i18n/LanguageContext';
-import {
-  getOrderedVoiceLocales,
-  LANGUAGE_META_BY_LOCALE,
-} from '../services/regionLanguage';
 import { scheduleSprayPhiNotification } from '../services/notifications';
 import { GREEN, INK, LIGHT_GREEN, MUTED } from '../theme';
 import { parseAmount, todayDateString } from '../utils/format';
@@ -45,7 +41,25 @@ import {
   type SplitDraftAction,
   type SplitLabourMode,
 } from '../utils/voiceSplitter';
+import { formatTextForSpeech } from '../vaani/ttsFormatter';
+import type { VaaniLang } from '../vaani/types';
+import {
+  registerVoiceOwnerYield,
+  resolveSttLocale,
+  speakText,
+  startVoiceListening,
+  stopAllVoiceActivity,
+  stopVoiceListening,
+  unlockWebAudio,
+  VAANI_RATE_NORMAL,
+} from '../vaani/voiceService';
 import { VoiceTextInput } from './FormField';
+import {
+  getVoiceLangLabel,
+  mergeDictatedText,
+  useSyncedVoiceLang,
+  VoiceLanguageBar,
+} from './VoiceLanguageBar';
 
 const ACTION_KINDS: SplitActionKind[] = ['labour', 'spray', 'finance', 'diary'];
 const LABOUR_MODES: SplitLabourMode[] = ['full', 'half', 'advance'];
@@ -120,23 +134,23 @@ export function MuddyHandsVoiceModal({
     insets.top,
     Platform.OS === 'android' ? (StatusBar.currentHeight ?? 0) : 0
   );
-  const { voiceLocale, setVoiceLocale, priorityLang } = useActiveLanguage();
+  const { vaaniLang, setVoiceLocale } = useActiveLanguage();
   useStopVoiceOnHide(visible);
 
-  const voiceLocaleOptions = useMemo<{ locale: VoiceSpeechLocale; label: string }[]>(
-    () =>
-      getOrderedVoiceLocales(priorityLang, { pinStateFirst: true }).map(loc => ({
-        locale: loc,
-        label: LANGUAGE_META_BY_LOCALE[loc]?.shortBadge ?? loc,
-      })),
-    [priorityLang]
-  );
+  const [voiceLang, setVoiceLang] = useSyncedVoiceLang(vaaniLang);
+  const activeSttLocale = resolveSttLocale(voiceLang);
+  const voiceLangRef = useRef<VaaniLang>(voiceLang);
+  useEffect(() => {
+    voiceLangRef.current = voiceLang;
+  }, [voiceLang]);
 
   const [transcript, setTranscript] = useState('');
   const [drafts, setDrafts] = useState<SplitDraftAction[]>([]);
   const [saving, setSaving] = useState(false);
   const [modalError, setModalError] = useState('');
   const [toastMsg, setToastMsg] = useState('');
+  const [isListeningMain, setIsListeningMain] = useState(false);
+  const [mainVoiceError, setMainVoiceError] = useState<string | null>(null);
   const [fieldVoiceStatus, setFieldVoiceStatus] = useState<{
     isListening: boolean;
     listeningLabel: string;
@@ -145,6 +159,11 @@ export function MuddyHandsVoiceModal({
 
   const scrollRef = useRef<ScrollView>(null);
   const [pulse] = useState(() => new Animated.Value(1));
+  const baseTranscriptRef = useRef('');
+  const transcriptRef = useRef(transcript);
+  useEffect(() => {
+    transcriptRef.current = transcript;
+  }, [transcript]);
 
   const farmCropNames = useMemo(
     () => (crops ?? []).map(c => c.cropName).filter(Boolean),
@@ -172,22 +191,87 @@ export function MuddyHandsVoiceModal({
     (next: string) => {
       setTranscript(next);
       setModalError('');
+      setMainVoiceError(null);
       runParse(next);
     },
     [runParse]
   );
 
-  const mainVoice = useVoiceInput({
-    locale: voiceLocale,
-    value: transcript,
-    onChangeText: handleTranscriptChange,
-    t,
-  });
-
-  const startListeningRef = useRef(mainVoice.startListening);
+  const handleTranscriptChangeRef = useRef(handleTranscriptChange);
   useEffect(() => {
-    startListeningRef.current = mainVoice.startListening;
-  }, [mainVoice.startListening]);
+    handleTranscriptChangeRef.current = handleTranscriptChange;
+  }, [handleTranscriptChange]);
+
+  const stopMainListening = useCallback(() => {
+    stopVoiceListening('muddy_hands_voice');
+    setIsListeningMain(false);
+  }, []);
+
+  const startMainListening = useCallback(async () => {
+    unlockWebAudio();
+    setMainVoiceError(null);
+    setModalError('');
+    baseTranscriptRef.current = transcriptRef.current;
+    setIsListeningMain(true);
+    await startVoiceListening(
+      voiceLangRef.current,
+      (spoken, isFinal) => {
+        const merged = mergeDictatedText(baseTranscriptRef.current, spoken, 'space');
+        handleTranscriptChangeRef.current(merged);
+        if (isFinal) {
+          setIsListeningMain(false);
+        }
+      },
+      () => {
+        setIsListeningMain(false);
+      },
+      (err) => {
+        setIsListeningMain(false);
+        if (err) setMainVoiceError(err);
+      },
+      { ownerId: 'muddy_hands_voice' }
+    );
+  }, []);
+
+  const toggleMainListening = useCallback(async () => {
+    unlockWebAudio();
+    if (isListeningMain) {
+      stopMainListening();
+    } else {
+      await startMainListening();
+    }
+  }, [isListeningMain, startMainListening, stopMainListening]);
+
+  const handleSelectVoiceLang = useCallback(
+    (next: VaaniLang) => {
+      unlockWebAudio();
+      if (isListeningMain) {
+        stopMainListening();
+      }
+      setVoiceLang(next);
+      setVoiceLocale(resolveSttLocale(next) as VoiceSpeechLocale);
+    },
+    [isListeningMain, setVoiceLang, setVoiceLocale, stopMainListening]
+  );
+
+  useEffect(() => {
+    if (!visible) {
+      stopAllVoiceActivity('muddy_hands_voice');
+      return;
+    }
+    const unreg = registerVoiceOwnerYield('muddy_hands_voice', () => {
+      setIsListeningMain(false);
+    });
+    return () => {
+      unreg();
+      stopAllVoiceActivity('muddy_hands_voice');
+    };
+  }, [visible]);
+
+  const startListeningRef = useRef(startMainListening);
+  useEffect(() => {
+    startListeningRef.current = startMainListening;
+  }, [startMainListening]);
 
   const autoStartFiredRef = useRef(false);
   useEffect(() => {
@@ -206,7 +290,7 @@ export function MuddyHandsVoiceModal({
   }, [visible, autoStartListening]);
 
   useEffect(() => {
-    if (!mainVoice.isListening) {
+    if (!isListeningMain) {
       pulse.stopAnimation();
       pulse.setValue(1);
       return;
@@ -230,13 +314,14 @@ export function MuddyHandsVoiceModal({
       anim.stop();
       pulse.setValue(1);
     };
-  }, [mainVoice.isListening, pulse]);
+  }, [isListeningMain, pulse]);
 
   const [prevVisible, setPrevVisible] = useState(visible);
   if (visible !== prevVisible) {
     setPrevVisible(visible);
     if (visible) {
       setModalError('');
+      setMainVoiceError(null);
       setToastMsg('');
     }
   }
@@ -249,19 +334,22 @@ export function MuddyHandsVoiceModal({
   }, []);
 
   const exampleSentence = useMemo(() => {
-    if (voiceLocale === 'kn-IN') return t.muddyExampleKn;
-    if (voiceLocale === 'hi-IN') return t.muddyExampleHi;
-    if (voiceLocale === 'te-IN') {
+    if (voiceLang === 'kn-IN') return t.muddyExampleKn;
+    if (voiceLang === 'kn-en') {
+      return 'Ramesh ge 500 rs coolie kotte, tomato ge neem spray maadide, fertilizer 1200 rs';
+    }
+    if (voiceLang === 'hi-IN') return t.muddyExampleHi;
+    if (voiceLang === 'te-IN') {
       return 'రమేష్ కు 500 రూపాయలు కూలి ఇచ్చాను మరియు టమాటా కు స్ప్రే చేశాను మరియు ఎరువులు 1200 రూపాయలు';
     }
-    if (voiceLocale === 'ta-IN') {
+    if (voiceLang === 'ta-IN') {
       return 'ரமேஷுக்கு 500 ரூபாய் கூலி கொடுத்தேன் மற்றும் தக்காளிக்கு மருந்து தெளித்தேன் மற்றும் உரம் 1200 ரூபாய்';
     }
-    if (voiceLocale === 'ml-IN') {
+    if (voiceLang === 'ml-IN') {
       return 'രമേശിന് 500 രൂപ കൂലി കൊടുത്തു കൂടാതെ തക്കാളിക്ക് മരുന്ന് തളിച്ചു കൂടാതെ വളം 1200 രൂപ';
     }
     return t.muddyExampleEn;
-  }, [voiceLocale, t.muddyExampleEn, t.muddyExampleHi, t.muddyExampleKn]);
+  }, [voiceLang, t.muddyExampleEn, t.muddyExampleHi, t.muddyExampleKn]);
 
   function kindLabel(kind: SplitActionKind): string {
     if (kind === 'labour') return t.muddyKindLabour;
@@ -475,7 +563,16 @@ export function MuddyHandsVoiceModal({
 
       setTranscript('');
       setDrafts([]);
-      showToast(t.muddySavedAllToast.replace('{count}', String(savedCount)));
+      const savedMsg = t.muddySavedAllToast.replace('{count}', String(savedCount));
+      showToast(savedMsg);
+      const targetLang = voiceLangRef.current;
+      speakText(
+        formatTextForSpeech(savedMsg, targetLang),
+        targetLang,
+        undefined,
+        VAANI_RATE_NORMAL,
+        'muddy_hands_voice'
+      );
       scrollRef.current?.scrollTo({ y: 0, animated: true });
     } catch (err) {
       const msg = err instanceof Error && err.message ? err.message : t.farmOpsSaveError;
@@ -491,7 +588,8 @@ export function MuddyHandsVoiceModal({
       visible={visible}
       animationType="slide"
       onRequestClose={() => {
-        if (mainVoice.isListening) mainVoice.stopListening();
+        stopAllVoiceActivity('muddy_hands_voice');
+        setIsListeningMain(false);
         onClose();
       }}
     >
@@ -502,7 +600,8 @@ export function MuddyHandsVoiceModal({
         <View style={[styles.header, { paddingTop: topInset + 10 }]}>
           <TouchableOpacity
             onPress={() => {
-              if (mainVoice.isListening) mainVoice.stopListening();
+              stopAllVoiceActivity('muddy_hands_voice');
+              setIsListeningMain(false);
               onClose();
             }}
             style={styles.headerIconBtn}
@@ -520,7 +619,7 @@ export function MuddyHandsVoiceModal({
           </View>
           <View style={styles.headerBadge}>
             <Ionicons name="mic" size={14} color="#fff" />
-            <Text style={styles.headerBadgeText}>{mainVoice.languageBadge}</Text>
+            <Text style={styles.headerBadgeText}>{getVoiceLangLabel(voiceLang)}</Text>
           </View>
         </View>
 
@@ -531,16 +630,16 @@ export function MuddyHandsVoiceModal({
           </View>
         ) : null}
 
-        {modalError || mainVoice.errorMessage || fieldVoiceStatus.errorMessage ? (
+        {modalError || mainVoiceError || fieldVoiceStatus.errorMessage ? (
           <View style={styles.errorBar}>
             <Ionicons name="alert-circle" size={17} color="#991b1b" />
             <Text style={styles.errorBarText}>
-              {modalError || mainVoice.errorMessage || fieldVoiceStatus.errorMessage}
+              {modalError || mainVoiceError || fieldVoiceStatus.errorMessage}
             </Text>
             <TouchableOpacity
               onPress={() => {
                 setModalError('');
-                mainVoice.clearError();
+                setMainVoiceError(null);
               }}
               hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
             >
@@ -565,56 +664,36 @@ export function MuddyHandsVoiceModal({
           ]}
           keyboardShouldPersistTaps="handled"
         >
-          {/* Voice Hero Card: Independent Language Pill Bar + Big Muddy-Hands Mic Button */}
+          {/* Voice Hero Card: 7-Language PortableHorizontalBar + Big Muddy-Hands Mic Button */}
           <View style={styles.heroCard}>
             <Text style={styles.langBarLabel}>{t.muddySelectVoiceLang}</Text>
-            <View style={styles.langPillBar}>
-              {voiceLocaleOptions.map(opt => {
-                const active = voiceLocale === opt.locale;
-                return (
-                  <TouchableOpacity
-                    key={opt.locale}
-                    onPress={() => {
-                      if (mainVoice.isListening) mainVoice.stopListening();
-                      setVoiceLocale(opt.locale);
-                    }}
-                    style={[styles.langPillBtn, active && styles.langPillBtnActive]}
-                    activeOpacity={0.85}
-                  >
-                    <Ionicons
-                      name={active ? 'checkmark-circle' : 'language-outline'}
-                      size={16}
-                      color={active ? '#fff' : GREEN}
-                    />
-                    <Text style={[styles.langPillText, active && styles.langPillTextActive]}>
-                      {opt.label}
-                    </Text>
-                  </TouchableOpacity>
-                );
-              })}
-            </View>
+            <VoiceLanguageBar
+              selectedLang={voiceLang}
+              onSelectLang={handleSelectVoiceLang}
+              accessibilityLabel={t.muddySelectVoiceLang}
+            />
 
             <TouchableOpacity
-              onPress={() => void mainVoice.toggleListening()}
+              onPress={() => void toggleMainListening()}
               activeOpacity={0.85}
               style={[
                 styles.bigMicBtn,
-                mainVoice.isListening && styles.bigMicBtnListening,
+                isListeningMain && styles.bigMicBtnListening,
               ]}
               accessibilityRole="button"
               accessibilityLabel={
-                mainVoice.isListening ? t.muddyListeningStop : t.muddyTapToSpeak
+                isListeningMain ? t.muddyListeningStop : t.muddyTapToSpeak
               }
             >
               <Animated.View
                 style={[
                   styles.bigMicCircle,
-                  mainVoice.isListening && styles.bigMicCircleListening,
-                  { opacity: mainVoice.isListening ? pulse : 1 },
+                  isListeningMain && styles.bigMicCircleListening,
+                  { opacity: isListeningMain ? pulse : 1 },
                 ]}
               >
                 <Ionicons
-                  name={mainVoice.isListening ? 'mic' : 'mic-outline'}
+                  name={isListeningMain ? 'mic' : 'mic-outline'}
                   size={34}
                   color="#fff"
                 />
@@ -622,14 +701,14 @@ export function MuddyHandsVoiceModal({
               <Text
                 style={[
                   styles.bigMicTitle,
-                  mainVoice.isListening && { color: '#991b1b' },
+                  isListeningMain && { color: '#991b1b' },
                 ]}
               >
-                {mainVoice.isListening ? t.muddyListeningStop : t.muddyTapToSpeak}
+                {isListeningMain ? t.muddyListeningStop : t.muddyTapToSpeak}
               </Text>
               <Text style={styles.bigMicHint}>
-                {mainVoice.isListening
-                  ? mainVoice.listeningLabel
+                {isListeningMain
+                  ? `${t.voiceListening} (${activeSttLocale})`
                   : t.muddySpeakOneSentenceHint}
               </Text>
             </TouchableOpacity>

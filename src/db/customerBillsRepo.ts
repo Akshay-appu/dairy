@@ -7,7 +7,7 @@ export type CustomerBillStatus = 'pending' | 'paid' | 'cancelled';
 export type BillDiscountType = 'none' | 'percent' | 'flat';
 export type BillPaymentMode = 'paid' | 'partial' | 'udhaar';
 export type BillContainerType = 'gunny_bag' | 'crate';
-export type BillPaymentMethod = 'cash' | 'upi';
+export type BillPaymentMethod = 'cash' | 'upi' | 'split';
 export type BillPricingTier = PricingTier;
 
 export type CustomerBillItem = {
@@ -77,8 +77,12 @@ export type CustomerBill = {
   containerReturnBy: string | null;
   containerReturnedQty: number;
   containerRefundedAmount: number;
-  // Cash vs UPI collection & Retail vs Wholesale pricing tier (V12)
+  // Cash vs UPI vs Split Cash+UPI collection & Retail vs Wholesale pricing tier (V12)
   paymentMethod: BillPaymentMethod;
+  /** Hydrated cash portion collected on this bill (exact split cash or full paidAmount for cash). */
+  cashPaidAmount: number;
+  /** Hydrated UPI portion collected on this bill (exact split UPI or full paidAmount for upi). */
+  upiPaidAmount: number;
   pricingTier: BillPricingTier;
   // Optional customer WhatsApp phone number (V13)
   customerPhone: string | null;
@@ -108,6 +112,8 @@ export type CustomerBillInput = {
   containerReturnedQty?: number;
   containerRefundedAmount?: number;
   paymentMethod?: BillPaymentMethod;
+  cashPaidAmount?: number;
+  upiPaidAmount?: number;
   pricingTier?: BillPricingTier;
   walletUsed?: number;
   walletCredited?: number;
@@ -118,7 +124,69 @@ function round2(val: number): number {
 }
 
 export function normalizePaymentMethod(raw: unknown): BillPaymentMethod {
-  return raw === 'upi' ? 'upi' : 'cash';
+  if (raw === 'upi') return 'upi';
+  if (raw === 'split') return 'split';
+  if (typeof raw === 'string' && raw.startsWith('split:')) return 'split';
+  return 'cash';
+}
+
+export function encodePaymentMethodColumn(
+  method: BillPaymentMethod,
+  cashPaid?: number,
+  upiPaid?: number
+): string {
+  if (method === 'split') {
+    const safeCash = round2(Math.max(0, Number(cashPaid) || 0));
+    const safeUpi = round2(Math.max(0, Number(upiPaid) || 0));
+    return `split:${safeCash.toFixed(2)}:${safeUpi.toFixed(2)}`;
+  }
+  return method === 'upi' ? 'upi' : 'cash';
+}
+
+export function parseStoredPaymentMethod(
+  raw: unknown,
+  paidAmount: number
+): {
+  paymentMethod: BillPaymentMethod;
+  cashPaidAmount: number;
+  upiPaidAmount: number;
+} {
+  const safePaid = round2(Math.max(0, Number(paidAmount) || 0));
+  if (typeof raw === 'string' && raw.startsWith('split:')) {
+    const parts = raw.split(':');
+    const parsedCash = Number(parts[1]);
+    const parsedUpi = Number(parts[2]);
+    const cashPaidAmount = Number.isFinite(parsedCash)
+      ? round2(Math.min(safePaid, Math.max(0, parsedCash)))
+      : 0;
+    const upiPaidAmount = Number.isFinite(parsedUpi)
+      ? round2(Math.max(0, parsedUpi))
+      : round2(Math.max(0, safePaid - cashPaidAmount));
+    return {
+      paymentMethod: 'split',
+      cashPaidAmount,
+      upiPaidAmount,
+    };
+  }
+  if (raw === 'split') {
+    return {
+      paymentMethod: 'split',
+      cashPaidAmount: 0,
+      upiPaidAmount: safePaid,
+    };
+  }
+  if (raw === 'upi') {
+    return {
+      paymentMethod: 'upi',
+      cashPaidAmount: 0,
+      upiPaidAmount: safePaid,
+    };
+  }
+  return {
+    paymentMethod: 'cash',
+    cashPaidAmount: safePaid,
+    upiPaidAmount: 0,
+  };
 }
 
 export function normalizePricingTier(raw: unknown): BillPricingTier {
@@ -194,6 +262,8 @@ function hydrateRow(row: CustomerBillRow): CustomerBill {
         ? 0
         : round2(Math.max(0, totalAmount - paidAmount));
 
+  const parsedPayment = parseStoredPaymentMethod(row.paymentMethod, paidAmount);
+
   return {
     id: row.id,
     workspaceId: row.workspaceId,
@@ -218,7 +288,9 @@ function hydrateRow(row: CustomerBillRow): CustomerBill {
     containerReturnBy: row.containerReturnBy?.trim() || null,
     containerReturnedQty,
     containerRefundedAmount,
-    paymentMethod: normalizePaymentMethod(row.paymentMethod),
+    paymentMethod: parsedPayment.paymentMethod,
+    cashPaidAmount: parsedPayment.cashPaidAmount,
+    upiPaidAmount: parsedPayment.upiPaidAmount,
     pricingTier: normalizePricingTier(row.pricingTier),
     customerPhone: row.customerPhone?.trim() || null,
     walletUsed: round2(Math.max(0, Number(row.walletUsed) || 0)),
@@ -304,6 +376,27 @@ export async function createCustomerBill(
       ? round2(Math.max(0, input.balanceDue))
       : round2(Math.max(0, totalAmount - paidAmount));
   const paymentMethod = normalizePaymentMethod(input.paymentMethod);
+  const cashPaidAmount =
+    paymentMethod === 'split'
+      ? round2(Math.min(paidAmount, Math.max(0, input.cashPaidAmount ?? 0)))
+      : paymentMethod === 'cash'
+        ? paidAmount
+        : 0;
+  const upiPaidAmount =
+    paymentMethod === 'split'
+      ? round2(
+          input.upiPaidAmount != null
+            ? Math.max(0, input.upiPaidAmount)
+            : Math.max(0, paidAmount - cashPaidAmount)
+        )
+      : paymentMethod === 'upi'
+        ? paidAmount
+        : 0;
+  const storedPaymentMethod = encodePaymentMethodColumn(
+    paymentMethod,
+    cashPaidAmount,
+    upiPaidAmount
+  );
   const pricingTier = normalizePricingTier(input.pricingTier);
   const walletUsed = round2(Math.max(0, input.walletUsed ?? 0));
   const walletCredited = round2(Math.max(0, input.walletCredited ?? 0));
@@ -338,7 +431,7 @@ export async function createCustomerBill(
     containerReturnBy,
     containerReturnedQty,
     containerRefundedAmount,
-    paymentMethod,
+    storedPaymentMethod,
     pricingTier,
     cleanPhone,
     walletUsed,
@@ -371,6 +464,8 @@ export async function createCustomerBill(
     containerReturnedQty,
     containerRefundedAmount,
     paymentMethod,
+    cashPaidAmount,
+    upiPaidAmount,
     pricingTier,
     customerPhone: cleanPhone,
     walletUsed,
@@ -405,6 +500,33 @@ export async function updateCustomerBillStatus(
   await db.runAsync(
     'UPDATE customer_bills SET status = ? WHERE id = ? AND workspaceId = ?',
     status,
+    billId,
+    workspaceId
+  );
+  notifyDataChanged('bills');
+}
+
+/**
+ * Updates a bill's payment method & Cash/UPI split breakdown without schema changes.
+ */
+export async function updateCustomerBillPaymentBreakdown(
+  db: SQLite.SQLiteDatabase,
+  billId: number,
+  breakdown: {
+    paymentMethod: BillPaymentMethod;
+    cashPaidAmount: number;
+    upiPaidAmount: number;
+  },
+  workspaceId: string = 'default'
+): Promise<void> {
+  const encoded = encodePaymentMethodColumn(
+    breakdown.paymentMethod,
+    breakdown.cashPaidAmount,
+    breakdown.upiPaidAmount
+  );
+  await db.runAsync(
+    'UPDATE customer_bills SET paymentMethod = ? WHERE id = ? AND workspaceId = ?',
+    encoded,
     billId,
     workspaceId
   );
@@ -677,7 +799,23 @@ export async function getDailyGallaSummary(
     const produceCollected = Math.max(0, bill.paidAmount - depositCollected);
 
     if (bill.paidAmount > 0) {
-      if (bill.paymentMethod === 'upi') {
+      if (bill.paymentMethod === 'split') {
+        const splitCashTotal = round2(Math.min(bill.paidAmount, Math.max(0, bill.cashPaidAmount)));
+        const splitUpiTotal = round2(Math.max(0, bill.paidAmount - splitCashTotal));
+        const cashDep = Math.min(splitCashTotal, depositCollected);
+        const cashProduce = Math.max(0, splitCashTotal - cashDep);
+        const upiDep = Math.max(0, depositCollected - cashDep);
+        const upiProduce = Math.max(0, splitUpiTotal - upiDep);
+        if (splitCashTotal > 0) {
+          summary.cashCollected += cashProduce;
+          summary.cashDepositsHeld += cashDep;
+          summary.cashBillsCount += 1;
+        }
+        if (splitUpiTotal > 0) {
+          summary.upiCollected += upiProduce;
+          summary.upiBillsCount += 1;
+        }
+      } else if (bill.paymentMethod === 'upi') {
         summary.upiCollected += produceCollected;
         summary.upiBillsCount += 1;
       } else {

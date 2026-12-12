@@ -30,12 +30,18 @@ import { FreshStockShareModal } from '../components/FreshStockShareModal';
 import { GallaSummaryModal } from '../components/GallaSummaryModal';
 import { OwnerLockModal } from '../components/OwnerLockModal';
 import { PortableHorizontalBar } from '../components/PortableHorizontalBar';
+import {
+  mergeDictatedText,
+  useSyncedVoiceLang,
+  VoiceLanguageBar,
+} from '../components/VoiceLanguageBar';
 import { getRateBookUnitLabel, RateBookModal } from '../components/RateBookModal';
 import {
   createCustomerBill,
   listCustomerBills,
   recordContainerReturn,
   recordUdhaarPayment,
+  updateCustomerBillPaymentBreakdown,
   updateCustomerBillStatus,
   type BillContainerType,
   type BillDiscountType,
@@ -59,7 +65,7 @@ import {
 import type { FarmProfile } from '../db/schema';
 import { useStopVoiceOnHide } from '../hooks/useVoiceInput';
 import type { Copy, Language } from '../i18n/copy';
-import { useActiveLanguage } from '../i18n/LanguageContext';
+import { useActiveLanguage, type VoiceSpeechLocale } from '../i18n/LanguageContext';
 import { getSpeechLocale } from '../i18n/languageUtils';
 import { quickVegetableNames } from '../i18n/vocab';
 import { normalizeWhatsAppPhone } from '../services/billPdf';
@@ -70,9 +76,16 @@ import {
   lookupIndianPincode,
   type IndianPincodeInfo,
 } from '../services/pincodeService';
+import {
+  buildSplitPaymentSpeech,
+  computeSplitUpiAmounts,
+  getUpiUiStrings,
+  SPLIT_CASH_PRESETS,
+} from '../services/upiService';
 import { shared } from '../styles/shared';
 import { DANGER, GREEN, INK, LIGHT_GREEN, MUTED } from '../theme';
 import {
+  extractSpokenPrice,
   formatReturnDeadlineDisplay,
   formatReturnDeadlinePreset,
   isReturnDeadlineOverdue,
@@ -107,6 +120,8 @@ import { formatTextForSpeech } from '../vaani/ttsFormatter';
 import type { VaaniLang } from '../vaani/types';
 import {
   registerVoiceOwnerYield,
+  resolveSttLocale,
+  resolveTtsLocale,
   speakText,
   startVoiceListening,
   stopAllVoiceActivity,
@@ -204,8 +219,16 @@ export function QuickBillModal({
     insets.top,
     Platform.OS === 'android' ? (StatusBar.currentHeight ?? 0) : 0
   );
-  const { vaaniLang } = useActiveLanguage();
+  const { vaaniLang, setVoiceLocale } = useActiveLanguage();
+  const [voiceLang, setVoiceLang] = useSyncedVoiceLang(vaaniLang);
+  const voiceLangRef = useRef<VaaniLang>(voiceLang);
+  useEffect(() => {
+    voiceLangRef.current = voiceLang;
+  }, [voiceLang]);
+  const activeSttLocale = resolveSttLocale(voiceLang);
+  const activeTtsLocale = resolveTtsLocale(voiceLang);
   const slipUi = getReadySlipUiStrings(vaaniLang);
+  const upiUi = getUpiUiStrings(vaaniLang);
   const measureUi = getItemMeasureUiStrings(vaaniLang);
   const pinUi = getPincodeUiStrings(vaaniLang);
   const locale = getSpeechLocale(language);
@@ -238,10 +261,17 @@ export function QuickBillModal({
     formatReturnDeadlinePreset('tomorrow')
   );
 
-  // Payment Mode (Full Paid / Partial Pay / Full Udhaar) & Method (Cash / UPI)
+  // Payment Mode (Full Paid / Partial Pay / Full Udhaar) & Method (Cash / UPI / Cash+UPI Split)
   const [paymentMode, setPaymentMode] = useState<BillPaymentMode>('paid');
   const [paymentMethod, setPaymentMethod] = useState<BillPaymentMethod>('cash');
   const [paidNowText, setPaidNowText] = useState('');
+  const [splitCashReceivedText, setSplitCashReceivedText] = useState('');
+  const [activeBillSplitCash, setActiveBillSplitCash] = useState(0);
+  const [listeningSplitCash, setListeningSplitCash] = useState(false);
+  const [splitCashInterim, setSplitCashInterim] = useState('');
+  const [speakingSplitQuick, setSpeakingSplitQuick] = useState(false);
+  const splitCashTranscriptRef = useRef('');
+  const splitCashProcessedRef = useRef(false);
 
   // Customer Wallet & Loose Change ("Chillar") state
   const [customerWallet, setCustomerWallet] = useState<CustomerWallet | null>(null);
@@ -288,11 +318,13 @@ export function QuickBillModal({
   // Voice Ready-Slip state (1-breath voice list, Customer Counter Mode, Wholesaler Load Mode)
   const [slipListening, setSlipListening] = useState(false);
   const [slipInterimText, setSlipInterimText] = useState('');
+  const [slipVoiceDraft, setSlipVoiceDraft] = useState('');
   const [slipVoiceError, setSlipVoiceError] = useState('');
   const [showReadySlipOverlay, setShowReadySlipOverlay] = useState(false);
   const [packingSlipNoPrices, setPackingSlipNoPrices] = useState(false);
   const [checkedSlipKeys, setCheckedSlipKeys] = useState<Record<string, boolean>>({});
   const [slipSpeaking, setSlipSpeaking] = useState(false);
+  const slipBaseTextRef = useRef('');
   const [showLoadSlipOverlay, setShowLoadSlipOverlay] = useState(false);
   const [loadSlipInput, setLoadSlipInput] = useState('');
   const [loadSlipError, setLoadSlipError] = useState('');
@@ -371,6 +403,9 @@ export function QuickBillModal({
       setSlipSpeaking(false);
       setListeningMeasureRowKey(null);
       setMeasureInterimText('');
+      setListeningSplitCash(false);
+      setSplitCashInterim('');
+      setSpeakingSplitQuick(false);
     });
     return () => {
       unreg();
@@ -516,6 +551,14 @@ export function QuickBillModal({
 
   const balanceDueNow = round2(Math.max(0, totalPayableNow - paidAmountNow));
 
+  const quickSplitBaseAmount = paymentMode === 'partial' ? paidAmountNow : totalPayableNow;
+  const quickSplitCashNum =
+    paymentMethod === 'split' ? Math.max(0, parseAmount(splitCashReceivedText) ?? 0) : 0;
+  const quickSplitCalc = useMemo(
+    () => computeSplitUpiAmounts(quickSplitBaseAmount, quickSplitCashNum),
+    [quickSplitBaseAmount, quickSplitCashNum]
+  );
+
   // Recent bills filtered tabs
   const pendingDueBills = useMemo(
     () => recentBills.filter(b => b.status !== 'cancelled' && b.balanceDue > 0),
@@ -553,6 +596,11 @@ export function QuickBillModal({
     setPaymentMode('paid');
     setPaymentMethod('cash');
     setPaidNowText('');
+    setSplitCashReceivedText('');
+    setActiveBillSplitCash(0);
+    setListeningSplitCash(false);
+    setSplitCashInterim('');
+    setSpeakingSplitQuick(false);
     setCustomerWallet(null);
     setApplyWallet(false);
     setChillarPreset(null);
@@ -653,17 +701,17 @@ export function QuickBillModal({
     measureProcessedRef.current = false;
     setListeningMeasureRowKey(row.key);
     setMeasureInterimText('');
-    const targetLang = row.measureLang ?? vaaniLang;
+    const targetLang = row.measureLang ?? voiceLangRef.current;
     await startVoiceListening(
       targetLang,
       (transcript, isFinal) => {
         measureTranscriptRef.current = transcript;
         setMeasureInterimText(transcript);
+        applySpokenRowMeasure(row.key, transcript);
         if (isFinal && !measureProcessedRef.current) {
           measureProcessedRef.current = true;
           setListeningMeasureRowKey(null);
           setMeasureInterimText('');
-          applySpokenRowMeasure(row.key, transcript);
         }
       },
       () => {
@@ -841,40 +889,146 @@ export function QuickBillModal({
     [customerName, setCustomerName, setRows, vaaniLang]
   );
 
-  const commitSpokenReadySlip = useCallback(
-    (rawTranscript: string) => {
-      const clean = rawTranscript.trim();
-      if (!clean) return;
-      const parsed = parseReadySlipText(clean, vaaniLang, rateBookItems, pricingTier);
-      if (parsed.items.length === 0) {
-        setSlipVoiceError(slipUi.voiceNoItemsToast);
-        return;
-      }
-      setSlipVoiceError('');
-      applyParsedReadySlipItems(parsed.items, {
-        replaceEmptyOnly: true,
-        parsedCustomerName: parsed.customerName,
-      });
-      setToastMessage(
-        slipUi.voiceAddedToast.replace('{count}', String(parsed.items.length))
-      );
-    },
-    [
-      applyParsedReadySlipItems,
-      pricingTier,
-      rateBookItems,
-      slipUi.voiceAddedToast,
-      slipUi.voiceNoItemsToast,
-      vaaniLang,
-    ]
-  );
+  const commitSpokenReadySlip = (rawTranscript: string, langOverride?: VaaniLang) => {
+    const clean = rawTranscript.trim();
+    if (!clean) return;
+    const targetLang = langOverride ?? voiceLangRef.current;
+    const parsed = parseReadySlipText(clean, targetLang, rateBookItems, pricingTier);
+    if (parsed.items.length === 0) {
+      setSlipVoiceError(slipUi.voiceNoItemsToast);
+      return;
+    }
+    setSlipVoiceError('');
+    setSlipVoiceDraft('');
+    applyParsedReadySlipItems(parsed.items, {
+      replaceEmptyOnly: true,
+      parsedCustomerName: parsed.customerName,
+    });
+    setToastMessage(
+      slipUi.voiceAddedToast.replace('{count}', String(parsed.items.length))
+    );
+    const feedbackText = formatTextForSpeech(
+      buildReadySlipSpeechText(parsed.customerName ?? '', parsed.items, false, targetLang),
+      targetLang
+    );
+    setSlipSpeaking(true);
+    speakText(
+      feedbackText,
+      targetLang,
+      () => {
+        setSlipSpeaking(false);
+      },
+      VAANI_RATE_NORMAL,
+      'quick_bill'
+    );
+  };
 
-  const vaaniLangRef = useRef(vaaniLang);
   const commitSpokenReadySlipRef = useRef(commitSpokenReadySlip);
   useEffect(() => {
-    vaaniLangRef.current = vaaniLang;
     commitSpokenReadySlipRef.current = commitSpokenReadySlip;
-  }, [commitSpokenReadySlip, vaaniLang]);
+  });
+
+  const handleSelectVoiceLang = (next: VaaniLang) => {
+    unlockWebAudio();
+    if (slipListening || listeningMeasureRowKey || listeningSplitCash) {
+      stopVoiceListening('quick_bill');
+      setSlipListening(false);
+      setSlipInterimText('');
+      setListeningMeasureRowKey(null);
+      setMeasureInterimText('');
+      setListeningSplitCash(false);
+      setSplitCashInterim('');
+    }
+    if (slipSpeaking || speakingSplitQuick) {
+      stopSpeaking('quick_bill');
+      setSlipSpeaking(false);
+      setSpeakingSplitQuick(false);
+    }
+    setVoiceLang(next);
+    setVoiceLocale(resolveSttLocale(next) as VoiceSpeechLocale);
+  };
+
+  const handleToggleSplitCashMic = async () => {
+    unlockWebAudio();
+    if (listeningSplitCash) {
+      stopVoiceListening('quick_bill');
+      setListeningSplitCash(false);
+      setSplitCashInterim('');
+      if (!splitCashProcessedRef.current && splitCashTranscriptRef.current.trim()) {
+        splitCashProcessedRef.current = true;
+        const extracted = extractSpokenPrice(splitCashTranscriptRef.current);
+        if (extracted) setSplitCashReceivedText(extracted);
+      }
+      return;
+    }
+    if (slipSpeaking || speakingSplitQuick) {
+      stopSpeaking('quick_bill');
+      setSlipSpeaking(false);
+      setSpeakingSplitQuick(false);
+    }
+    setSlipListening(false);
+    setListeningMeasureRowKey(null);
+    splitCashTranscriptRef.current = '';
+    splitCashProcessedRef.current = false;
+    setSplitCashInterim('');
+    setListeningSplitCash(true);
+    await startVoiceListening(
+      voiceLangRef.current,
+      (transcript, isFinal) => {
+        splitCashTranscriptRef.current = transcript;
+        setSplitCashInterim(transcript);
+        const extracted = extractSpokenPrice(transcript);
+        if (extracted) setSplitCashReceivedText(extracted);
+        if (isFinal && !splitCashProcessedRef.current) {
+          splitCashProcessedRef.current = true;
+          setListeningSplitCash(false);
+          setSplitCashInterim('');
+        }
+      },
+      () => {
+        setListeningSplitCash(false);
+        setSplitCashInterim('');
+        if (!splitCashProcessedRef.current && splitCashTranscriptRef.current.trim()) {
+          splitCashProcessedRef.current = true;
+          const extracted = extractSpokenPrice(splitCashTranscriptRef.current);
+          if (extracted) setSplitCashReceivedText(extracted);
+        }
+      },
+      (err) => {
+        setListeningSplitCash(false);
+        setSplitCashInterim('');
+        if (err) setValidationError(err);
+      },
+      { ownerId: 'quick_bill' }
+    );
+  };
+
+  const handleSpeakQuickSplit = () => {
+    unlockWebAudio();
+    if (speakingSplitQuick) {
+      stopSpeaking('quick_bill');
+      setSpeakingSplitQuick(false);
+      return;
+    }
+    if (listeningSplitCash) {
+      stopVoiceListening('quick_bill');
+      setListeningSplitCash(false);
+      setSplitCashInterim('');
+    }
+    const targetLang = voiceLangRef.current;
+    const rawSpeech = buildSplitPaymentSpeech(quickSplitCalc, targetLang);
+    const formatted = formatTextForSpeech(rawSpeech, targetLang);
+    setSpeakingSplitQuick(true);
+    speakText(
+      formatted,
+      targetLang,
+      () => {
+        setSpeakingSplitQuick(false);
+      },
+      VAANI_RATE_NORMAL,
+      'quick_bill'
+    );
+  };
 
   const handleToggleSpeakFullList = async () => {
     unlockWebAudio();
@@ -884,34 +1038,54 @@ export function QuickBillModal({
       setSlipListening(false);
       if (!slipProcessedRef.current && slipLatestTranscriptRef.current.trim()) {
         slipProcessedRef.current = true;
-        commitSpokenReadySlipRef.current(slipLatestTranscriptRef.current);
+        const merged = mergeDictatedText(
+          slipBaseTextRef.current,
+          slipLatestTranscriptRef.current,
+          'comma'
+        );
+        setSlipVoiceDraft(merged);
+        commitSpokenReadySlipRef.current(merged, voiceLangRef.current);
       }
       setSlipInterimText('');
       return;
     }
 
+    if (slipSpeaking) {
+      stopSpeaking('quick_bill');
+      setSlipSpeaking(false);
+    }
+    slipBaseTextRef.current = slipVoiceDraft;
     slipLatestTranscriptRef.current = '';
     slipProcessedRef.current = false;
     setSlipInterimText('');
     setSlipListening(true);
 
+    const chosenLang = voiceLangRef.current;
     await startVoiceListening(
-      vaaniLangRef.current,
+      chosenLang,
       (transcript, isFinal) => {
         slipLatestTranscriptRef.current = transcript;
-        setSlipInterimText(transcript);
+        const merged = mergeDictatedText(slipBaseTextRef.current, transcript, 'comma');
+        setSlipInterimText(merged);
+        setSlipVoiceDraft(merged);
         if (isFinal && !slipProcessedRef.current) {
           slipProcessedRef.current = true;
           setSlipListening(false);
           setSlipInterimText('');
-          commitSpokenReadySlipRef.current(transcript);
+          commitSpokenReadySlipRef.current(merged, chosenLang);
         }
       },
       () => {
         setSlipListening(false);
         if (!slipProcessedRef.current && slipLatestTranscriptRef.current.trim()) {
           slipProcessedRef.current = true;
-          commitSpokenReadySlipRef.current(slipLatestTranscriptRef.current);
+          const merged = mergeDictatedText(
+            slipBaseTextRef.current,
+            slipLatestTranscriptRef.current,
+            'comma'
+          );
+          setSlipVoiceDraft(merged);
+          commitSpokenReadySlipRef.current(merged, chosenLang);
         }
         setSlipInterimText('');
       },
@@ -963,17 +1137,18 @@ export function QuickBillModal({
       return;
     }
     if (readySlipPreviewItems.length === 0) return;
+    const targetLang = voiceLangRef.current;
     const rawSpeech = buildReadySlipSpeechText(
       customerName,
       readySlipPreviewItems,
       !packingSlipNoPrices,
-      vaaniLang
+      targetLang
     );
-    const formattedSpeech = formatTextForSpeech(rawSpeech, vaaniLang);
+    const formattedSpeech = formatTextForSpeech(rawSpeech, targetLang);
     setSlipSpeaking(true);
     speakText(
       formattedSpeech,
-      vaaniLang,
+      targetLang,
       () => {
         setSlipSpeaking(false);
       },
@@ -1074,6 +1249,27 @@ export function QuickBillModal({
           ? parseAmount(flatDiscountText) ?? 0
           : 0;
 
+    const resolvedPaymentMethod: BillPaymentMethod =
+      paymentMethod === 'split'
+        ? quickSplitCalc.isFullyCoveredByCash
+          ? 'cash'
+          : 'split'
+        : paymentMethod;
+    const resolvedCashPaidAmount =
+      resolvedPaymentMethod === 'split'
+        ? quickSplitCalc.appliedCashPaid
+        : resolvedPaymentMethod === 'cash'
+          ? paidAmountNow
+          : 0;
+    const resolvedUpiPaidAmount =
+      resolvedPaymentMethod === 'split'
+        ? quickSplitCalc.remainingUpiAmount
+        : resolvedPaymentMethod === 'upi'
+          ? paidAmountNow
+          : 0;
+    const initialModalSplitCash =
+      paymentMethod === 'split' ? quickSplitCalc.cashReceived : 0;
+
     if (!db) {
       const fallbackBill = buildFallbackBill({
         workspaceId,
@@ -1097,12 +1293,15 @@ export function QuickBillModal({
         containerReturnBy: containerQty > 0 ? containerReturnBy.trim() || null : null,
         containerReturnedQty: 0,
         containerRefundedAmount: 0,
-        paymentMethod,
+        paymentMethod: resolvedPaymentMethod,
+        cashPaidAmount: resolvedCashPaidAmount,
+        upiPaidAmount: resolvedUpiPaidAmount,
         pricingTier,
         walletUsed: walletUsedNow,
         walletCredited: walletCreditNow,
       });
       setActiveBillCustomerPhone(customerPhone.trim());
+      setActiveBillSplitCash(initialModalSplitCash);
       setActiveBillWalletAfter(
         walletUsedNow > 0 || walletCreditNow > 0 ? projectedWalletBalanceAfter : undefined
       );
@@ -1132,7 +1331,9 @@ export function QuickBillModal({
           containerDepositPerUnit,
           containerDepositTotal,
           containerReturnBy: containerQty > 0 ? containerReturnBy.trim() || null : null,
-          paymentMethod,
+          paymentMethod: resolvedPaymentMethod,
+          cashPaidAmount: resolvedCashPaidAmount,
+          upiPaidAmount: resolvedUpiPaidAmount,
           pricingTier,
           walletUsed: walletUsedNow,
           walletCredited: walletCreditNow,
@@ -1140,6 +1341,7 @@ export function QuickBillModal({
         workspaceId
       );
       setActiveBillCustomerPhone(customerPhone.trim());
+      setActiveBillSplitCash(initialModalSplitCash);
       setActiveBillWalletAfter(
         walletUsedNow > 0 || walletCreditNow > 0 ? projectedWalletBalanceAfter : undefined
       );
@@ -1156,6 +1358,18 @@ export function QuickBillModal({
     setUpdatingBillStatus(true);
     try {
       const hasRemainingDue = bill.balanceDue > 0 && bill.paymentMode !== 'paid';
+      if (db) {
+        await updateCustomerBillPaymentBreakdown(
+          db,
+          bill.id,
+          {
+            paymentMethod: bill.paymentMethod,
+            cashPaidAmount: bill.cashPaidAmount,
+            upiPaidAmount: bill.upiPaidAmount,
+          },
+          workspaceId
+        );
+      }
       if (db && !hasRemainingDue && bill.status !== 'paid') {
         await updateCustomerBillStatus(db, bill.id, 'paid', workspaceId);
       }
@@ -1714,6 +1928,11 @@ export function QuickBillModal({
                   <Ionicons name="sparkles-outline" size={14} color={GREEN} />
                   <Text style={styles.readySlipBarTitle}>{slipUi.barTitle}</Text>
                 </View>
+                <VoiceLanguageBar
+                  selectedLang={voiceLang}
+                  onSelectLang={handleSelectVoiceLang}
+                  accessibilityLabel="Select voice language for quick bill"
+                />
                 <View style={styles.readySlipActionsRow}>
                   <TouchableOpacity
                     onPress={() => void handleToggleSpeakFullList()}
@@ -1723,7 +1942,9 @@ export function QuickBillModal({
                     ]}
                     activeOpacity={0.85}
                     accessibilityRole="button"
-                    accessibilityLabel={slipListening ? slipUi.stopListeningBtn : slipUi.speakListBtn}
+                    accessibilityLabel={`${
+                      slipListening ? slipUi.stopListeningBtn : slipUi.speakListBtn
+                    } (${activeSttLocale})`}
                   >
                     <Ionicons
                       name={slipListening ? 'stop-circle' : 'mic-outline'}
@@ -1768,12 +1989,40 @@ export function QuickBillModal({
                   </TouchableOpacity>
                 </View>
 
+                {(slipListening || slipVoiceDraft.trim().length > 0) && (
+                  <View style={styles.slipDraftRow}>
+                    <TextInput
+                      value={slipVoiceDraft}
+                      onChangeText={setSlipVoiceDraft}
+                      placeholder={slipUi.listeningHint}
+                      placeholderTextColor="#94A3B8"
+                      style={[
+                        styles.slipDraftInput,
+                        slipListening && styles.slipDraftInputListening,
+                      ]}
+                    />
+                    {!slipListening && slipVoiceDraft.trim().length > 0 && (
+                      <TouchableOpacity
+                        onPress={() => commitSpokenReadySlip(slipVoiceDraft, voiceLang)}
+                        style={styles.slipDraftAddBtn}
+                        accessibilityRole="button"
+                        accessibilityLabel={t.addBillItemBtn}
+                      >
+                        <Ionicons name="add-outline" size={16} color="#FFFFFF" />
+                      </TouchableOpacity>
+                    )}
+                  </View>
+                )}
+
                 {slipListening && (
                   <View style={styles.slipListeningStrip}>
                     <View style={styles.listeningDot} />
                     <Text style={styles.slipListeningText} numberOfLines={2}>
                       {slipInterimText || slipUi.listeningHint}
                     </Text>
+                    <View style={styles.slipLocaleBadge}>
+                      <Text style={styles.slipLocaleText}>{activeSttLocale}</Text>
+                    </View>
                   </View>
                 )}
 
@@ -2447,6 +2696,205 @@ export function QuickBillModal({
                         {t.billPaymentMethodUpi}
                       </Text>
                     </TouchableOpacity>
+                    <TouchableOpacity
+                      onPress={() => setPaymentMethod('split')}
+                      style={[
+                        styles.methodChip,
+                        paymentMethod === 'split' && styles.methodChipSplitActive,
+                      ]}
+                    >
+                      <Ionicons
+                        name="swap-horizontal-outline"
+                        size={14}
+                        color={paymentMethod === 'split' ? '#FFFFFF' : '#1D4ED8'}
+                      />
+                      <Text
+                        style={[
+                          styles.methodChipText,
+                          paymentMethod === 'split' && styles.modeChipTextActive,
+                        ]}
+                      >
+                        {upiUi.splitPaymentOption}
+                      </Text>
+                    </TouchableOpacity>
+                  </View>
+                </View>
+              )}
+
+              {(paymentMode === 'paid' || paymentMode === 'partial') && paymentMethod === 'split' && (
+                <View style={styles.quickSplitCard}>
+                  <View style={styles.quickSplitHeader}>
+                    <View style={styles.quickSplitTitleWrap}>
+                      <Ionicons name="swap-horizontal-outline" size={14} color="#1D4ED8" />
+                      <Text style={styles.quickSplitTitle} numberOfLines={1}>
+                        {upiUi.splitCardTitle}
+                      </Text>
+                    </View>
+                    <TouchableOpacity
+                      onPress={handleSpeakQuickSplit}
+                      style={[
+                        styles.quickSplitSpeakBtn,
+                        speakingSplitQuick && styles.quickSplitSpeakBtnActive,
+                      ]}
+                      accessibilityRole="button"
+                      accessibilityLabel={`${
+                        speakingSplitQuick ? upiUi.splitStopSpeakBtn : upiUi.splitSpeakBtn
+                      } (${activeTtsLocale})`}
+                    >
+                      <Ionicons
+                        name={speakingSplitQuick ? 'stop-circle-outline' : 'volume-high-outline'}
+                        size={13}
+                        color={speakingSplitQuick ? '#FFFFFF' : '#1D4ED8'}
+                      />
+                      <Text
+                        style={[
+                          styles.quickSplitSpeakText,
+                          speakingSplitQuick && { color: '#FFFFFF' },
+                        ]}
+                        numberOfLines={1}
+                      >
+                        {speakingSplitQuick ? upiUi.splitStopSpeakBtn : upiUi.splitSpeakBtn}
+                      </Text>
+                    </TouchableOpacity>
+                  </View>
+
+                  <Text style={styles.miniFieldLabel}>{upiUi.splitCashReceivedLabel}</Text>
+                  <View
+                    style={[
+                      styles.quickSplitInputRow,
+                      listeningSplitCash && styles.quickSplitInputRowListening,
+                    ]}
+                  >
+                    <Text style={styles.rupeePrefix}>₹</Text>
+                    <TextInput
+                      value={splitCashReceivedText}
+                      onChangeText={(v) => setSplitCashReceivedText(sanitizeTypedPrice(v))}
+                      placeholder={upiUi.splitCashPlaceholder}
+                      placeholderTextColor="#94A3B8"
+                      keyboardType="decimal-pad"
+                      maxLength={10}
+                      style={styles.quickSplitTextInput}
+                    />
+                    {splitCashReceivedText.length > 0 && (
+                      <TouchableOpacity
+                        onPress={() => setSplitCashReceivedText('')}
+                        hitSlop={6}
+                        accessibilityRole="button"
+                        accessibilityLabel={upiUi.splitClearCashBtn}
+                      >
+                        <Ionicons name="close-circle" size={16} color={MUTED} />
+                      </TouchableOpacity>
+                    )}
+                    <TouchableOpacity
+                      onPress={() => void handleToggleSplitCashMic()}
+                      style={[
+                        styles.quickSplitMicBtn,
+                        listeningSplitCash && styles.quickSplitMicBtnActive,
+                      ]}
+                      accessibilityRole="button"
+                      accessibilityLabel={`${upiUi.splitMicA11y} (${activeSttLocale})`}
+                    >
+                      <Ionicons
+                        name={listeningSplitCash ? 'stop-circle' : 'mic-outline'}
+                        size={15}
+                        color={listeningSplitCash ? '#FFFFFF' : GREEN}
+                      />
+                    </TouchableOpacity>
+                  </View>
+
+                  {listeningSplitCash && (
+                    <View style={styles.slipListeningStrip}>
+                      <View style={styles.listeningDot} />
+                      <Text style={styles.slipListeningText} numberOfLines={1}>
+                        {splitCashInterim || upiUi.splitListeningHint}
+                      </Text>
+                      <View style={styles.slipLocaleBadge}>
+                        <Text style={styles.slipLocaleText}>{activeSttLocale}</Text>
+                      </View>
+                    </View>
+                  )}
+
+                  <PortableHorizontalBar contentContainerStyle={styles.quickChipsRow}>
+                    {SPLIT_CASH_PRESETS.map((amt) => {
+                      const active = quickSplitCashNum === amt;
+                      return (
+                        <TouchableOpacity
+                          key={amt}
+                          onPress={() => setSplitCashReceivedText(String(amt))}
+                          style={[
+                            styles.quickSplitPresetChip,
+                            active && styles.quickSplitPresetChipActive,
+                          ]}
+                        >
+                          <Text
+                            style={[
+                              styles.quickSplitPresetText,
+                              active && styles.quickSplitPresetTextActive,
+                            ]}
+                          >
+                            ₹{amt}
+                          </Text>
+                        </TouchableOpacity>
+                      );
+                    })}
+                    {splitCashReceivedText.length > 0 && (
+                      <TouchableOpacity
+                        onPress={() => setSplitCashReceivedText('')}
+                        style={styles.quickSplitClearChip}
+                      >
+                        <Text style={styles.quickSplitClearText}>{upiUi.splitClearCashBtn}</Text>
+                      </TouchableOpacity>
+                    )}
+                  </PortableHorizontalBar>
+
+                  <View style={styles.quickSplitSummaryRow}>
+                    <View style={styles.quickSplitStat}>
+                      <Text style={styles.quickSplitStatLabel} numberOfLines={1}>
+                        {upiUi.splitBillTotalLabel}
+                      </Text>
+                      <Text style={styles.quickSplitStatVal}>
+                        {formatINR(quickSplitCalc.billTotal)}
+                      </Text>
+                    </View>
+                    <View style={styles.quickSplitStat}>
+                      <Text style={styles.quickSplitStatLabel} numberOfLines={1}>
+                        {upiUi.splitCashPaidLabel}
+                      </Text>
+                      <Text style={[styles.quickSplitStatVal, { color: GREEN }]}>
+                        {formatINR(quickSplitCalc.cashReceived)}
+                      </Text>
+                    </View>
+                    <View
+                      style={[
+                        styles.quickSplitStat,
+                        styles.quickSplitStatAccent,
+                        quickSplitCalc.isFullyCoveredByCash && styles.quickSplitStatDone,
+                      ]}
+                    >
+                      <Text
+                        style={[
+                          styles.quickSplitStatLabel,
+                          { color: quickSplitCalc.isFullyCoveredByCash ? GREEN : '#1D4ED8' },
+                        ]}
+                        numberOfLines={2}
+                      >
+                        {quickSplitCalc.isFullyCoveredByCash
+                          ? upiUi.splitReturnChangeLabel
+                          : upiUi.splitUpiBalanceLabel}
+                      </Text>
+                      <Text
+                        style={[
+                          styles.quickSplitStatVal,
+                          { color: quickSplitCalc.isFullyCoveredByCash ? GREEN : '#1D4ED8' },
+                        ]}
+                      >
+                        {formatINR(
+                          quickSplitCalc.isFullyCoveredByCash
+                            ? quickSplitCalc.returnChange
+                            : quickSplitCalc.remainingUpiAmount
+                        )}
+                      </Text>
+                    </View>
                   </View>
                 </View>
               )}
@@ -2677,6 +3125,9 @@ export function QuickBillModal({
                         <TouchableOpacity
                           onPress={() => {
                             setActiveBillCustomerPhone(bill.customerPhone ?? '');
+                            setActiveBillSplitCash(
+                              bill.paymentMethod === 'split' ? bill.cashPaidAmount : 0
+                            );
                             setActiveBill(bill);
                           }}
                           style={styles.recentBillTop}
@@ -2711,9 +3162,11 @@ export function QuickBillModal({
                               {bill.paidAmount > 0 && (
                                 <View style={styles.metaBadgePill}>
                                   <Text style={styles.metaBadgeText}>
-                                    {bill.paymentMethod === 'upi'
-                                      ? t.billPaymentMethodUpi
-                                      : t.billPaymentMethodCash}
+                                    {bill.paymentMethod === 'split'
+                                      ? `${upiUi.splitPaymentOption} (${formatINR(bill.cashPaidAmount)} + ${formatINR(bill.upiPaidAmount)})`
+                                      : bill.paymentMethod === 'upi'
+                                        ? t.billPaymentMethodUpi
+                                        : t.billPaymentMethodCash}
                                   </Text>
                                 </View>
                               )}
@@ -3082,6 +3535,13 @@ export function QuickBillModal({
               </View>
             )}
 
+            <VoiceLanguageBar
+              selectedLang={voiceLang}
+              onSelectLang={handleSelectVoiceLang}
+              style={{ marginBottom: 8 }}
+              accessibilityLabel="Select read aloud language for ready-slip"
+            />
+
             <View style={styles.slipFooterActions}>
               <TouchableOpacity
                 onPress={handleReadSlipAloud}
@@ -3092,6 +3552,10 @@ export function QuickBillModal({
                   readySlipPreviewItems.length === 0 && { opacity: 0.5 },
                 ]}
                 activeOpacity={0.85}
+                accessibilityRole="button"
+                accessibilityLabel={`${
+                  slipSpeaking ? slipUi.stopReadingBtn : slipUi.readAloudBtn
+                } (${activeTtsLocale})`}
               >
                 <Ionicons
                   name={slipSpeaking ? 'stop-circle-outline' : 'volume-high-outline'}
@@ -3199,6 +3663,7 @@ export function QuickBillModal({
         farmProfile={farmProfile}
         workspaceName={workspaceName}
         initialCustomerPhone={activeBillCustomerPhone}
+        initialSplitCash={activeBillSplitCash}
         walletBalanceAfter={activeBillWalletAfter}
         t={t}
         language={language}
@@ -4278,6 +4743,7 @@ const styles = StyleSheet.create({
   paymentMethodRow: {
     marginTop: 10,
     flexDirection: 'row',
+    flexWrap: 'wrap',
     alignItems: 'center',
     justifyContent: 'space-between',
     gap: 8,
@@ -4292,13 +4758,14 @@ const styles = StyleSheet.create({
   },
   paymentMethodChips: {
     flexDirection: 'row',
-    gap: 8,
+    flexWrap: 'wrap',
+    gap: 6,
   },
   methodChip: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 5,
-    paddingHorizontal: 12,
+    paddingHorizontal: 10,
     paddingVertical: 7,
     borderRadius: 10,
     borderWidth: 1,
@@ -4313,10 +4780,170 @@ const styles = StyleSheet.create({
     backgroundColor: '#1D4ED8',
     borderColor: '#1D4ED8',
   },
+  methodChipSplitActive: {
+    backgroundColor: '#1E40AF',
+    borderColor: '#1E40AF',
+  },
   methodChipText: {
     fontSize: 12,
     fontWeight: '800',
     color: INK,
+  },
+  quickSplitCard: {
+    marginTop: 10,
+    backgroundColor: '#F8FBFF',
+    borderWidth: 1.5,
+    borderColor: '#BFDBFE',
+    borderRadius: 12,
+    padding: 10,
+    gap: 8,
+  },
+  quickSplitHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    flexWrap: 'wrap',
+    gap: 6,
+  },
+  quickSplitTitleWrap: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    flex: 1,
+    minWidth: 135,
+  },
+  quickSplitTitle: {
+    fontSize: 12,
+    fontWeight: '800',
+    color: '#1E3A8A',
+  },
+  quickSplitSpeakBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    backgroundColor: '#FFFFFF',
+    borderWidth: 1,
+    borderColor: '#93C5FD',
+    borderRadius: 999,
+    paddingHorizontal: 9,
+    paddingVertical: 4,
+    flexShrink: 0,
+  },
+  quickSplitSpeakBtnActive: {
+    backgroundColor: '#DC2626',
+    borderColor: '#DC2626',
+  },
+  quickSplitSpeakText: {
+    fontSize: 11,
+    fontWeight: '800',
+    color: '#1D4ED8',
+  },
+  quickSplitInputRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    backgroundColor: '#FFFFFF',
+    borderWidth: 1,
+    borderColor: '#93C5FD',
+    borderRadius: 10,
+    paddingLeft: 10,
+    paddingRight: 5,
+    minHeight: 40,
+  },
+  quickSplitInputRowListening: {
+    borderColor: '#DC2626',
+    borderWidth: 1.5,
+  },
+  quickSplitTextInput: {
+    flex: 1,
+    minWidth: 0,
+    fontSize: 14,
+    fontWeight: '800',
+    color: INK,
+    paddingVertical: 6,
+  },
+  quickSplitMicBtn: {
+    width: 30,
+    height: 30,
+    borderRadius: 8,
+    backgroundColor: LIGHT_GREEN,
+    borderWidth: 1,
+    borderColor: '#A5D6A7',
+    alignItems: 'center',
+    justifyContent: 'center',
+    flexShrink: 0,
+  },
+  quickSplitMicBtnActive: {
+    backgroundColor: '#DC2626',
+    borderColor: '#DC2626',
+  },
+  quickSplitPresetChip: {
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: 999,
+    backgroundColor: '#FFFFFF',
+    borderWidth: 1,
+    borderColor: '#93C5FD',
+  },
+  quickSplitPresetChipActive: {
+    backgroundColor: '#1D4ED8',
+    borderColor: '#1D4ED8',
+  },
+  quickSplitPresetText: {
+    fontSize: 11.5,
+    fontWeight: '800',
+    color: '#1D4ED8',
+  },
+  quickSplitPresetTextActive: {
+    color: '#FFFFFF',
+  },
+  quickSplitClearChip: {
+    paddingHorizontal: 9,
+    paddingVertical: 5,
+    borderRadius: 999,
+    backgroundColor: '#FEF2F2',
+    borderWidth: 1,
+    borderColor: '#FECACA',
+  },
+  quickSplitClearText: {
+    fontSize: 11,
+    fontWeight: '800',
+    color: DANGER,
+  },
+  quickSplitSummaryRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 6,
+    width: '100%',
+  },
+  quickSplitStat: {
+    flex: 1,
+    minWidth: 84,
+    backgroundColor: '#FFFFFF',
+    borderWidth: 1,
+    borderColor: '#DBEAFE',
+    borderRadius: 9,
+    paddingHorizontal: 8,
+    paddingVertical: 6,
+  },
+  quickSplitStatAccent: {
+    backgroundColor: '#EFF6FF',
+    borderColor: '#60A5FA',
+  },
+  quickSplitStatDone: {
+    backgroundColor: '#F0FDF4',
+    borderColor: '#86EFAC',
+  },
+  quickSplitStatLabel: {
+    fontSize: 10,
+    fontWeight: '700',
+    color: MUTED,
+  },
+  quickSplitStatVal: {
+    fontSize: 13.5,
+    fontWeight: '900',
+    color: INK,
+    marginTop: 2,
   },
   metaBadgePill: {
     paddingHorizontal: 6,
@@ -4965,5 +5592,51 @@ const styles = StyleSheet.create({
     fontSize: 11.5,
     fontWeight: '800',
     color: GREEN,
+  },
+  slipDraftRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    width: '100%',
+  },
+  slipDraftInput: {
+    flex: 1,
+    minWidth: 0,
+    minHeight: 38,
+    backgroundColor: '#FFFFFF',
+    borderWidth: 1,
+    borderColor: '#C5DBC9',
+    borderRadius: 9,
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    fontSize: 12.5,
+    color: INK,
+  },
+  slipDraftInputListening: {
+    borderColor: '#DC2626',
+    borderWidth: 1.5,
+  },
+  slipDraftAddBtn: {
+    width: 34,
+    height: 34,
+    borderRadius: 9,
+    backgroundColor: GREEN,
+    alignItems: 'center',
+    justifyContent: 'center',
+    flexShrink: 0,
+  },
+  slipLocaleBadge: {
+    paddingHorizontal: 7,
+    paddingVertical: 2,
+    borderRadius: 999,
+    backgroundColor: '#FFFFFF',
+    borderWidth: 1,
+    borderColor: '#FCA5A5',
+    flexShrink: 0,
+  },
+  slipLocaleText: {
+    fontSize: 10,
+    fontWeight: '800',
+    color: '#B91C1C',
   },
 });

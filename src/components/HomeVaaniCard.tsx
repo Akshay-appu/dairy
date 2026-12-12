@@ -9,6 +9,7 @@ import {
 import { Ionicons } from '@expo/vector-icons';
 import * as SQLite from 'expo-sqlite';
 import { BsVaaniLogo } from './BsVaaniLogo';
+import { VoiceLanguageBar } from './VoiceLanguageBar';
 import { addFinanceEntry } from '../db/financeRepo';
 import {
   getLocalizedBrandTitle,
@@ -454,6 +455,23 @@ export function HomeVaaniCard({
       </View>
 
       <Text style={styles.subtitle}>{copyUi.subtitle}</Text>
+
+      <VoiceLanguageBar
+        variant="dark"
+        selectedLang={activeLang}
+        onSelectLang={(next) => {
+          unlockWebAudio();
+          if (voice.isListening) {
+            voice.stopListening();
+          }
+          if (voice.isSpeaking) {
+            voice.stopAudio();
+          }
+          activeLangRef.current = next;
+          langCtx.setVaaniLang(next);
+        }}
+        accessibilityLabel="Select BS Vaani voice language"
+      />
 
       {/* Live Listening / Thinking / Speaking Preview */}
       {(voice.isListening || isThinking || voice.isSpeaking) && (

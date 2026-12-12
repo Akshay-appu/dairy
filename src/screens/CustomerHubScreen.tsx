@@ -20,6 +20,11 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import * as SQLite from 'expo-sqlite';
 import { PortableHorizontalBar } from '../components/PortableHorizontalBar';
 import {
+  mergeDictatedText,
+  useSyncedVoiceLang,
+  VoiceLanguageBar,
+} from '../components/VoiceLanguageBar';
+import {
   addCustomerKitchenItem,
   addCustomerKitchenItemsBulk,
   computeMonthlyMilkmanSummary,
@@ -106,10 +111,12 @@ import {
   resolveIndianPincodeLocation,
 } from '../vaani/locationService';
 import { formatTextForSpeech } from '../vaani/ttsFormatter';
-import type { VaaniLocation } from '../vaani/types';
+import type { VaaniLang, VaaniLocation } from '../vaani/types';
 import { getLocalizedUnits, localizeCropByNameOrId, matchAnyCropInText } from '../vaani/vaaniI18n';
 import {
   registerVoiceOwnerYield,
+  resolveSttLocale,
+  resolveTtsLocale,
   speakText,
   startVoiceListening,
   stopAllVoiceActivity,
@@ -191,12 +198,21 @@ export function CustomerHubScreen({
   const [errorMsg, setErrorMsg] = useState('');
   const [speakingId, setSpeakingId] = useState<string | null>(null);
 
-  // Header Voice Query
+  // Voice Language (7-language selector initialized from global app language) & Mic State
+  const [voiceLang, setVoiceLang] = useSyncedVoiceLang(vaaniLang);
+  const activeSttLocale = resolveSttLocale(voiceLang);
+  const activeTtsLocale = resolveTtsLocale(voiceLang);
+
   const [listeningHeader, setListeningHeader] = useState(false);
+  const [listeningStall, setListeningStall] = useState(false);
   const [listeningSlip, setListeningSlip] = useState(false);
   const [headerInterim, setHeaderInterim] = useState('');
   const headerTranscriptRef = useRef('');
   const headerProcessedRef = useRef(false);
+  const stallBaseTextRef = useRef('');
+  const stallTranscriptRef = useRef('');
+  const stallProcessedRef = useRef(false);
+  const slipBaseTextRef = useRef('');
   const slipTranscriptRef = useRef('');
   const slipProcessedRef = useRef(false);
 
@@ -254,18 +270,48 @@ export function CustomerHubScreen({
     setToast(msg);
   }, []);
 
+  const voiceLangRef = useRef<VaaniLang>(voiceLang);
+  useEffect(() => {
+    voiceLangRef.current = voiceLang;
+  }, [voiceLang]);
+
+  const handleSelectVoiceLang = useCallback((next: VaaniLang) => {
+    unlockWebAudio();
+    if (listeningHeader || listeningStall || listeningSlip) {
+      stopVoiceListening('customer_hub');
+      setListeningHeader(false);
+      setListeningStall(false);
+      setListeningSlip(false);
+      setHeaderInterim('');
+    }
+    if (speakingId) {
+      stopSpeaking('customer_hub');
+      setSpeakingId(null);
+    }
+    setVoiceLang(next);
+  }, [listeningHeader, listeningSlip, listeningStall, setVoiceLang, speakingId]);
+
   const speakCard = useCallback(
-    (cardId: string, rawText: string) => {
+    (cardId: string, rawText: string, langOverride?: VaaniLang) => {
       unlockWebAudio();
+      const targetLang = langOverride ?? voiceLangRef.current;
       if (speakingId === cardId) {
         stopSpeaking('customer_hub');
         setSpeakingId(null);
         return;
       }
+      if (listeningHeader || listeningStall || listeningSlip) {
+        stopVoiceListening('customer_hub');
+        setListeningHeader(false);
+        setListeningStall(false);
+        setListeningSlip(false);
+        setHeaderInterim('');
+      }
       setSpeakingId(cardId);
+      const formatted = formatTextForSpeech(rawText, targetLang);
       speakText(
-        formatTextForSpeech(rawText, vaaniLang),
-        vaaniLang,
+        formatted,
+        targetLang,
         () => {
           setSpeakingId((cur) => (cur === cardId ? null : cur));
         },
@@ -273,7 +319,7 @@ export function CustomerHubScreen({
         'customer_hub'
       );
     },
-    [speakingId, vaaniLang]
+    [listeningHeader, listeningSlip, listeningStall, speakingId]
   );
 
   const shareViaWhatsApp = useCallback(
@@ -353,6 +399,7 @@ export function CustomerHubScreen({
     const unsubUpi = subscribeUpiSettings((next) => setUpiSettings(next));
     const unregYield = registerVoiceOwnerYield('customer_hub', () => {
       setListeningHeader(false);
+      setListeningStall(false);
       setListeningSlip(false);
       setHeaderInterim('');
       setSpeakingId(null);
@@ -521,16 +568,17 @@ export function CustomerHubScreen({
     speakCard('qr-verify', speech);
   };
 
-  const handleCalculateStall = (overrideText?: string) => {
+  const handleCalculateStall = (overrideText?: string, langOverride?: VaaniLang) => {
     unlockWebAudio();
+    const activeLang = langOverride ?? voiceLangRef.current;
     const text = overrideText ?? stallInputText;
-    const res = parseStallBillAndChange(text, vaaniLang);
+    const res = parseStallBillAndChange(text, activeLang);
     if (!res) {
       setStallResult(null);
       return;
     }
     setStallResult(res);
-    speakCard('stall-bill', res.spokenSummary);
+    speakCard('stall-bill', res.spokenSummary, activeLang);
   };
 
   const handleSaveBasketToKitchen = async () => {
@@ -563,13 +611,24 @@ export function CustomerHubScreen({
     await loadDbData();
   };
 
-  const handleAddSlipItems = (rawText?: string) => {
+  const handleAddSlipItems = (
+    rawText?: string,
+    options?: { speakFeedback?: boolean; langOverride?: VaaniLang }
+  ) => {
+    const activeLang = options?.langOverride ?? voiceLangRef.current;
     const clean = (rawText ?? slipInputText).trim();
     if (!clean) return;
-    const parsed = parseReadySlipText(clean, vaaniLang, [], 'retail');
+    const parsed = parseReadySlipText(clean, activeLang, [], 'retail');
     if (parsed.items.length > 0) {
       setSlipItems((prev) => [...prev, ...parsed.items]);
       setSlipInputText('');
+      if (options?.speakFeedback) {
+        speakCard(
+          'ready-slip',
+          buildReadySlipSpeechText('', parsed.items, false, activeLang),
+          activeLang
+        );
+      }
     }
   };
 
@@ -709,7 +768,8 @@ export function CustomerHubScreen({
 
   // Global Header Mic routing across all 5 Customer Hub tabs
   const applyVoiceCommand = useCallback(
-    (transcript: string) => {
+    (transcript: string, langOverride?: VaaniLang) => {
+      const activeLang = langOverride ?? voiceLangRef.current;
       const clean = transcript.trim();
       if (!clean) return;
       const bulk = parseNeighbourBulkSplitQuery(clean);
@@ -722,12 +782,12 @@ export function CustomerHubScreen({
         setBulkMembers(bulk.members);
         return;
       }
-      const stall = parseStallBillAndChange(clean, vaaniLang);
+      const stall = parseStallBillAndChange(clean, activeLang);
       if (stall) {
         setActiveTab('smart_basket');
         setStallInputText(clean);
         setStallResult(stall);
-        speakCard('stall-voice', stall.spokenSummary);
+        speakCard('stall-voice', stall.spokenSummary, activeLang);
         return;
       }
       const crop = matchAnyCropInText(clean);
@@ -740,24 +800,87 @@ export function CustomerHubScreen({
           cropQuery: crop.cropId,
           quotedRetailPerKg: priceNum ? Number(priceNum[1]) : null,
           userLocation,
-          lang: vaaniLang,
+          lang: activeLang,
         }).then((ev) => {
           setFairPriceEval(ev);
-          speakCard('fair-voice', ev.spokenSummary);
+          speakCard('fair-voice', ev.spokenSummary, activeLang);
         });
       }
     },
-    [speakCard, userLocation, vaaniLang]
+    [speakCard, userLocation]
   );
 
-  const vaaniLangRef = useRef(vaaniLang);
   const applyVoiceCommandRef = useRef(applyVoiceCommand);
   const handleAddSlipItemsRef = useRef(handleAddSlipItems);
+  const handleCalculateStallRef = useRef(handleCalculateStall);
   useEffect(() => {
-    vaaniLangRef.current = vaaniLang;
     applyVoiceCommandRef.current = applyVoiceCommand;
     handleAddSlipItemsRef.current = handleAddSlipItems;
+    handleCalculateStallRef.current = handleCalculateStall;
   });
+
+  const handleToggleStallMic = async () => {
+    unlockWebAudio();
+    if (listeningStall) {
+      stopVoiceListening('customer_hub');
+      setListeningStall(false);
+      if (!stallProcessedRef.current && stallTranscriptRef.current.trim()) {
+        stallProcessedRef.current = true;
+        const merged = mergeDictatedText(
+          stallBaseTextRef.current,
+          stallTranscriptRef.current,
+          'comma'
+        );
+        setStallInputText(merged);
+        handleCalculateStallRef.current(merged, voiceLangRef.current);
+      }
+      return;
+    }
+    if (speakingId) {
+      stopSpeaking('customer_hub');
+      setSpeakingId(null);
+    }
+    setListeningHeader(false);
+    setListeningSlip(false);
+    setHeaderInterim('');
+    setErrorMsg('');
+    stallBaseTextRef.current = stallInputText;
+    stallTranscriptRef.current = '';
+    stallProcessedRef.current = false;
+    setListeningStall(true);
+    const chosenLang = voiceLangRef.current;
+    await startVoiceListening(
+      chosenLang,
+      (transcript, isFinal) => {
+        stallTranscriptRef.current = transcript;
+        const merged = mergeDictatedText(stallBaseTextRef.current, transcript, 'comma');
+        setStallInputText(merged);
+        if (isFinal && !stallProcessedRef.current) {
+          stallProcessedRef.current = true;
+          setListeningStall(false);
+          handleCalculateStallRef.current(merged, chosenLang);
+        }
+      },
+      () => {
+        setListeningStall(false);
+        if (!stallProcessedRef.current && stallTranscriptRef.current.trim()) {
+          stallProcessedRef.current = true;
+          const merged = mergeDictatedText(
+            stallBaseTextRef.current,
+            stallTranscriptRef.current,
+            'comma'
+          );
+          setStallInputText(merged);
+          handleCalculateStallRef.current(merged, chosenLang);
+        }
+      },
+      (err) => {
+        setListeningStall(false);
+        if (err) setErrorMsg(err);
+      },
+      { ownerId: 'customer_hub' }
+    );
+  };
 
   const handleToggleSlipMic = async () => {
     unlockWebAudio();
@@ -766,29 +889,61 @@ export function CustomerHubScreen({
       setListeningSlip(false);
       if (!slipProcessedRef.current && slipTranscriptRef.current.trim()) {
         slipProcessedRef.current = true;
-        handleAddSlipItemsRef.current(slipTranscriptRef.current);
+        const merged = mergeDictatedText(
+          slipBaseTextRef.current,
+          slipTranscriptRef.current,
+          'comma'
+        );
+        setSlipInputText(merged);
+        handleAddSlipItemsRef.current(merged, {
+          speakFeedback: true,
+          langOverride: voiceLangRef.current,
+        });
       }
       return;
     }
+    if (speakingId) {
+      stopSpeaking('customer_hub');
+      setSpeakingId(null);
+    }
+    setListeningHeader(false);
+    setListeningStall(false);
+    setHeaderInterim('');
+    setErrorMsg('');
+    slipBaseTextRef.current = slipInputText;
     slipTranscriptRef.current = '';
     slipProcessedRef.current = false;
     setListeningSlip(true);
+    const chosenLang = voiceLangRef.current;
     await startVoiceListening(
-      vaaniLangRef.current,
+      chosenLang,
       (transcript, isFinal) => {
         slipTranscriptRef.current = transcript;
-        setSlipInputText(transcript);
+        const merged = mergeDictatedText(slipBaseTextRef.current, transcript, 'comma');
+        setSlipInputText(merged);
         if (isFinal && !slipProcessedRef.current) {
           slipProcessedRef.current = true;
           setListeningSlip(false);
-          handleAddSlipItemsRef.current(transcript);
+          handleAddSlipItemsRef.current(merged, {
+            speakFeedback: true,
+            langOverride: chosenLang,
+          });
         }
       },
       () => {
         setListeningSlip(false);
         if (!slipProcessedRef.current && slipTranscriptRef.current.trim()) {
           slipProcessedRef.current = true;
-          handleAddSlipItemsRef.current(slipTranscriptRef.current);
+          const merged = mergeDictatedText(
+            slipBaseTextRef.current,
+            slipTranscriptRef.current,
+            'comma'
+          );
+          setSlipInputText(merged);
+          handleAddSlipItemsRef.current(merged, {
+            speakFeedback: true,
+            langOverride: chosenLang,
+          });
         }
       },
       (err) => {
@@ -806,17 +961,25 @@ export function CustomerHubScreen({
       setListeningHeader(false);
       if (!headerProcessedRef.current && headerTranscriptRef.current.trim()) {
         headerProcessedRef.current = true;
-        applyVoiceCommandRef.current(headerTranscriptRef.current);
+        applyVoiceCommandRef.current(headerTranscriptRef.current, voiceLangRef.current);
       }
       setHeaderInterim('');
       return;
     }
+    if (speakingId) {
+      stopSpeaking('customer_hub');
+      setSpeakingId(null);
+    }
+    setListeningStall(false);
+    setListeningSlip(false);
+    setErrorMsg('');
     headerTranscriptRef.current = '';
     headerProcessedRef.current = false;
     setHeaderInterim('');
     setListeningHeader(true);
+    const chosenLang = voiceLangRef.current;
     await startVoiceListening(
-      vaaniLangRef.current,
+      chosenLang,
       (transcript, isFinal) => {
         headerTranscriptRef.current = transcript;
         setHeaderInterim(transcript);
@@ -824,14 +987,14 @@ export function CustomerHubScreen({
           headerProcessedRef.current = true;
           setListeningHeader(false);
           setHeaderInterim('');
-          applyVoiceCommandRef.current(transcript);
+          applyVoiceCommandRef.current(transcript, chosenLang);
         }
       },
       () => {
         setListeningHeader(false);
         if (!headerProcessedRef.current && headerTranscriptRef.current.trim()) {
           headerProcessedRef.current = true;
-          applyVoiceCommandRef.current(headerTranscriptRef.current);
+          applyVoiceCommandRef.current(headerTranscriptRef.current, chosenLang);
         }
         setHeaderInterim('');
       },
@@ -927,10 +1090,19 @@ export function CustomerHubScreen({
               </View>
             </View>
 
+            <VoiceLanguageBar
+              selectedLang={voiceLang}
+              onSelectLang={handleSelectVoiceLang}
+              accessibilityLabel="Select voice dictation language"
+            />
+
             {listeningHeader && (
               <View style={styles.listeningBox}>
-                <Ionicons name="radio-outline" size={15} color={GREEN} />
+                <Ionicons name="radio-outline" size={15} color="#B91C1C" />
                 <Text style={styles.listeningText}>{headerInterim || ui.listeningHint}</Text>
+                <View style={styles.listeningLocaleBadge}>
+                  <Text style={styles.listeningLocaleText}>{activeSttLocale}</Text>
+                </View>
               </View>
             )}
           </View>
@@ -1413,6 +1585,12 @@ export function CustomerHubScreen({
                   <Text style={styles.cardTitle}>{ui.stallCalcTitle}</Text>
                   <Text style={styles.cardSub}>{ui.stallCalcSubtitle}</Text>
 
+                  <VoiceLanguageBar
+                    selectedLang={voiceLang}
+                    onSelectLang={handleSelectVoiceLang}
+                    accessibilityLabel="Select voice language for stall bill"
+                  />
+
                   <TextInput
                     value={stallInputText}
                     onChangeText={setStallInputText}
@@ -1420,23 +1598,58 @@ export function CustomerHubScreen({
                     placeholderTextColor="#94A3B8"
                     multiline
                     numberOfLines={2}
-                    style={[styles.textInput, { minHeight: 58, textAlignVertical: 'top' }]}
+                    style={[
+                      styles.textInput,
+                      { minHeight: 58, textAlignVertical: 'top' },
+                      listeningStall && styles.textInputListening,
+                    ]}
                   />
+
+                  {listeningStall && (
+                    <View style={styles.listeningBox}>
+                      <Ionicons name="radio-outline" size={15} color="#B91C1C" />
+                      <Text style={styles.listeningText}>
+                        {stallInputText.trim() || ui.listeningHint}
+                      </Text>
+                      <View style={styles.listeningLocaleBadge}>
+                        <Text style={styles.listeningLocaleText}>{activeSttLocale}</Text>
+                      </View>
+                    </View>
+                  )}
 
                   <View style={styles.actionButtonsWrap}>
                     <TouchableOpacity
-                      onPress={() => handleCalculateStall()}
-                      style={[styles.primaryBtn, { flex: 1 }]}
+                      onPress={() => handleCalculateStall(undefined, voiceLang)}
+                      style={[styles.primaryBtn, { flex: 1, minWidth: 120 }]}
                     >
                       <Ionicons name="calculator-outline" size={16} color="#FFFFFF" />
                       <Text style={styles.primaryBtnText}>{ui.calculateStallBtn}</Text>
                     </TouchableOpacity>
                     <TouchableOpacity
-                      onPress={() => void handleToggleHeaderMic()}
-                      style={styles.secondaryBtn}
+                      onPress={() => void handleToggleStallMic()}
+                      style={[
+                        styles.secondaryBtn,
+                        listeningStall && styles.micBtnActive,
+                        { flexShrink: 0 },
+                      ]}
+                      accessibilityRole="button"
+                      accessibilityLabel={`${
+                        listeningStall ? ui.stopListeningBtn : ui.speakStallBtn
+                      } (${activeSttLocale})`}
                     >
-                      <Ionicons name="mic-outline" size={16} color={GREEN} />
-                      <Text style={styles.secondaryBtnText}>{ui.speakStallBtn}</Text>
+                      <Ionicons
+                        name={listeningStall ? 'stop-circle-outline' : 'mic-outline'}
+                        size={16}
+                        color={listeningStall ? '#FFFFFF' : GREEN}
+                      />
+                      <Text
+                        style={[
+                          styles.secondaryBtnText,
+                          listeningStall && { color: '#FFFFFF' },
+                        ]}
+                      >
+                        {listeningStall ? ui.stopListeningBtn : ui.speakStallBtn}
+                      </Text>
                     </TouchableOpacity>
                   </View>
 
@@ -1482,11 +1695,19 @@ export function CustomerHubScreen({
                       </View>
                       <View style={styles.actionButtonsWrap}>
                         <TouchableOpacity
-                          onPress={() => speakCard('stall-bill', stallResult.spokenSummary)}
+                          onPress={() => {
+                            const refreshed =
+                              parseStallBillAndChange(stallInputText, voiceLang) ?? stallResult;
+                            speakCard('stall-bill', refreshed.spokenSummary, voiceLang);
+                          }}
                           style={[
                             styles.listenBtn,
                             speakingId === 'stall-bill' && styles.micBtnActive,
                           ]}
+                          accessibilityRole="button"
+                          accessibilityLabel={`${
+                            speakingId === 'stall-bill' ? ui.stopAudioBtn : ui.listenAloudBtn
+                          } (${activeTtsLocale})`}
                         >
                           <Ionicons
                             name={
@@ -1533,40 +1754,79 @@ export function CustomerHubScreen({
                     )}
                   </View>
 
-                  <View style={styles.inlineInputRow}>
+                  <VoiceLanguageBar
+                    selectedLang={voiceLang}
+                    onSelectLang={handleSelectVoiceLang}
+                    accessibilityLabel="Select voice language for ready-slip"
+                  />
+
+                  <View style={styles.readySlipInputWrap}>
                     <TextInput
                       value={slipInputText}
                       onChangeText={setSlipInputText}
                       placeholder={ui.readySlipInputPlaceholder}
                       placeholderTextColor="#94A3B8"
-                      style={[styles.textInput, { flex: 1 }]}
+                      style={[
+                        styles.textInput,
+                        styles.readySlipTextInput,
+                        listeningSlip && styles.textInputListening,
+                      ]}
                     />
-                    <TouchableOpacity
-                      onPress={() => void handleToggleSlipMic()}
-                      style={[styles.secondaryBtn, listeningSlip && styles.micBtnActive]}
-                    >
-                      <Ionicons
-                        name={listeningSlip ? 'stop-circle-outline' : 'mic-outline'}
-                        size={16}
-                        color={listeningSlip ? '#FFFFFF' : GREEN}
-                      />
-                      <Text
+                    <View style={styles.readySlipActionRow}>
+                      <TouchableOpacity
+                        onPress={() => void handleToggleSlipMic()}
                         style={[
-                          styles.secondaryBtnText,
-                          listeningSlip && { color: '#FFFFFF' },
+                          styles.secondaryBtn,
+                          styles.readySlipSpeakBtn,
+                          listeningSlip && styles.micBtnActive,
                         ]}
+                        accessibilityRole="button"
+                        accessibilityLabel={`${
+                          listeningSlip ? ui.stopListeningBtn : ui.speakListBtn
+                        } (${activeSttLocale})`}
                       >
-                        {listeningSlip ? ui.stopListeningBtn : ui.speakListBtn}
-                      </Text>
-                    </TouchableOpacity>
-                    <TouchableOpacity
-                      onPress={() => handleAddSlipItems()}
-                      style={styles.primaryBtn}
-                    >
-                      <Ionicons name="add-outline" size={17} color="#FFFFFF" />
-                      <Text style={styles.primaryBtnText}>{ui.addToSlipBtn}</Text>
-                    </TouchableOpacity>
+                        <Ionicons
+                          name={listeningSlip ? 'stop-circle-outline' : 'mic-outline'}
+                          size={16}
+                          color={listeningSlip ? '#FFFFFF' : GREEN}
+                        />
+                        <Text
+                          style={[
+                            styles.secondaryBtnText,
+                            listeningSlip && { color: '#FFFFFF' },
+                          ]}
+                          numberOfLines={1}
+                        >
+                          {listeningSlip ? ui.stopListeningBtn : ui.speakListBtn}
+                        </Text>
+                      </TouchableOpacity>
+                      <TouchableOpacity
+                        onPress={() =>
+                          handleAddSlipItems(undefined, { langOverride: voiceLang })
+                        }
+                        style={[styles.primaryBtn, styles.readySlipAddBtn]}
+                        accessibilityRole="button"
+                        accessibilityLabel={ui.addToSlipBtn}
+                      >
+                        <Ionicons name="add-outline" size={17} color="#FFFFFF" />
+                        <Text style={styles.primaryBtnText} numberOfLines={1}>
+                          {ui.addToSlipBtn}
+                        </Text>
+                      </TouchableOpacity>
+                    </View>
                   </View>
+
+                  {listeningSlip && (
+                    <View style={styles.listeningBox}>
+                      <Ionicons name="radio-outline" size={15} color="#B91C1C" />
+                      <Text style={styles.listeningText}>
+                        {slipInputText.trim() || ui.listeningHint}
+                      </Text>
+                      <View style={styles.listeningLocaleBadge}>
+                        <Text style={styles.listeningLocaleText}>{activeSttLocale}</Text>
+                      </View>
+                    </View>
+                  )}
 
                   {slipItems.length > 0 && (
                     <View style={{ gap: 6 }}>
@@ -1602,13 +1862,20 @@ export function CustomerHubScreen({
                           onPress={() =>
                             speakCard(
                               'ready-slip',
-                              buildReadySlipSpeechText('', slipItems, false, vaaniLang)
+                              buildReadySlipSpeechText('', slipItems, false, voiceLang),
+                              voiceLang
                             )
                           }
                           style={[
                             styles.listenBtn,
                             speakingId === 'ready-slip' && styles.micBtnActive,
                           ]}
+                          accessibilityRole="button"
+                          accessibilityLabel={`${
+                            speakingId === 'ready-slip'
+                              ? ui.stopAudioBtn
+                              : ui.readCounterAloudBtn
+                          } (${activeTtsLocale})`}
                         >
                           <Ionicons
                             name={
@@ -2548,17 +2815,59 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 7,
-    backgroundColor: '#F0FDF4',
+    backgroundColor: '#FEF2F2',
     borderWidth: 1,
-    borderColor: '#86EFAC',
+    borderColor: '#FECACA',
     borderRadius: 10,
     padding: 9,
   },
   listeningText: {
     flex: 1,
     fontSize: 12,
-    fontWeight: '600',
-    color: INK,
+    fontWeight: '700',
+    color: '#991B1B',
+  },
+  listeningLocaleBadge: {
+    paddingHorizontal: 7,
+    paddingVertical: 2,
+    borderRadius: 999,
+    backgroundColor: '#FFFFFF',
+    borderWidth: 1,
+    borderColor: '#FCA5A5',
+    flexShrink: 0,
+  },
+  listeningLocaleText: {
+    fontSize: 10,
+    fontWeight: '800',
+    color: '#B91C1C',
+  },
+  textInputListening: {
+    borderColor: '#DC2626',
+    borderWidth: 1.5,
+    backgroundColor: '#FFFDFD',
+  },
+  readySlipInputWrap: {
+    width: '100%',
+    gap: 8,
+  },
+  readySlipTextInput: {
+    width: '100%',
+    minWidth: 0,
+  },
+  readySlipActionRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    alignItems: 'center',
+    gap: 8,
+    width: '100%',
+  },
+  readySlipSpeakBtn: {
+    flex: 1,
+    minWidth: 132,
+  },
+  readySlipAddBtn: {
+    flexShrink: 0,
+    minWidth: 88,
   },
   subTabsRow: {
     flexDirection: 'row',

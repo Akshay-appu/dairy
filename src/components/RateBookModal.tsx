@@ -25,10 +25,22 @@ import {
 } from '../db/rateBookRepo';
 import { useStopVoiceOnHide } from '../hooks/useVoiceInput';
 import type { Copy, Language } from '../i18n/copy';
+import {
+  useActiveLanguage,
+  type VoiceSpeechLocale,
+} from '../i18n/LanguageContext';
+import type { VaaniLang } from '../vaani/types';
+import {
+  registerVoiceOwnerYield,
+  resolveSttLocale,
+  stopAllVoiceActivity,
+  unlockWebAudio,
+} from '../vaani/voiceService';
 import { shared } from '../styles/shared';
 import { DANGER, GREEN, INK, LIGHT_GREEN, MUTED } from '../theme';
 import { formatINR, parseAmount } from '../utils/format';
 import { FormField, VoiceTextInput } from './FormField';
+import { useSyncedVoiceLang, VoiceLanguageBar } from './VoiceLanguageBar';
 
 export function getRateBookUnitLabel(unit: RateBookUnit, t: Copy): string {
   switch (unit) {
@@ -72,7 +84,15 @@ export function RateBookModal({
     insets.top,
     Platform.OS === 'android' ? (StatusBar.currentHeight ?? 0) : 0
   );
+  const { vaaniLang, setVoiceLocale } = useActiveLanguage();
+  const [voiceLang, setVoiceLang] = useSyncedVoiceLang(vaaniLang);
   useStopVoiceOnHide(visible);
+
+  const handleSelectVoiceLang = (next: VaaniLang) => {
+    unlockWebAudio();
+    setVoiceLang(next);
+    setVoiceLocale(resolveSttLocale(next) as VoiceSpeechLocale);
+  };
 
   const [items, setItems] = useState<RateBookItem[]>([]);
   const [loading, setLoading] = useState(false);
@@ -91,6 +111,20 @@ export function RateBookModal({
     listeningLabel: string;
     errorMessage: string | null;
   }>({ isListening: false, listeningLabel: '', errorMessage: null });
+
+  useEffect(() => {
+    if (!visible) {
+      stopAllVoiceActivity('rate_book');
+      return;
+    }
+    const unreg = registerVoiceOwnerYield('rate_book', () => {
+      setVoiceStatus({ isListening: false, listeningLabel: '', errorMessage: null });
+    });
+    return () => {
+      unreg();
+      stopAllVoiceActivity('rate_book');
+    };
+  }, [visible]);
 
   useEffect(() => {
     if (!visible || !db) return;
@@ -330,6 +364,13 @@ export function RateBookModal({
 
             {/* Add / Edit Item Form Card */}
             <View style={styles.card}>
+              <VoiceLanguageBar
+                selectedLang={voiceLang}
+                onSelectLang={handleSelectVoiceLang}
+                style={{ marginBottom: 8 }}
+                accessibilityLabel="Select voice language for rate book"
+              />
+
               {editingId && (
                 <View style={styles.editingBanner}>
                   <Ionicons name="create-outline" size={15} color={GREEN} />
