@@ -9,9 +9,10 @@ import {
   Text,
   TextInput,
   TouchableOpacity,
+  useWindowDimensions,
   View,
 } from 'react-native';
-import { Ionicons } from '@expo/vector-icons';
+import { Ionicons, MaterialIcons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import * as SQLite from 'expo-sqlite';
 import { PortableHorizontalBar } from './PortableHorizontalBar';
@@ -24,35 +25,53 @@ import type { FarmProfile } from '../db/schema';
 import { cleanIndianPhone } from '../db/wholesaleOrdersRepo';
 import { useActiveLanguage } from '../i18n/LanguageContext';
 import {
+  activateFlashClearanceDrop,
+  aggregateMorningOrders,
   applyVoiceWholesaleRateUpdates,
+  buildFlashClearanceBroadcastText,
   buildMorningOrderWhatsAppText,
+  buildPackingTallySpeechText,
   buildRetailerPassInviteText,
   buildWholesaleRatesSpeechText,
+  computeDiscountedPrice,
+  computeEffectiveItemRates,
   computeRateDelta,
+  cycleWholesaleStockStatus,
   deleteVerifiedRetailer,
   deleteWholesalerRateItem,
+  endFlashClearanceDrop,
   generateFourDigitPin,
   getActiveRetailerSession,
   isValidFourDigitPin,
+  listIncomingWholesaleOrders,
   listMorningOrderDrafts,
+  loadPackedTallyKeys,
   loadWholesalerBridgeBundle,
   lockRetailerSession,
   normalizeWholesalerCode,
+  parseQuickIncomingOrderLine,
+  recordIncomingWholesaleOrder,
   refreshUnlockedRetailerFeed,
   saveMorningOrderDraft,
+  savePackedTallyKeys,
   setVerifiedRetailerActive,
   syncWholesalerBundleNow,
+  updateWholesalerItemStock,
   updateWholesalerMeta,
   upsertVerifiedRetailer,
   upsertWholesalerRateItem,
   verifyRetailerAndUnlockBridge,
   WHOLESALE_RATE_UNITS,
+  WHOLESALE_STOCK_STATUSES,
+  type FlashClearanceMarkdownSpec,
   type RetailerBridgeSession,
   type VerifiedRetailerEntry,
   type WholesaleMorningOrderDraft,
   type WholesaleMorningOrderItem,
   type WholesaleRateItem,
   type WholesaleRateUnit,
+  type WholesaleSettlementTier,
+  type WholesaleStockStatus,
   type WholesalerBridgeBundle,
   type WholesalerBridgeSheet,
 } from '../services/wholesaleBridgeService';
@@ -61,6 +80,7 @@ import { DANGER, GREEN, INK, LIGHT_GREEN, MUTED } from '../theme';
 import { resolveShopIdentity } from '../utils/billing';
 import { formatINR } from '../utils/format';
 import { copyToClipboard, shareTextMessage } from '../utils/share';
+import { uuidv4 } from '../utils/uuid';
 import type { VaaniLang } from '../vaani/types';
 import { formatTextForSpeech } from '../vaani/ttsFormatter';
 import {
@@ -84,6 +104,16 @@ const B2B_BLUE_BORDER = '#BFDBFE';
 const AMBER_TEXT = '#92400E';
 const AMBER_BG = '#FFFBEB';
 const AMBER_BORDER = '#FDE68A';
+const FLASH_ORANGE = '#C2410C';
+const FLASH_ORANGE_BG = '#FFF7ED';
+const FLASH_ORANGE_BORDER = '#FDBA74';
+
+const CLEARANCE_PRESETS: readonly { key: string; label: string; spec: FlashClearanceMarkdownSpec }[] = [
+  { key: 'f2', label: '-₹2', spec: { kind: 'fixed', amount: 2 } },
+  { key: 'f5', label: '-₹5', spec: { kind: 'fixed', amount: 5 } },
+  { key: 'p10', label: '-10%', spec: { kind: 'percent', percent: 10 } },
+  { key: 'p20', label: '-20%', spec: { kind: 'percent', percent: 20 } },
+];
 
 export type WholesaleBridgeMode = 'wholesaler' | 'retailer';
 
@@ -125,6 +155,8 @@ export function WholesaleRateBridgePanel({
   authenticatedAccountUid = null,
   onError,
 }: WholesaleRateBridgePanelProps) {
+  const { width } = useWindowDimensions();
+  const isWideDesktop = width >= 768;
   const insets = useSafeAreaInsets();
   const { vaaniLang, locale } = useActiveLanguage();
   const s = getWholesaleBridgeStrings(vaaniLang);
@@ -144,11 +176,20 @@ export function WholesaleRateBridgePanel({
   const [toastMsg, setToastMsg] = useState('');
   const [errorMsg, setErrorMsg] = useState('');
 
-  // --- Wholesaler Mode: Price Editor & Voice State ---
+  // --- Collapsible Accordion States (default collapsed on < 768px mobile for clean 360px UX) ---
+  const [voiceDrawerOpen, setVoiceDrawerOpen] = useState(isWideDesktop);
+  const [editorDrawerOpen, setEditorDrawerOpen] = useState(isWideDesktop);
+  const [consolidationOpen, setConsolidationOpen] = useState(isWideDesktop);
+  const [clearanceOpen, setClearanceOpen] = useState(isWideDesktop);
+
+  // --- Wholesaler Mode: Price, Spot Cash & Stock Editor State ---
   const [editingItemId, setEditingItemId] = useState<string | null>(null);
   const [itemName, setItemName] = useState('');
   const [itemPrice, setItemPrice] = useState('');
+  const [itemSpotPrice, setItemSpotPrice] = useState('');
   const [itemUnit, setItemUnit] = useState<WholesaleRateUnit>('kg');
+  const [itemStockStatus, setItemStockStatus] = useState<WholesaleStockStatus>('in_stock');
+  const [itemAvailQty, setItemAvailQty] = useState('');
   const [savingRate, setSavingRate] = useState(false);
 
   const [shopPhoneInput, setShopPhoneInput] = useState('');
@@ -157,7 +198,21 @@ export function WholesaleRateBridgePanel({
   const [voiceInputText, setVoiceInputText] = useState('');
   const [voiceInterimText, setVoiceInterimText] = useState('');
   const [listeningRates, setListeningRates] = useState(false);
-  const [speakingRates, setSpeakingRates] = useState(false);
+  const [speakingTarget, setSpeakingTarget] = useState<'rates' | 'packing' | null>(null);
+
+  // --- Feature 3: Morning Order Consolidation & Loader Packing Tally ---
+  const [incomingOrders, setIncomingOrders] = useState<WholesaleMorningOrderDraft[]>([]);
+  const [packedKeys, setPackedKeys] = useState<string[]>([]);
+  const [showLogOrderForm, setShowLogOrderForm] = useState(false);
+  const [logRetailerName, setLogRetailerName] = useState('');
+  const [logItemsText, setLogItemsText] = useState('');
+  const [savingLoggedOrder, setSavingLoggedOrder] = useState(false);
+
+  // --- Feature 4: Afternoon Perishable Flash Clearance Drop ---
+  const [clearanceSelectedIds, setClearanceSelectedIds] = useState<string[]>([]);
+  const [clearancePresetKey, setClearancePresetKey] = useState<string>('f5');
+  const [clearanceCustomRupees, setClearanceCustomRupees] = useState('');
+  const [applyingClearance, setApplyingClearance] = useState(false);
 
   // --- Wholesaler Mode: Verified Retailers Pass Manager Modal ---
   const [passManagerVisible, setPassManagerVisible] = useState(false);
@@ -178,8 +233,9 @@ export function WholesaleRateBridgePanel({
   const [retailerSyncSource, setRetailerSyncSource] = useState<'cloud' | 'local'>('local');
   const [refreshingFeed, setRefreshingFeed] = useState(false);
 
-  // --- Retailer Mode: Morning Order Builder ---
+  // --- Retailer Mode: Morning Order Builder & Settlement Tier ---
   const [orderQuantities, setOrderQuantities] = useState<Record<string, string>>({});
+  const [settlementTier, setSettlementTier] = useState<WholesaleSettlementTier>('spot_cash');
   const [savingDraft, setSavingDraft] = useState(false);
   const [recentDrafts, setRecentDrafts] = useState<WholesaleMorningOrderDraft[]>([]);
 
@@ -213,7 +269,7 @@ export function WholesaleRateBridgePanel({
     } else {
       setListeningRates(false);
       setVoiceInterimText('');
-      setSpeakingRates(false);
+      setSpeakingTarget(null);
       setPassManagerVisible(false);
     }
   }
@@ -237,7 +293,7 @@ export function WholesaleRateBridgePanel({
     const unreg = registerVoiceOwnerYield(VOICE_OWNER_ID, () => {
       setListeningRates(false);
       setVoiceInterimText('');
-      setSpeakingRates(false);
+      setSpeakingTarget(null);
     });
     return () => {
       unreg();
@@ -251,7 +307,7 @@ export function WholesaleRateBridgePanel({
     }
   }, [visible]);
 
-  // Load wholesaler publisher bundle, active retailer session (if any), and recent procurement drafts
+  // Load wholesaler publisher bundle, incoming orders, packed tally, active retailer session, and drafts
   useEffect(() => {
     if (!visible) return;
     let alive = true;
@@ -272,6 +328,14 @@ export function WholesaleRateBridgePanel({
         setBundle(loadedBundle);
         setShopPhoneInput(loadedBundle.sheet.wholesalerPhone || shopIdentity.shopPhone || '');
         setRecentDrafts(drafts);
+
+        const [orders, packed] = await Promise.all([
+          listIncomingWholesaleOrders(loadedBundle.sheet.wholesalerCode, workspaceId),
+          loadPackedTallyKeys(loadedBundle.sheet.wholesalerCode),
+        ]);
+        if (!alive) return;
+        setIncomingOrders(orders);
+        setPackedKeys(packed);
 
         if (existingSession) {
           const refreshed = await refreshUnlockedRetailerFeed(existingSession);
@@ -315,7 +379,7 @@ export function WholesaleRateBridgePanel({
     stopAllVoiceActivity(VOICE_OWNER_ID);
     setListeningRates(false);
     setVoiceInterimText('');
-    setSpeakingRates(false);
+    setSpeakingTarget(null);
     setToastMsg('');
     setErrorMsg('');
     setMode(nextMode);
@@ -329,13 +393,13 @@ export function WholesaleRateBridgePanel({
         setListeningRates(false);
         setVoiceInterimText('');
       }
-      if (speakingRates) {
+      if (speakingTarget) {
         stopSpeaking(VOICE_OWNER_ID);
-        setSpeakingRates(false);
+        setSpeakingTarget(null);
       }
       setVoiceLang(nextLang);
     },
-    [listeningRates, speakingRates, setVoiceLang]
+    [listeningRates, speakingTarget, setVoiceLang]
   );
 
   // ============================================================================
@@ -394,6 +458,8 @@ export function WholesaleRateBridgePanel({
     try {
       const updated = await syncWholesalerBundleNow(bundle);
       setBundle(updated);
+      const orders = await listIncomingWholesaleOrders(updated.sheet.wholesalerCode, workspaceId);
+      setIncomingOrders(orders);
       showToast(updated.syncSource === 'cloud' ? s.syncStatusCloud : s.syncStatusLocal);
     } catch (err) {
       showError(err instanceof Error ? err.message : String(err));
@@ -423,7 +489,19 @@ export function WholesaleRateBridgePanel({
     setEditingItemId(null);
     setItemName('');
     setItemPrice('');
+    setItemSpotPrice('');
     setItemUnit('kg');
+    setItemStockStatus('in_stock');
+    setItemAvailQty('');
+  };
+
+  const applyQuickSpotDiscount = (spec: FlashClearanceMarkdownSpec) => {
+    const base = Number(itemPrice.replace(/[^0-9.]/g, ''));
+    if (!Number.isFinite(base) || base <= 0) return;
+    const discounted = computeDiscountedPrice(base, spec);
+    if (discounted > 0 && discounted < base) {
+      setItemSpotPrice(String(discounted));
+    }
   };
 
   const handleSaveRateItem = async () => {
@@ -434,6 +512,16 @@ export function WholesaleRateBridgePanel({
       setErrorMsg(s.rateValidationErr);
       return;
     }
+    const rawSpotNum = itemSpotPrice.trim()
+      ? Number(itemSpotPrice.replace(/[^0-9.]/g, ''))
+      : null;
+    const cleanSpot =
+      rawSpotNum !== null && Number.isFinite(rawSpotNum) && rawSpotNum > 0 && rawSpotNum < numericPrice
+        ? rawSpotNum
+        : null;
+    const rawQtyNum = itemAvailQty.trim() ? Number(itemAvailQty.replace(/[^0-9.]/g, '')) : null;
+    const cleanQty = rawQtyNum !== null && Number.isFinite(rawQtyNum) && rawQtyNum >= 0 ? rawQtyNum : null;
+
     setSavingRate(true);
     setErrorMsg('');
     try {
@@ -442,6 +530,9 @@ export function WholesaleRateBridgePanel({
         name: cleanName,
         unit: itemUnit,
         todayWholesalePrice: numericPrice,
+        spotCashPrice: cleanSpot,
+        stockStatus: itemStockStatus,
+        availableQty: itemStockStatus === 'sold_out' ? 0 : cleanQty,
       });
       setBundle(updated);
       resetRateEditor();
@@ -469,11 +560,44 @@ export function WholesaleRateBridgePanel({
     }
   };
 
+  const handleCycleStockStatus = async (item: WholesaleRateItem) => {
+    if (!bundle) return;
+    const nextStatus = cycleWholesaleStockStatus(item.stockStatus);
+    const nextQty =
+      nextStatus === 'sold_out'
+        ? 0
+        : nextStatus === 'in_stock' && (item.availableQty == null || item.availableQty === 0)
+          ? null
+          : item.availableQty ?? null;
+    try {
+      const updated = await updateWholesalerItemStock(bundle, item.id, nextStatus, nextQty);
+      setBundle(updated);
+      showToast(s.stockUpdatedToast);
+    } catch (err) {
+      showError(err instanceof Error ? err.message : String(err));
+    }
+  };
+
+  const handleNudgeAvailableQty = async (item: WholesaleRateItem, delta: number) => {
+    if (!bundle) return;
+    const cur = item.availableQty ?? 0;
+    const nextQty = Math.max(0, Math.round((cur + delta) * 100) / 100);
+    const nextStatus: WholesaleStockStatus =
+      nextQty === 0 ? 'sold_out' : nextQty <= 5 ? 'low_stock' : 'in_stock';
+    try {
+      const updated = await updateWholesalerItemStock(bundle, item.id, nextStatus, nextQty);
+      setBundle(updated);
+    } catch (err) {
+      showError(err instanceof Error ? err.message : String(err));
+    }
+  };
+
   const handleDeleteRateItem = async (itemId: string) => {
     if (!bundle) return;
     try {
       const updated = await deleteWholesalerRateItem(bundle, itemId);
       setBundle(updated);
+      setClearanceSelectedIds((prev) => prev.filter((id) => id !== itemId));
       if (editingItemId === itemId) resetRateEditor();
       showToast(s.rateDeletedToast);
     } catch (err) {
@@ -522,9 +646,9 @@ export function WholesaleRateBridgePanel({
       return;
     }
 
-    if (speakingRates) {
+    if (speakingTarget) {
       stopSpeaking(VOICE_OWNER_ID);
-      setSpeakingRates(false);
+      setSpeakingTarget(null);
     }
 
     voiceBaseRef.current = voiceInputText;
@@ -542,9 +666,10 @@ export function WholesaleRateBridgePanel({
         voiceTranscriptRef.current = transcript;
         const merged = mergeDictatedText(voiceBaseRef.current, transcript, 'comma');
         setVoiceInterimText(transcript);
+        // Live interim auto-typing directly into the rate input field
+        setVoiceInputText(merged);
         if (isFinal) {
           voiceProcessedRef.current = true;
-          setVoiceInputText(merged);
           setVoiceInterimText('');
           setListeningRates(false);
           void applySpokenRateTranscript(merged);
@@ -566,6 +691,196 @@ export function WholesaleRateBridgePanel({
         if (errMessage) setErrorMsg(errMessage);
       },
       { ownerId: VOICE_OWNER_ID }
+    );
+  };
+
+  // --- Feature 3: Morning Order Consolidation & Loader Packing Tally Handlers ---
+  const consolidationSummary = useMemo(
+    () => aggregateMorningOrders(incomingOrders, bundle?.sheet.items ?? []),
+    [incomingOrders, bundle?.sheet.items]
+  );
+
+  const handleTogglePackedRow = async (rowKey: string) => {
+    if (!bundle) return;
+    const next = packedKeys.includes(rowKey)
+      ? packedKeys.filter((k) => k !== rowKey)
+      : [...packedKeys, rowKey];
+    setPackedKeys(next);
+    await savePackedTallyKeys(bundle.sheet.wholesalerCode, next).catch(() => {});
+  };
+
+  const handleResetPackedRows = async () => {
+    if (!bundle) return;
+    setPackedKeys([]);
+    await savePackedTallyKeys(bundle.sheet.wholesalerCode, []).catch(() => {});
+  };
+
+  const handleSaveManualIncomingOrder = async () => {
+    if (!bundle) return;
+    const retailerLabel = logRetailerName.trim();
+    const parsedItems = parseQuickIncomingOrderLine(logItemsText, bundle.sheet.items);
+    if (!retailerLabel || parsedItems.length === 0) {
+      setErrorMsg(s.logOrderErr);
+      return;
+    }
+    setSavingLoggedOrder(true);
+    setErrorMsg('');
+    try {
+      const creditTotal = Math.round(
+        parsedItems.reduce((sum, it) => sum + it.qty * it.wholesalePrice, 0) * 100
+      ) / 100;
+      const spotCashTotal = Math.round(
+        parsedItems.reduce((sum, it) => {
+          const r =
+            it.spotCashPrice && it.spotCashPrice > 0 && it.spotCashPrice < it.wholesalePrice
+              ? it.spotCashPrice
+              : it.wholesalePrice;
+          return sum + it.qty * r;
+        }, 0) * 100
+      ) / 100;
+
+      const order: WholesaleMorningOrderDraft = {
+        id: uuidv4(),
+        wholesalerCode: bundle.sheet.wholesalerCode,
+        wholesalerShopName: bundle.sheet.wholesalerShopName,
+        wholesalerPhone: bundle.sheet.wholesalerPhone,
+        retailerName: retailerLabel,
+        retailerShopName: retailerLabel,
+        retailerPhone: '',
+        items: parsedItems,
+        settlementTier: 'credit',
+        creditTotal,
+        spotCashTotal,
+        instantPaySavings: Math.max(0, Math.round((creditTotal - spotCashTotal) * 100) / 100),
+        estimatedTotal: creditTotal,
+        createdAtIso: new Date().toISOString(),
+      };
+      const updatedList = await recordIncomingWholesaleOrder({
+        wholesalerCode: bundle.sheet.wholesalerCode,
+        order,
+      });
+      setIncomingOrders(updatedList);
+      setLogRetailerName('');
+      setLogItemsText('');
+      setShowLogOrderForm(false);
+      showToast(s.logOrderSavedToast);
+    } catch (err) {
+      showError(err instanceof Error ? err.message : String(err));
+    } finally {
+      setSavingLoggedOrder(false);
+    }
+  };
+
+  const handleToggleSpeakPackingList = () => {
+    unlockWebAudio();
+    if (speakingTarget === 'packing') {
+      stopSpeaking(VOICE_OWNER_ID);
+      setSpeakingTarget(null);
+      return;
+    }
+    if (listeningRates) {
+      stopVoiceListening(VOICE_OWNER_ID);
+      setListeningRates(false);
+      setVoiceInterimText('');
+    }
+    const targetLang = voiceLangRef.current;
+    const rawSpeech = buildPackingTallySpeechText(consolidationSummary, packedKeys, targetLang);
+    const formatted = formatTextForSpeech(rawSpeech, targetLang);
+    setSpeakingTarget('packing');
+    speakText(
+      formatted,
+      targetLang,
+      () => {
+        setSpeakingTarget((cur) => (cur === 'packing' ? null : cur));
+      },
+      VAANI_RATE_NORMAL,
+      VOICE_OWNER_ID
+    );
+  };
+
+  // --- Feature 4: Afternoon Perishable Flash Clearance Drop Handlers ---
+  const activeClearanceItems = useMemo(
+    () => (bundle?.sheet.items || []).filter((it) => Boolean(it.flashClearanceActive)),
+    [bundle?.sheet.items]
+  );
+
+  const toggleClearanceItemSelection = (itemId: string) => {
+    setClearanceSelectedIds((prev) =>
+      prev.includes(itemId) ? prev.filter((id) => id !== itemId) : [...prev, itemId]
+    );
+  };
+
+  const handleSelectAllAvailableForClearance = () => {
+    if (!bundle) return;
+    const availableIds = bundle.sheet.items
+      .filter((it) => it.stockStatus !== 'sold_out')
+      .map((it) => it.id);
+    setClearanceSelectedIds(availableIds);
+  };
+
+  const handleActivateFlashClearance = async () => {
+    if (!bundle) return;
+    const customAmt = Number(clearanceCustomRupees.replace(/[^0-9.]/g, ''));
+    let spec: FlashClearanceMarkdownSpec | null = null;
+    if (clearanceCustomRupees.trim()) {
+      if (Number.isFinite(customAmt) && customAmt > 0) {
+        spec = { kind: 'fixed', amount: customAmt };
+      }
+    } else {
+      spec = CLEARANCE_PRESETS.find((p) => p.key === clearancePresetKey)?.spec ?? null;
+    }
+
+    if (clearanceSelectedIds.length === 0 || !spec) {
+      setErrorMsg(s.clearanceSelectErr);
+      return;
+    }
+
+    setApplyingClearance(true);
+    setErrorMsg('');
+    try {
+      const res = await activateFlashClearanceDrop(bundle, clearanceSelectedIds, spec);
+      if (res.affectedCount === 0) {
+        setErrorMsg(s.clearanceSelectErr);
+        return;
+      }
+      setBundle(res.bundle);
+      showToast(s.clearanceActivatedToast.replace('{count}', String(res.affectedCount)));
+    } catch (err) {
+      showError(err instanceof Error ? err.message : String(err));
+    } finally {
+      setApplyingClearance(false);
+    }
+  };
+
+  const handleEndFlashClearance = async () => {
+    if (!bundle) return;
+    setApplyingClearance(true);
+    try {
+      const res = await endFlashClearanceDrop(bundle);
+      setBundle(res.bundle);
+      setClearanceSelectedIds([]);
+      showToast(s.clearanceEndedToast);
+    } catch (err) {
+      showError(err instanceof Error ? err.message : String(err));
+    } finally {
+      setApplyingClearance(false);
+    }
+  };
+
+  const handleBroadcastFlashClearance = async () => {
+    if (!bundle || activeClearanceItems.length === 0) return;
+    // Privacy-safe broadcast: STRICTLY ZERO raw clearance prices in WhatsApp text
+    const broadcastText = buildFlashClearanceBroadcastText({
+      wholesalerShopName: bundle.sheet.wholesalerShopName,
+      wholesalerCode: bundle.sheet.wholesalerCode,
+      items: activeClearanceItems,
+      lang: voiceLangRef.current,
+    });
+    await openWhatsAppMessage(
+      null,
+      s.waClearanceHeading,
+      broadcastText,
+      s.clearanceBroadcastToast
     );
   };
 
@@ -635,7 +950,6 @@ export function WholesaleRateBridgePanel({
 
   const handleShareRetailerInvite = async (entry: VerifiedRetailerEntry) => {
     if (!bundle) return;
-    // Privacy-safe invite: NEVER includes raw wholesale prices
     const inviteText = buildRetailerPassInviteText({
       wholesalerShopName: bundle.sheet.wholesalerShopName,
       wholesalerCode: bundle.sheet.wholesalerCode,
@@ -705,7 +1019,7 @@ export function WholesaleRateBridgePanel({
 
   const handleLockRateBoard = async () => {
     stopAllVoiceActivity(VOICE_OWNER_ID);
-    setSpeakingRates(false);
+    setSpeakingTarget(null);
     await lockRetailerSession();
     setRetailerSession(null);
     setRetailerFeed(null);
@@ -737,9 +1051,9 @@ export function WholesaleRateBridgePanel({
 
   const handleToggleSpeakWholesaleRates = () => {
     unlockWebAudio();
-    if (speakingRates) {
+    if (speakingTarget === 'rates') {
       stopSpeaking(VOICE_OWNER_ID);
-      setSpeakingRates(false);
+      setSpeakingTarget(null);
       return;
     }
     if (!retailerFeed) return;
@@ -751,12 +1065,12 @@ export function WholesaleRateBridgePanel({
     const targetLang = voiceLangRef.current;
     const rawSpeech = buildWholesaleRatesSpeechText(retailerFeed, targetLang);
     const formatted = formatTextForSpeech(rawSpeech, targetLang);
-    setSpeakingRates(true);
+    setSpeakingTarget('rates');
     speakText(
       formatted,
       targetLang,
       () => {
-        setSpeakingRates(false);
+        setSpeakingTarget((cur) => (cur === 'rates' ? null : cur));
       },
       VAANI_RATE_NORMAL,
       VOICE_OWNER_ID
@@ -767,34 +1081,59 @@ export function WholesaleRateBridgePanel({
     if (!retailerFeed) return [];
     const list: WholesaleMorningOrderItem[] = [];
     for (const item of retailerFeed.items) {
-      const qty = Number(orderQuantities[item.id] || 0);
-      if (Number.isFinite(qty) && qty > 0) {
-        list.push({
-          itemId: item.id,
-          name: item.name,
-          unit: item.unit,
-          qty: Math.round(qty * 100) / 100,
-          wholesalePrice: item.todayWholesalePrice,
-        });
-      }
+      if (item.stockStatus === 'sold_out') continue;
+      const rawQty = Number(orderQuantities[item.id] || 0);
+      if (!Number.isFinite(rawQty) || rawQty <= 0) continue;
+      const maxAvail = item.availableQty != null && item.availableQty > 0 ? item.availableQty : null;
+      const cappedQty = maxAvail !== null ? Math.min(rawQty, maxAvail) : rawQty;
+      const rates = computeEffectiveItemRates(item);
+      list.push({
+        itemId: item.id,
+        name: item.name,
+        unit: item.unit,
+        qty: Math.round(cappedQty * 100) / 100,
+        wholesalePrice: rates.creditRate,
+        spotCashPrice: rates.hasSpotDiscount ? rates.spotRate : null,
+      });
     }
     return list;
   }, [retailerFeed, orderQuantities]);
 
-  const morningOrderTotal = useMemo(
-    () =>
+  const morningOrderTotals = useMemo(() => {
+    const creditTotal =
+      Math.round(selectedOrderItems.reduce((sum, it) => sum + it.qty * it.wholesalePrice, 0) * 100) /
+      100;
+    const spotCashTotal =
       Math.round(
-        selectedOrderItems.reduce((sum, it) => sum + it.qty * it.wholesalePrice, 0) * 100
-      ) / 100,
-    [selectedOrderItems]
-  );
+        selectedOrderItems.reduce((sum, it) => {
+          const unitRate =
+            it.spotCashPrice && it.spotCashPrice > 0 && it.spotCashPrice < it.wholesalePrice
+              ? it.spotCashPrice
+              : it.wholesalePrice;
+          return sum + it.qty * unitRate;
+        }, 0) * 100
+      ) / 100;
+    const instantPaySavings = Math.max(0, Math.round((creditTotal - spotCashTotal) * 100) / 100);
+    const activeTotal = settlementTier === 'spot_cash' ? spotCashTotal : creditTotal;
+    return { creditTotal, spotCashTotal, instantPaySavings, activeTotal };
+  }, [selectedOrderItems, settlementTier]);
 
-  const adjustOrderQty = (itemId: string, delta: number) => {
-    setOrderQuantities((prev) => {
-      const cur = Number(prev[itemId] || 0);
-      const next = Math.max(0, Math.round((cur + delta) * 100) / 100);
-      return { ...prev, [itemId]: next > 0 ? String(next) : '' };
-    });
+  const setBoundedRetailerQty = (item: WholesaleRateItem, nextRaw: number) => {
+    if (item.stockStatus === 'sold_out') return;
+    const maxAvail = item.availableQty != null && item.availableQty > 0 ? item.availableQty : null;
+    let clamped = Math.max(0, Math.round(nextRaw * 100) / 100);
+    if (maxAvail !== null && clamped > maxAvail) {
+      clamped = maxAvail;
+      showToast(
+        s.stockQtyCappedWarn
+          .replace('{max}', String(maxAvail))
+          .replace('{unit}', s.unitLabels[item.unit])
+      );
+    }
+    setOrderQuantities((prev) => ({
+      ...prev,
+      [item.id]: clamped > 0 ? String(clamped) : '',
+    }));
   };
 
   const handleBuildMorningOrder = async (sendViaWhatsApp: boolean) => {
@@ -815,12 +1154,16 @@ export function WholesaleRateBridgePanel({
           retailerShopName: retailerSession.retailerShopName,
           retailerPhone: retailerSession.retailerPhone,
           items: selectedOrderItems,
+          settlementTier,
         },
         workspaceId,
         db,
         ownerId,
       });
       setRecentDrafts((prev) => [savedDraft, ...prev].slice(0, 12));
+      if (bundle && bundle.sheet.wholesalerCode === retailerFeed.wholesalerCode) {
+        setIncomingOrders((prev) => [savedDraft, ...prev.filter((o) => o.id !== savedDraft.id)]);
+      }
 
       if (sendViaWhatsApp) {
         const waText = buildMorningOrderWhatsAppText({
@@ -830,6 +1173,7 @@ export function WholesaleRateBridgePanel({
           retailerShopName: retailerSession.retailerShopName,
           retailerPhone: retailerSession.retailerPhone,
           items: selectedOrderItems,
+          settlementTier,
           lang: voiceLangRef.current,
         });
         await openWhatsAppMessage(
@@ -881,6 +1225,71 @@ export function WholesaleRateBridgePanel({
         <Text style={styles.deltaNewText}>{s.deltaNewLabel}</Text>
       </View>
     );
+  };
+
+  const renderStockBadge = (item: WholesaleRateItem, interactive?: boolean) => {
+    const status = item.stockStatus;
+    const isSoldOut = status === 'sold_out';
+    const isLow = status === 'low_stock';
+    const baseLabel = s.stockStatusLabels[status];
+    const qtySuffix =
+      !isSoldOut && item.availableQty != null && item.availableQty > 0
+        ? ` — ${s.stockLeftLine
+            .replace('{qty}', String(item.availableQty))
+            .replace('{unit}', s.unitLabels[item.unit])}`
+        : '';
+
+    const content = (
+      <View
+        style={[
+          styles.stockBadge,
+          isSoldOut
+            ? styles.stockBadgeSoldOut
+            : isLow
+              ? styles.stockBadgeLow
+              : styles.stockBadgeIn,
+        ]}
+      >
+        <Ionicons
+          name={
+            isSoldOut
+              ? 'close-circle-outline'
+              : isLow
+                ? 'alert-circle-outline'
+                : 'checkmark-circle-outline'
+          }
+          size={12}
+          color={isSoldOut ? DANGER : isLow ? AMBER_TEXT : '#15803D'}
+        />
+        <Text
+          style={[
+            styles.stockBadgeText,
+            isSoldOut
+              ? styles.stockBadgeTextSoldOut
+              : isLow
+                ? styles.stockBadgeTextLow
+                : styles.stockBadgeTextIn,
+          ]}
+          numberOfLines={1}
+        >
+          {baseLabel}
+          {qtySuffix}
+        </Text>
+      </View>
+    );
+
+    if (interactive) {
+      return (
+        <TouchableOpacity
+          onPress={() => void handleCycleStockStatus(item)}
+          accessibilityRole="button"
+          accessibilityLabel={`${baseLabel} ${s.stockCycleHint}`}
+        >
+          {content}
+        </TouchableOpacity>
+      );
+    }
+    return content;
   };
 
   return (
@@ -956,7 +1365,7 @@ export function WholesaleRateBridgePanel({
         </View>
       ) : mode === 'wholesaler' ? (
         /* ================================================================
-           WHOLESALER MODE: PUBLISH TODAY'S WHOLESALE RATES
+           WHOLESALER MODE: PUBLISHER + 4 B2B SELLER SUITE MODULES
            ================================================================ */
         <>
           {/* Wholesaler Identity, Code & Pass Manager Launcher */}
@@ -1080,154 +1489,632 @@ export function WholesaleRateBridgePanel({
             )}
           </View>
 
-          {/* Voice Rate Update Card (7-Language VoiceLanguageBar + Voice Coordinator) */}
+          {/* COLLAPSIBLE DRAWER 1: Voice Rate & Stock Update (7-Language STT) */}
           <View style={styles.card}>
-            <View style={styles.cardTitleRow}>
+            <TouchableOpacity
+              onPress={() => setVoiceDrawerOpen((v) => !v)}
+              style={styles.accordionHeader}
+              accessibilityRole="button"
+            >
               <Ionicons name="mic-outline" size={16} color={GREEN} />
-              <Text style={styles.cardTitle}>{s.voiceUpdateTitle}</Text>
+              <Text style={styles.accordionTitle} numberOfLines={1}>
+                {s.voiceUpdateTitle}
+              </Text>
               <View style={styles.localeTag}>
                 <Text style={styles.localeTagText}>{activeSttLocale}</Text>
               </View>
-            </View>
-            <Text style={styles.cardSub}>{s.voiceUpdateHint}</Text>
+              <Ionicons
+                name={voiceDrawerOpen ? 'chevron-up' : 'chevron-down'}
+                size={17}
+                color={MUTED}
+              />
+            </TouchableOpacity>
 
-            <VoiceLanguageBar
-              selectedLang={voiceLang}
-              onSelectLang={handleSelectVoiceLang}
-              compact
-              wrapOnDesktop
-            />
+            {voiceDrawerOpen && (
+              <View style={styles.accordionBody}>
+                <Text style={styles.cardSub}>{s.voiceUpdateHint}</Text>
 
-            <TextInput
-              style={styles.input}
-              value={voiceInputText}
-              onChangeText={setVoiceInputText}
-              placeholder={s.voicePlaceholder}
-              placeholderTextColor={MUTED}
-              multiline
-            />
+                <VoiceLanguageBar
+                  selectedLang={voiceLang}
+                  onSelectLang={handleSelectVoiceLang}
+                  compact
+                  wrapOnDesktop
+                />
 
-            {listeningRates && (
-              <View style={styles.listeningStrip}>
-                <Ionicons name="radio-outline" size={14} color={DANGER} />
-                <Text style={styles.listeningText} numberOfLines={2}>
-                  {voiceInterimText || s.voiceListeningLabel}
-                </Text>
+                <TextInput
+                  style={styles.input}
+                  value={voiceInputText}
+                  onChangeText={setVoiceInputText}
+                  placeholder={s.voicePlaceholder}
+                  placeholderTextColor={MUTED}
+                  multiline
+                />
+
+                {listeningRates && (
+                  <View style={styles.listeningStrip}>
+                    <MaterialIcons name="graphic-eq" size={16} color={DANGER} />
+                    <Text style={styles.listeningText} numberOfLines={2}>
+                      {voiceInterimText || s.voiceListeningLabel}
+                    </Text>
+                  </View>
+                )}
+
+                <PortableHorizontalBar wrapOnDesktop contentContainerStyle={styles.actionBarRow}>
+                  <TouchableOpacity
+                    onPress={() => void handleToggleVoiceRateUpdate()}
+                    style={[
+                      styles.voiceActionBtn,
+                      listeningRates && styles.voiceActionBtnListening,
+                    ]}
+                    accessibilityRole="button"
+                  >
+                    <MaterialIcons
+                      name={listeningRates ? 'stop-circle' : 'mic'}
+                      size={16}
+                      color="#FFFFFF"
+                    />
+                    <Text style={styles.voiceActionBtnText}>
+                      {listeningRates ? s.voiceStopBtn : s.voiceStartBtn}
+                    </Text>
+                  </TouchableOpacity>
+
+                  <TouchableOpacity
+                    onPress={() => void applySpokenRateTranscript(voiceInputText)}
+                    style={styles.outlineChipBtn}
+                    accessibilityRole="button"
+                  >
+                    <Ionicons name="checkmark-done-outline" size={14} color={GREEN} />
+                    <Text style={styles.outlineChipBtnText}>{s.voiceApplyBtn}</Text>
+                  </TouchableOpacity>
+                </PortableHorizontalBar>
               </View>
             )}
-
-            <PortableHorizontalBar wrapOnDesktop contentContainerStyle={styles.actionBarRow}>
-              <TouchableOpacity
-                onPress={() => void handleToggleVoiceRateUpdate()}
-                style={[
-                  styles.voiceActionBtn,
-                  listeningRates && styles.voiceActionBtnListening,
-                ]}
-                accessibilityRole="button"
-              >
-                <Ionicons
-                  name={listeningRates ? 'stop-circle-outline' : 'mic-outline'}
-                  size={15}
-                  color="#FFFFFF"
-                />
-                <Text style={styles.voiceActionBtnText}>
-                  {listeningRates ? s.voiceStopBtn : s.voiceStartBtn}
-                </Text>
-              </TouchableOpacity>
-
-              <TouchableOpacity
-                onPress={() => void applySpokenRateTranscript(voiceInputText)}
-                style={styles.outlineChipBtn}
-                accessibilityRole="button"
-              >
-                <Ionicons name="checkmark-done-outline" size={14} color={GREEN} />
-                <Text style={styles.outlineChipBtnText}>{s.voiceApplyBtn}</Text>
-              </TouchableOpacity>
-            </PortableHorizontalBar>
           </View>
 
-          {/* Fast Daily Price Editor */}
+          {/* COLLAPSIBLE DRAWER 2: Fast Daily Rate, Spot Cash & Stock Editor */}
           <View style={styles.card}>
-            <View style={styles.cardTitleRow}>
+            <TouchableOpacity
+              onPress={() => setEditorDrawerOpen((v) => !v)}
+              style={styles.accordionHeader}
+              accessibilityRole="button"
+            >
               <Ionicons name="create-outline" size={16} color={GREEN} />
-              <Text style={styles.cardTitle}>
+              <Text style={styles.accordionTitle} numberOfLines={1}>
                 {editingItemId ? s.editRateHeading : s.addRateHeading}
               </Text>
-            </View>
+              <Ionicons
+                name={editorDrawerOpen ? 'chevron-up' : 'chevron-down'}
+                size={17}
+                color={MUTED}
+              />
+            </TouchableOpacity>
 
-            <View style={styles.twoInputRow}>
-              <View style={{ flex: 1.5, minWidth: 0 }}>
-                <Text style={styles.fieldLabel}>{s.itemNameLabel}</Text>
+            {editorDrawerOpen && (
+              <View style={styles.accordionBody}>
+                <View style={styles.twoInputRow}>
+                  <View style={{ flex: 1.4, minWidth: 0 }}>
+                    <Text style={styles.fieldLabel}>{s.itemNameLabel}</Text>
+                    <TextInput
+                      style={styles.input}
+                      value={itemName}
+                      onChangeText={setItemName}
+                      placeholder={s.itemNamePlaceholder}
+                      placeholderTextColor={MUTED}
+                    />
+                  </View>
+                  <View style={{ flex: 1, minWidth: 0 }}>
+                    <Text style={styles.fieldLabel}>{s.priceLabel}</Text>
+                    <TextInput
+                      style={styles.input}
+                      value={itemPrice}
+                      onChangeText={setItemPrice}
+                      placeholder={s.pricePlaceholder}
+                      placeholderTextColor={MUTED}
+                      keyboardType="decimal-pad"
+                    />
+                  </View>
+                </View>
+
+                {/* Feature 2: Optional Spot Cash / UPI Rate + Quick Discount Pills */}
+                <Text style={styles.fieldLabel}>{s.spotCashRateLabel}</Text>
                 <TextInput
                   style={styles.input}
-                  value={itemName}
-                  onChangeText={setItemName}
-                  placeholder={s.itemNamePlaceholder}
-                  placeholderTextColor={MUTED}
-                />
-              </View>
-              <View style={{ flex: 1, minWidth: 0 }}>
-                <Text style={styles.fieldLabel}>{s.priceLabel}</Text>
-                <TextInput
-                  style={styles.input}
-                  value={itemPrice}
-                  onChangeText={setItemPrice}
-                  placeholder={s.pricePlaceholder}
+                  value={itemSpotPrice}
+                  onChangeText={setItemSpotPrice}
+                  placeholder={s.spotCashPlaceholder}
                   placeholderTextColor={MUTED}
                   keyboardType="decimal-pad"
                 />
-              </View>
-            </View>
-
-            <Text style={styles.fieldLabel}>{s.unitLabel}</Text>
-            <PortableHorizontalBar wrapOnDesktop contentContainerStyle={styles.unitRowContent}>
-              {WHOLESALE_RATE_UNITS.map((unit) => {
-                const active = itemUnit === unit;
-                return (
+                <PortableHorizontalBar wrapOnDesktop contentContainerStyle={styles.unitRowContent}>
+                  <Text style={styles.miniHintLabel}>{s.spotQuickDiscountLabel}:</Text>
                   <TouchableOpacity
-                    key={unit}
-                    onPress={() => setItemUnit(unit)}
-                    style={[styles.unitChip, active && styles.unitChipActive]}
-                    accessibilityRole="radio"
-                    accessibilityState={{ selected: active }}
+                    onPress={() => applyQuickSpotDiscount({ kind: 'fixed', amount: 1 })}
+                    style={styles.unitChip}
+                    accessibilityRole="button"
                   >
-                    <Text style={[styles.unitChipText, active && styles.unitChipTextActive]}>
-                      {s.unitLabels[unit]}
-                    </Text>
+                    <Text style={styles.unitChipText}>-₹1</Text>
                   </TouchableOpacity>
-                );
-              })}
-            </PortableHorizontalBar>
+                  <TouchableOpacity
+                    onPress={() => applyQuickSpotDiscount({ kind: 'fixed', amount: 2 })}
+                    style={styles.unitChip}
+                    accessibilityRole="button"
+                  >
+                    <Text style={styles.unitChipText}>-₹2</Text>
+                  </TouchableOpacity>
+                  <TouchableOpacity
+                    onPress={() => applyQuickSpotDiscount({ kind: 'percent', percent: 5 })}
+                    style={styles.unitChip}
+                    accessibilityRole="button"
+                  >
+                    <Text style={styles.unitChipText}>-5%</Text>
+                  </TouchableOpacity>
+                  {!!itemSpotPrice && (
+                    <TouchableOpacity
+                      onPress={() => setItemSpotPrice('')}
+                      style={styles.unitChip}
+                      accessibilityRole="button"
+                    >
+                      <Text style={[styles.unitChipText, { color: DANGER }]}>{s.spotClearBtn}</Text>
+                    </TouchableOpacity>
+                  )}
+                </PortableHorizontalBar>
 
-            <View style={styles.editorBtnRow}>
-              <TouchableOpacity
-                onPress={() => void handleSaveRateItem()}
-                disabled={savingRate}
-                style={[styles.primarySubmitBtn, { flex: 1 }]}
-                accessibilityRole="button"
-              >
-                {savingRate ? (
-                  <ActivityIndicator size="small" color="#FFFFFF" />
-                ) : (
-                  <>
-                    <Ionicons name="cloud-upload-outline" size={15} color="#FFFFFF" />
-                    <Text style={styles.primarySubmitBtnText}>
-                      {editingItemId ? s.updateRateBtn : s.saveRateBtn}
+                {/* Unit Picker */}
+                <Text style={styles.fieldLabel}>{s.unitLabel}</Text>
+                <PortableHorizontalBar wrapOnDesktop contentContainerStyle={styles.unitRowContent}>
+                  {WHOLESALE_RATE_UNITS.map((unit) => {
+                    const active = itemUnit === unit;
+                    return (
+                      <TouchableOpacity
+                        key={unit}
+                        onPress={() => setItemUnit(unit)}
+                        style={[styles.unitChip, active && styles.unitChipActive]}
+                        accessibilityRole="radio"
+                        accessibilityState={{ selected: active }}
+                      >
+                        <Text style={[styles.unitChipText, active && styles.unitChipTextActive]}>
+                          {s.unitLabels[unit]}
+                        </Text>
+                      </TouchableOpacity>
+                    );
+                  })}
+                </PortableHorizontalBar>
+
+                {/* Feature 1: Live Stock Status + Optional Remaining Qty */}
+                <View style={styles.twoInputRow}>
+                  <View style={{ flex: 1.5, minWidth: 0 }}>
+                    <Text style={styles.fieldLabel}>{s.stockCycleHint}</Text>
+                    <PortableHorizontalBar wrapOnDesktop contentContainerStyle={styles.unitRowContent}>
+                      {WHOLESALE_STOCK_STATUSES.map((st) => {
+                        const active = itemStockStatus === st;
+                        return (
+                          <TouchableOpacity
+                            key={st}
+                            onPress={() => setItemStockStatus(st)}
+                            style={[
+                              styles.unitChip,
+                              active &&
+                                (st === 'sold_out'
+                                  ? styles.unitChipSoldOut
+                                  : st === 'low_stock'
+                                    ? styles.unitChipLow
+                                    : styles.unitChipActive),
+                            ]}
+                            accessibilityRole="radio"
+                            accessibilityState={{ selected: active }}
+                          >
+                            <Text style={[styles.unitChipText, active && styles.unitChipTextActive]}>
+                              {s.stockStatusLabels[st]}
+                            </Text>
+                          </TouchableOpacity>
+                        );
+                      })}
+                    </PortableHorizontalBar>
+                  </View>
+                  <View style={{ flex: 0.9, minWidth: 0 }}>
+                    <Text style={styles.fieldLabel}>{s.stockQtyLabel}</Text>
+                    <TextInput
+                      style={styles.input}
+                      value={itemAvailQty}
+                      onChangeText={(txt) => setItemAvailQty(txt.replace(/[^0-9.]/g, ''))}
+                      placeholder={s.stockQtyPlaceholder}
+                      placeholderTextColor={MUTED}
+                      keyboardType="decimal-pad"
+                      editable={itemStockStatus !== 'sold_out'}
+                    />
+                  </View>
+                </View>
+
+                <View style={styles.editorBtnRow}>
+                  <TouchableOpacity
+                    onPress={() => void handleSaveRateItem()}
+                    disabled={savingRate}
+                    style={[styles.primarySubmitBtn, { flex: 1 }]}
+                    accessibilityRole="button"
+                  >
+                    {savingRate ? (
+                      <ActivityIndicator size="small" color="#FFFFFF" />
+                    ) : (
+                      <>
+                        <Ionicons name="cloud-upload-outline" size={15} color="#FFFFFF" />
+                        <Text style={styles.primarySubmitBtnText}>
+                          {editingItemId ? s.updateRateBtn : s.saveRateBtn}
+                        </Text>
+                      </>
+                    )}
+                  </TouchableOpacity>
+
+                  {editingItemId && (
+                    <TouchableOpacity
+                      onPress={resetRateEditor}
+                      style={styles.cancelSmallBtn}
+                      accessibilityRole="button"
+                    >
+                      <Text style={styles.cancelSmallBtnText}>{s.cancelEditBtn}</Text>
+                    </TouchableOpacity>
+                  )}
+                </View>
+              </View>
+            )}
+          </View>
+
+          {/* COLLAPSIBLE DRAWER 3 (FEATURE 3): Morning Order Consolidation & Loader Packing Tally */}
+          <View style={styles.card}>
+            <TouchableOpacity
+              onPress={() => setConsolidationOpen((v) => !v)}
+              style={styles.accordionHeader}
+              accessibilityRole="button"
+            >
+              <Ionicons name="cube-outline" size={16} color={B2B_BLUE} />
+              <Text style={styles.accordionTitle} numberOfLines={1}>
+                {s.consolidationDrawerTitle}
+              </Text>
+              <View style={styles.summaryBadgeBlue}>
+                <Text style={styles.summaryBadgeBlueText} numberOfLines={1}>
+                  {s.consolidationSummaryBadge
+                    .replace('{orders}', String(consolidationSummary.totalOrders))
+                    .replace('{items}', String(consolidationSummary.rows.length))}
+                </Text>
+              </View>
+              <Ionicons
+                name={consolidationOpen ? 'chevron-up' : 'chevron-down'}
+                size={17}
+                color={MUTED}
+              />
+            </TouchableOpacity>
+
+            {consolidationOpen && (
+              <View style={styles.accordionBody}>
+                {/* 4 Compact KPI Metrics */}
+                <View style={styles.tallyKpiRow}>
+                  <View style={styles.tallyKpiBox}>
+                    <Text style={styles.tallyKpiLabel}>{s.tallyOrdersLabel}</Text>
+                    <Text style={styles.tallyKpiVal}>{consolidationSummary.totalOrders}</Text>
+                  </View>
+                  <View style={styles.tallyKpiBox}>
+                    <Text style={styles.tallyKpiLabel}>{s.tallyUnitsLabel}</Text>
+                    <Text style={styles.tallyKpiVal}>{consolidationSummary.totalUnits}</Text>
+                  </View>
+                  <View style={styles.tallyKpiBox}>
+                    <Text style={styles.tallyKpiLabel}>{s.tallySpotLabel}</Text>
+                    <Text style={[styles.tallyKpiVal, { color: GREEN }]}>
+                      {formatINR(consolidationSummary.totalSpotValue)}
                     </Text>
-                  </>
-                )}
-              </TouchableOpacity>
+                  </View>
+                  <View style={styles.tallyKpiBox}>
+                    <Text style={styles.tallyKpiLabel}>{s.tallyCreditLabel}</Text>
+                    <Text style={[styles.tallyKpiVal, { color: B2B_BLUE }]}>
+                      {formatINR(consolidationSummary.totalCreditValue)}
+                    </Text>
+                  </View>
+                </View>
 
-              {editingItemId && (
+                <VoiceLanguageBar
+                  selectedLang={voiceLang}
+                  onSelectLang={handleSelectVoiceLang}
+                  compact
+                  wrapOnDesktop
+                />
+
+                <PortableHorizontalBar wrapOnDesktop contentContainerStyle={styles.actionBarRow}>
+                  <TouchableOpacity
+                    onPress={handleToggleSpeakPackingList}
+                    style={[
+                      styles.speakRatesBtn,
+                      speakingTarget === 'packing' && styles.speakRatesBtnActive,
+                    ]}
+                    accessibilityRole="button"
+                  >
+                    <Ionicons
+                      name={speakingTarget === 'packing' ? 'stop-circle-outline' : 'volume-high-outline'}
+                      size={14}
+                      color="#FFFFFF"
+                    />
+                    <Text style={styles.speakRatesBtnText}>
+                      {speakingTarget === 'packing'
+                        ? s.stopPackingSpeechBtn
+                        : s.speakPackingListBtn}
+                    </Text>
+                    <Text style={styles.ttsLocaleMini}>{activeTtsLocale}</Text>
+                  </TouchableOpacity>
+
+                  <TouchableOpacity
+                    onPress={() => setShowLogOrderForm((v) => !v)}
+                    style={styles.outlineChipBtn}
+                    accessibilityRole="button"
+                  >
+                    <Ionicons name="add-circle-outline" size={14} color={GREEN} />
+                    <Text style={styles.outlineChipBtnText}>{s.logIncomingOrderBtn}</Text>
+                  </TouchableOpacity>
+
+                  {packedKeys.length > 0 && (
+                    <TouchableOpacity
+                      onPress={() => void handleResetPackedRows()}
+                      style={styles.outlineChipBtn}
+                      accessibilityRole="button"
+                    >
+                      <Ionicons name="refresh-outline" size={13} color={MUTED} />
+                      <Text style={[styles.outlineChipBtnText, { color: MUTED }]}>
+                        {s.resetPackedBtn}
+                      </Text>
+                    </TouchableOpacity>
+                  )}
+                </PortableHorizontalBar>
+
+                {showLogOrderForm && (
+                  <View style={styles.inlineLogBox}>
+                    <Text style={styles.fieldLabel}>{s.logOrderRetailerLabel}</Text>
+                    <TextInput
+                      style={styles.input}
+                      value={logRetailerName}
+                      onChangeText={setLogRetailerName}
+                      placeholder={s.logOrderRetailerPlaceholder}
+                      placeholderTextColor={MUTED}
+                    />
+                    <Text style={styles.fieldLabel}>{s.logOrderItemsLabel}</Text>
+                    <TextInput
+                      style={styles.input}
+                      value={logItemsText}
+                      onChangeText={setLogItemsText}
+                      placeholder={s.logOrderItemsPlaceholder}
+                      placeholderTextColor={MUTED}
+                    />
+                    <TouchableOpacity
+                      onPress={() => void handleSaveManualIncomingOrder()}
+                      disabled={savingLoggedOrder}
+                      style={styles.primarySubmitBtn}
+                      accessibilityRole="button"
+                    >
+                      {savingLoggedOrder ? (
+                        <ActivityIndicator size="small" color="#FFFFFF" />
+                      ) : (
+                        <>
+                          <Ionicons name="checkmark-outline" size={15} color="#FFFFFF" />
+                          <Text style={styles.primarySubmitBtnText}>{s.logOrderSaveBtn}</Text>
+                        </>
+                      )}
+                    </TouchableOpacity>
+                  </View>
+                )}
+
+                {consolidationSummary.rows.length === 0 ? (
+                  <Text style={styles.emptySub}>{s.consolidationEmpty}</Text>
+                ) : (
+                  consolidationSummary.rows.map((row) => {
+                    const isPacked = packedKeys.includes(row.key);
+                    return (
+                      <TouchableOpacity
+                        key={row.key}
+                        onPress={() => void handleTogglePackedRow(row.key)}
+                        style={[styles.packingRow, isPacked && styles.packingRowDone]}
+                        accessibilityRole="checkbox"
+                        accessibilityState={{ checked: isPacked }}
+                      >
+                        <Ionicons
+                          name={isPacked ? 'checkbox' : 'square-outline'}
+                          size={20}
+                          color={isPacked ? GREEN : MUTED}
+                        />
+                        <View style={{ flex: 1, minWidth: 0 }}>
+                          <Text
+                            style={[styles.packingItemTitle, isPacked && styles.strikeText]}
+                            numberOfLines={1}
+                          >
+                            {row.totalQty} {s.unitLabels[row.unit]} {row.name}
+                          </Text>
+                          <Text style={styles.packingItemSub} numberOfLines={1}>
+                            {row.orderCount} {s.tallyOrdersLabel} · {s.spotCashShort}:{' '}
+                            {formatINR(row.spotValue)} · {s.creditRateShort}:{' '}
+                            {formatINR(row.creditValue)}
+                          </Text>
+                        </View>
+                        <View
+                          style={[
+                            styles.packStatusPill,
+                            isPacked ? styles.packStatusPillDone : styles.packStatusPillPending,
+                          ]}
+                        >
+                          <Text
+                            style={[
+                              styles.packStatusText,
+                              isPacked ? styles.packStatusTextDone : styles.packStatusTextPending,
+                            ]}
+                          >
+                            {isPacked ? s.packedBadge : s.pendingPackBadge}
+                          </Text>
+                        </View>
+                      </TouchableOpacity>
+                    );
+                  })
+                )}
+              </View>
+            )}
+          </View>
+
+          {/* COLLAPSIBLE DRAWER 4 (FEATURE 4): Afternoon Perishable Flash Clearance Drop */}
+          <View
+            style={[
+              styles.card,
+              activeClearanceItems.length > 0 && styles.flashClearanceCardActive,
+            ]}
+          >
+            <TouchableOpacity
+              onPress={() => setClearanceOpen((v) => !v)}
+              style={styles.accordionHeader}
+              accessibilityRole="button"
+            >
+              <Ionicons name="flash-outline" size={16} color={FLASH_ORANGE} />
+              <Text style={styles.accordionTitle} numberOfLines={1}>
+                {s.clearanceDrawerTitle}
+              </Text>
+              <View
+                style={[
+                  styles.summaryBadgeNeutral,
+                  activeClearanceItems.length > 0 && styles.summaryBadgeFlash,
+                ]}
+              >
+                <Text
+                  style={[
+                    styles.summaryBadgeNeutralText,
+                    activeClearanceItems.length > 0 && styles.summaryBadgeFlashText,
+                  ]}
+                  numberOfLines={1}
+                >
+                  {activeClearanceItems.length > 0
+                    ? s.clearanceActiveBadge.replace('{count}', String(activeClearanceItems.length))
+                    : s.clearanceInactiveBadge}
+                </Text>
+              </View>
+              <Ionicons
+                name={clearanceOpen ? 'chevron-up' : 'chevron-down'}
+                size={17}
+                color={MUTED}
+              />
+            </TouchableOpacity>
+
+            {clearanceOpen && (
+              <View style={styles.accordionBody}>
+                <View style={styles.privacyBanner}>
+                  <Ionicons name="lock-closed-outline" size={14} color={AMBER_TEXT} />
+                  <Text style={styles.privacyBannerText}>{s.clearancePrivacyNote}</Text>
+                </View>
+
+                <View style={styles.orderHeaderRow}>
+                  <Text style={styles.fieldLabel}>{s.clearanceSelectItemsLabel}</Text>
+                  <TouchableOpacity
+                    onPress={handleSelectAllAvailableForClearance}
+                    style={styles.clearSmallBtn}
+                    accessibilityRole="button"
+                  >
+                    <Text style={styles.clearSmallBtnText}>{s.clearanceSelectAllBtn}</Text>
+                  </TouchableOpacity>
+                </View>
+
+                {bundle && bundle.sheet.items.length > 0 ? (
+                  <PortableHorizontalBar wrapOnDesktop contentContainerStyle={styles.unitRowContent}>
+                    {bundle.sheet.items
+                      .filter((it) => it.stockStatus !== 'sold_out')
+                      .map((it) => {
+                        const selected = clearanceSelectedIds.includes(it.id);
+                        return (
+                          <TouchableOpacity
+                            key={it.id}
+                            onPress={() => toggleClearanceItemSelection(it.id)}
+                            style={[
+                              styles.unitChip,
+                              selected && styles.unitChipFlashSelected,
+                            ]}
+                            accessibilityRole="checkbox"
+                            accessibilityState={{ checked: selected }}
+                          >
+                            <Text
+                              style={[
+                                styles.unitChipText,
+                                selected && styles.unitChipTextActive,
+                              ]}
+                            >
+                              {it.name}
+                            </Text>
+                          </TouchableOpacity>
+                        );
+                      })}
+                  </PortableHorizontalBar>
+                ) : (
+                  <Text style={styles.emptySub}>{s.noRatesYetTitle}</Text>
+                )}
+
+                <Text style={styles.fieldLabel}>{s.clearanceMarkdownLabel}</Text>
+                <PortableHorizontalBar wrapOnDesktop contentContainerStyle={styles.unitRowContent}>
+                  {CLEARANCE_PRESETS.map((preset) => {
+                    const active = !clearanceCustomRupees.trim() && clearancePresetKey === preset.key;
+                    return (
+                      <TouchableOpacity
+                        key={preset.key}
+                        onPress={() => {
+                          setClearanceCustomRupees('');
+                          setClearancePresetKey(preset.key);
+                        }}
+                        style={[styles.unitChip, active && styles.unitChipFlashSelected]}
+                        accessibilityRole="radio"
+                        accessibilityState={{ selected: active }}
+                      >
+                        <Text style={[styles.unitChipText, active && styles.unitChipTextActive]}>
+                          {preset.label}
+                        </Text>
+                      </TouchableOpacity>
+                    );
+                  })}
+                </PortableHorizontalBar>
+
+                <TextInput
+                  style={styles.input}
+                  value={clearanceCustomRupees}
+                  onChangeText={(txt) => setClearanceCustomRupees(txt.replace(/[^0-9.]/g, ''))}
+                  placeholder={s.clearanceCustomPlaceholder}
+                  placeholderTextColor={MUTED}
+                  keyboardType="decimal-pad"
+                />
+
                 <TouchableOpacity
-                  onPress={resetRateEditor}
-                  style={styles.cancelSmallBtn}
+                  onPress={() => void handleActivateFlashClearance()}
+                  disabled={applyingClearance}
+                  style={styles.flashActivateBtn}
                   accessibilityRole="button"
                 >
-                  <Text style={styles.cancelSmallBtnText}>{s.cancelEditBtn}</Text>
+                  {applyingClearance ? (
+                    <ActivityIndicator size="small" color="#FFFFFF" />
+                  ) : (
+                    <>
+                      <Ionicons name="flash" size={15} color="#FFFFFF" />
+                      <Text style={styles.primarySubmitBtnText}>{s.activateClearanceBtn}</Text>
+                    </>
+                  )}
                 </TouchableOpacity>
-              )}
-            </View>
+
+                {activeClearanceItems.length > 0 && (
+                  <PortableHorizontalBar wrapOnDesktop contentContainerStyle={styles.actionBarRow}>
+                    <TouchableOpacity
+                      onPress={() => void handleBroadcastFlashClearance()}
+                      style={styles.waChipBtn}
+                      accessibilityRole="button"
+                    >
+                      <Ionicons name="logo-whatsapp" size={14} color="#FFFFFF" />
+                      <Text style={styles.waChipBtnText}>{s.broadcastClearanceWaBtn}</Text>
+                    </TouchableOpacity>
+
+                    <TouchableOpacity
+                      onPress={() => void handleEndFlashClearance()}
+                      disabled={applyingClearance}
+                      style={styles.dangerOutlineBtn}
+                      accessibilityRole="button"
+                    >
+                      <Ionicons name="refresh-circle-outline" size={14} color={DANGER} />
+                      <Text style={styles.dangerOutlineBtnText}>{s.endClearanceBtn}</Text>
+                    </TouchableOpacity>
+                  </PortableHorizontalBar>
+                )}
+              </View>
+            )}
           </View>
 
           {/* Published Wholesale Rate Sheet List */}
@@ -1246,70 +2133,159 @@ export function WholesaleRateBridgePanel({
                 <Text style={styles.emptySub}>{s.noRatesYetSubtitle}</Text>
               </View>
             ) : (
-              bundle.sheet.items.map((item) => (
-                <View key={item.id} style={styles.rateItemCard}>
-                  <View style={styles.rateTopRow}>
-                    <View style={{ flex: 1, minWidth: 0 }}>
-                      <Text style={styles.rateItemName} numberOfLines={1}>
-                        {item.name}
-                      </Text>
-                      <Text style={styles.rateItemMeta}>
-                        {formatINR(item.todayWholesalePrice)} / {s.unitLabels[item.unit]}
-                        {item.previousWholesalePrice != null
-                          ? ` · ${s.yesterdayLabel}: ${formatINR(item.previousWholesalePrice)}`
-                          : ''}
-                      </Text>
-                      <Text style={styles.rateItemTimestamp}>
-                        {s.lastUpdatedPrefix}:{' '}
-                        {formatUpdatedClock(item.updatedAtIso, locale, s.neverUpdated)}
-                      </Text>
-                    </View>
-                    <View style={{ alignItems: 'flex-end', gap: 5 }}>
-                      <Text style={styles.rateBigPrice}>{formatINR(item.todayWholesalePrice)}</Text>
-                      {renderDeltaBadge(item)}
-                    </View>
-                  </View>
+              bundle.sheet.items.map((item) => {
+                const rates = computeEffectiveItemRates(item);
+                return (
+                  <View
+                    key={item.id}
+                    style={[
+                      styles.rateItemCard,
+                      rates.isFlashClearance && styles.rateItemCardFlash,
+                      item.stockStatus === 'sold_out' && styles.rateItemCardSoldOut,
+                    ]}
+                  >
+                    {rates.isFlashClearance && (
+                      <View style={styles.flashTagRow}>
+                        <View style={styles.flashBadgePill}>
+                          <Ionicons name="flash" size={11} color="#FFFFFF" />
+                          <Text style={styles.flashBadgePillText}>{s.flashClearanceBadge}</Text>
+                        </View>
+                        <Text style={styles.flashTimeText}>
+                          {s.flashClearanceLiveSince.replace(
+                            '{time}',
+                            formatUpdatedClock(item.flashClearanceActivatedAtIso, locale, '')
+                          )}
+                        </Text>
+                      </View>
+                    )}
 
-                  <PortableHorizontalBar wrapOnDesktop contentContainerStyle={styles.itemActionsRow}>
-                    <TouchableOpacity
-                      onPress={() => void handleQuickNudgePrice(item, -1)}
-                      style={styles.nudgeBtn}
-                      accessibilityRole="button"
-                    >
-                      <Ionicons name="remove-outline" size={13} color={INK} />
-                      <Text style={styles.nudgeBtnText}>₹1</Text>
-                    </TouchableOpacity>
-                    <TouchableOpacity
-                      onPress={() => void handleQuickNudgePrice(item, 1)}
-                      style={styles.nudgeBtn}
-                      accessibilityRole="button"
-                    >
-                      <Ionicons name="add-outline" size={13} color={INK} />
-                      <Text style={styles.nudgeBtnText}>₹1</Text>
-                    </TouchableOpacity>
-                    <TouchableOpacity
-                      onPress={() => {
-                        setEditingItemId(item.id);
-                        setItemName(item.name);
-                        setItemPrice(String(item.todayWholesalePrice));
-                        setItemUnit(item.unit);
-                      }}
-                      style={styles.outlineChipBtn}
-                      accessibilityRole="button"
-                    >
-                      <Ionicons name="pencil-outline" size={13} color={GREEN} />
-                      <Text style={styles.outlineChipBtnText}>{s.editRateHeading.split(' ')[0]}</Text>
-                    </TouchableOpacity>
-                    <TouchableOpacity
-                      onPress={() => void handleDeleteRateItem(item.id)}
-                      style={styles.dangerChipBtn}
-                      accessibilityRole="button"
-                    >
-                      <Ionicons name="trash-outline" size={13} color={DANGER} />
-                    </TouchableOpacity>
-                  </PortableHorizontalBar>
-                </View>
-              ))
+                    <View style={styles.rateTopRow}>
+                      <View style={{ flex: 1, minWidth: 0 }}>
+                        <Text style={styles.rateItemName} numberOfLines={1}>
+                          {item.name}
+                        </Text>
+                        <Text style={styles.rateItemMeta}>
+                          {formatINR(rates.creditRate)} / {s.unitLabels[item.unit]}
+                          {item.previousWholesalePrice != null
+                            ? ` · ${s.yesterdayLabel}: ${formatINR(item.previousWholesalePrice)}`
+                            : ''}
+                        </Text>
+                        <Text style={styles.rateItemTimestamp}>
+                          {s.lastUpdatedPrefix}:{' '}
+                          {formatUpdatedClock(item.updatedAtIso, locale, s.neverUpdated)}
+                        </Text>
+                      </View>
+                      <View style={{ alignItems: 'flex-end', gap: 4 }}>
+                        <View style={styles.priceStackRow}>
+                          {rates.isFlashClearance && rates.originalCreditRate > rates.creditRate && (
+                            <Text style={styles.struckPriceText}>
+                              {formatINR(rates.originalCreditRate)}
+                            </Text>
+                          )}
+                          <Text
+                            style={[
+                              styles.rateBigPrice,
+                              rates.isFlashClearance && { color: FLASH_ORANGE },
+                            ]}
+                          >
+                            {formatINR(rates.creditRate)}
+                          </Text>
+                        </View>
+                        {renderDeltaBadge(item)}
+                      </View>
+                    </View>
+
+                    {/* Feature 2: Spot Cash vs Credit Tier Strip */}
+                    {rates.hasSpotDiscount && (
+                      <View style={styles.tierPriceStrip}>
+                        <View style={styles.spotTierBox}>
+                          <Text style={styles.tierLabelSpot}>{s.spotCashShort}</Text>
+                          <Text style={styles.tierValSpot}>{formatINR(rates.spotRate)}</Text>
+                        </View>
+                        <View style={styles.creditTierBox}>
+                          <Text style={styles.tierLabelCredit}>{s.creditRateShort}</Text>
+                          <Text style={styles.tierValCredit}>{formatINR(rates.creditRate)}</Text>
+                        </View>
+                      </View>
+                    )}
+
+                    {/* Feature 1: 1-Tap Stock Status Pill + Remaining Qty Counter */}
+                    <View style={styles.stockControlRow}>
+                      {renderStockBadge(item, true)}
+                      <View style={styles.miniQtyStepper}>
+                        <TouchableOpacity
+                          onPress={() => void handleNudgeAvailableQty(item, -1)}
+                          style={styles.miniStepBtn}
+                          accessibilityRole="button"
+                        >
+                          <Ionicons name="remove" size={12} color={INK} />
+                        </TouchableOpacity>
+                        <Text style={styles.miniQtyVal}>
+                          {item.availableQty != null ? `${item.availableQty} ${s.unitLabels[item.unit]}` : '∞'}
+                        </Text>
+                        <TouchableOpacity
+                          onPress={() => void handleNudgeAvailableQty(item, 1)}
+                          style={styles.miniStepBtn}
+                          accessibilityRole="button"
+                        >
+                          <Ionicons name="add" size={12} color={INK} />
+                        </TouchableOpacity>
+                      </View>
+                    </View>
+
+                    <PortableHorizontalBar wrapOnDesktop contentContainerStyle={styles.itemActionsRow}>
+                      <TouchableOpacity
+                        onPress={() => void handleQuickNudgePrice(item, -1)}
+                        style={styles.nudgeBtn}
+                        accessibilityRole="button"
+                      >
+                        <Ionicons name="remove-outline" size={13} color={INK} />
+                        <Text style={styles.nudgeBtnText}>₹1</Text>
+                      </TouchableOpacity>
+                      <TouchableOpacity
+                        onPress={() => void handleQuickNudgePrice(item, 1)}
+                        style={styles.nudgeBtn}
+                        accessibilityRole="button"
+                      >
+                        <Ionicons name="add-outline" size={13} color={INK} />
+                        <Text style={styles.nudgeBtnText}>₹1</Text>
+                      </TouchableOpacity>
+                      <TouchableOpacity
+                        onPress={() => {
+                          setEditingItemId(item.id);
+                          setItemName(item.name);
+                          setItemPrice(String(rates.originalCreditRate));
+                          setItemSpotPrice(
+                            item.spotCashPrice && item.spotCashPrice > 0
+                              ? String(item.spotCashPrice)
+                              : ''
+                          );
+                          setItemUnit(item.unit);
+                          setItemStockStatus(item.stockStatus);
+                          setItemAvailQty(
+                            item.availableQty != null ? String(item.availableQty) : ''
+                          );
+                          setEditorDrawerOpen(true);
+                        }}
+                        style={styles.outlineChipBtn}
+                        accessibilityRole="button"
+                      >
+                        <Ionicons name="pencil-outline" size={13} color={GREEN} />
+                        <Text style={styles.outlineChipBtnText}>
+                          {s.editRateHeading.split(' ')[0]}
+                        </Text>
+                      </TouchableOpacity>
+                      <TouchableOpacity
+                        onPress={() => void handleDeleteRateItem(item.id)}
+                        style={styles.dangerChipBtn}
+                        accessibilityRole="button"
+                      >
+                        <Ionicons name="trash-outline" size={13} color={DANGER} />
+                      </TouchableOpacity>
+                    </PortableHorizontalBar>
+                  </View>
+                );
+              })
             )}
           </View>
         </>
@@ -1395,7 +2371,7 @@ export function WholesaleRateBridgePanel({
         </View>
       ) : (
         /* ================================================================
-           RETAILER MODE (AUTHENTICATED): LIVE WHOLESALE FEED & MORNING ORDER
+           RETAILER MODE (AUTHENTICATED): LIVE FEED, STOCK, SPOT TIERS & CLEARANCE
            ================================================================ */
         <>
           {/* Authenticated Session Header + Instant Lock Rate Board Button */}
@@ -1445,16 +2421,19 @@ export function WholesaleRateBridgePanel({
             >
               <TouchableOpacity
                 onPress={handleToggleSpeakWholesaleRates}
-                style={[styles.speakRatesBtn, speakingRates && styles.speakRatesBtnActive]}
+                style={[
+                  styles.speakRatesBtn,
+                  speakingTarget === 'rates' && styles.speakRatesBtnActive,
+                ]}
                 accessibilityRole="button"
               >
                 <Ionicons
-                  name={speakingRates ? 'stop-circle-outline' : 'volume-high-outline'}
+                  name={speakingTarget === 'rates' ? 'stop-circle-outline' : 'volume-high-outline'}
                   size={15}
                   color="#FFFFFF"
                 />
                 <Text style={styles.speakRatesBtnText}>
-                  {speakingRates ? s.stopSpeakingBtn : s.speakRatesBtn}
+                  {speakingTarget === 'rates' ? s.stopSpeakingBtn : s.speakRatesBtn}
                 </Text>
                 <Text style={styles.ttsLocaleMini}>{activeTtsLocale}</Text>
               </TouchableOpacity>
@@ -1477,7 +2456,7 @@ export function WholesaleRateBridgePanel({
             </PortableHorizontalBar>
           </View>
 
-          {/* Live Wholesale Rate Cards with Inline Morning Order Quantity Picker */}
+          {/* Live Wholesale Rate Cards with Stock Ticker, Spot vs Credit Tiers & Flash Clearance */}
           <View style={styles.card}>
             <View style={styles.cardTitleRow}>
               <Ionicons name="flash-outline" size={16} color={B2B_BLUE} />
@@ -1493,82 +2472,147 @@ export function WholesaleRateBridgePanel({
               </View>
             ) : (
               retailerFeed.items.map((item) => {
-                const qtyVal = orderQuantities[item.id] || '';
+                const rates = computeEffectiveItemRates(item);
+                const isSoldOut = item.stockStatus === 'sold_out';
+                const qtyVal = isSoldOut ? '' : orderQuantities[item.id] || '';
                 const numericQty = Number(qtyVal || 0);
+                const activeUnitRate =
+                  settlementTier === 'spot_cash' && rates.hasSpotDiscount
+                    ? rates.spotRate
+                    : rates.creditRate;
                 const lineSubtotal =
-                  numericQty > 0 ? Math.round(numericQty * item.todayWholesalePrice * 100) / 100 : 0;
+                  numericQty > 0 ? Math.round(numericQty * activeUnitRate * 100) / 100 : 0;
+
                 return (
                   <View
                     key={item.id}
                     style={[
                       styles.rateItemCard,
+                      rates.isFlashClearance && styles.rateItemCardFlash,
                       numericQty > 0 && styles.rateItemCardSelected,
+                      isSoldOut && styles.rateItemCardSoldOut,
                     ]}
                   >
+                    {/* Feature 4: High-Contrast Flash Clearance Highlight */}
+                    {rates.isFlashClearance && (
+                      <View style={styles.flashTagRow}>
+                        <View style={styles.flashBadgePill}>
+                          <Ionicons name="flash" size={11} color="#FFFFFF" />
+                          <Text style={styles.flashBadgePillText}>{s.flashClearanceBadge}</Text>
+                        </View>
+                        <Text style={styles.flashTimeText}>
+                          {s.flashClearanceLiveSince.replace(
+                            '{time}',
+                            formatUpdatedClock(item.flashClearanceActivatedAtIso, locale, '')
+                          )}
+                        </Text>
+                      </View>
+                    )}
+
                     <View style={styles.rateTopRow}>
                       <View style={{ flex: 1, minWidth: 0 }}>
                         <Text style={styles.rateItemName} numberOfLines={1}>
                           {item.name}
                         </Text>
                         <Text style={styles.rateItemMeta}>
-                          {formatINR(item.todayWholesalePrice)} / {s.unitLabels[item.unit]}
+                          {formatINR(rates.creditRate)} / {s.unitLabels[item.unit]}
                           {item.previousWholesalePrice != null
                             ? ` · ${s.yesterdayLabel}: ${formatINR(item.previousWholesalePrice)}`
                             : ''}
                         </Text>
+                        <View style={{ marginTop: 4 }}>{renderStockBadge(item, false)}</View>
                       </View>
                       <View style={{ alignItems: 'flex-end', gap: 4 }}>
-                        <Text style={[styles.rateBigPrice, { color: B2B_BLUE }]}>
-                          {formatINR(item.todayWholesalePrice)}
-                        </Text>
+                        <View style={styles.priceStackRow}>
+                          {rates.isFlashClearance && rates.originalCreditRate > rates.creditRate && (
+                            <Text style={styles.struckPriceText}>
+                              {formatINR(rates.originalCreditRate)}
+                            </Text>
+                          )}
+                          <Text
+                            style={[
+                              styles.rateBigPrice,
+                              { color: rates.isFlashClearance ? FLASH_ORANGE : B2B_BLUE },
+                            ]}
+                          >
+                            {formatINR(rates.creditRate)}
+                          </Text>
+                        </View>
                         {renderDeltaBadge(item)}
                       </View>
                     </View>
 
-                    <View style={styles.qtyControlRow}>
-                      <Text style={styles.qtyLabel}>
-                        {s.orderQtyLabel} ({s.unitLabels[item.unit]})
-                      </Text>
-                      <View style={styles.qtyStepper}>
-                        <TouchableOpacity
-                          onPress={() => adjustOrderQty(item.id, -1)}
-                          style={styles.qtyStepBtn}
-                          accessibilityRole="button"
-                        >
-                          <Ionicons name="remove" size={14} color={INK} />
-                        </TouchableOpacity>
-                        <TextInput
-                          style={styles.qtyInput}
-                          value={qtyVal}
-                          onChangeText={(txt) =>
-                            setOrderQuantities((prev) => ({
-                              ...prev,
-                              [item.id]: txt.replace(/[^0-9.]/g, ''),
-                            }))
-                          }
-                          placeholder="0"
-                          placeholderTextColor={MUTED}
-                          keyboardType="decimal-pad"
-                        />
-                        <TouchableOpacity
-                          onPress={() => adjustOrderQty(item.id, 1)}
-                          style={styles.qtyStepBtn}
-                          accessibilityRole="button"
-                        >
-                          <Ionicons name="add" size={14} color={INK} />
-                        </TouchableOpacity>
+                    {/* Feature 2: Spot Cash / UPI vs Credit (Khata) Side-by-Side */}
+                    {rates.hasSpotDiscount && (
+                      <View style={styles.tierPriceStrip}>
+                        <View style={styles.spotTierBox}>
+                          <Text style={styles.tierLabelSpot}>{s.spotCashShort}</Text>
+                          <Text style={styles.tierValSpot}>{formatINR(rates.spotRate)}</Text>
+                        </View>
+                        <View style={styles.creditTierBox}>
+                          <Text style={styles.tierLabelCredit}>{s.creditRateShort}</Text>
+                          <Text style={styles.tierValCredit}>{formatINR(rates.creditRate)}</Text>
+                        </View>
                       </View>
-                      {lineSubtotal > 0 && (
-                        <Text style={styles.lineSubtotalText}>{formatINR(lineSubtotal)}</Text>
-                      )}
-                    </View>
+                    )}
+
+                    {/* Quantity Control (Disabled when Sold Out; Capped to availableQty) */}
+                    {isSoldOut ? (
+                      <View style={styles.soldOutStrip}>
+                        <Ionicons name="ban-outline" size={13} color={DANGER} />
+                        <Text style={styles.soldOutStripText}>{s.stockSoldOutOrderBlocked}</Text>
+                      </View>
+                    ) : (
+                      <View style={styles.qtyControlRow}>
+                        <Text style={styles.qtyLabel}>
+                          {s.orderQtyLabel} ({s.unitLabels[item.unit]})
+                        </Text>
+                        <View style={styles.qtyStepper}>
+                          <TouchableOpacity
+                            onPress={() => setBoundedRetailerQty(item, numericQty - 1)}
+                            style={styles.qtyStepBtn}
+                            accessibilityRole="button"
+                          >
+                            <Ionicons name="remove" size={14} color={INK} />
+                          </TouchableOpacity>
+                          <TextInput
+                            style={styles.qtyInput}
+                            value={qtyVal}
+                            onChangeText={(txt) => {
+                              const cleaned = txt.replace(/[^0-9.]/g, '');
+                              if (!cleaned) {
+                                setOrderQuantities((prev) => ({ ...prev, [item.id]: '' }));
+                                return;
+                              }
+                              const num = Number(cleaned);
+                              if (Number.isFinite(num)) {
+                                setBoundedRetailerQty(item, num);
+                              }
+                            }}
+                            placeholder="0"
+                            placeholderTextColor={MUTED}
+                            keyboardType="decimal-pad"
+                          />
+                          <TouchableOpacity
+                            onPress={() => setBoundedRetailerQty(item, numericQty + 1)}
+                            style={styles.qtyStepBtn}
+                            accessibilityRole="button"
+                          >
+                            <Ionicons name="add" size={14} color={INK} />
+                          </TouchableOpacity>
+                        </View>
+                        {lineSubtotal > 0 && (
+                          <Text style={styles.lineSubtotalText}>{formatINR(lineSubtotal)}</Text>
+                        )}
+                      </View>
+                    )}
                   </View>
                 );
               })
             )}
           </View>
 
-          {/* 1-Tap Build Morning Order Summary Card */}
+          {/* 1-Tap Build Morning Order Summary Card (with Spot Cash / UPI vs Credit Savings) */}
           <View style={styles.orderBuilderCard}>
             <View style={styles.orderHeaderRow}>
               <View style={styles.cardTitleRow}>
@@ -1586,13 +2630,68 @@ export function WholesaleRateBridgePanel({
               )}
             </View>
 
+            {/* Settlement Tier Toggle */}
+            <Text style={styles.fieldLabel}>{s.settlementTierLabel}</Text>
+            <PortableHorizontalBar wrapOnDesktop contentContainerStyle={styles.unitRowContent}>
+              <TouchableOpacity
+                onPress={() => setSettlementTier('spot_cash')}
+                style={[
+                  styles.unitChip,
+                  settlementTier === 'spot_cash' && styles.unitChipActive,
+                ]}
+                accessibilityRole="radio"
+                accessibilityState={{ selected: settlementTier === 'spot_cash' }}
+              >
+                <Text
+                  style={[
+                    styles.unitChipText,
+                    settlementTier === 'spot_cash' && styles.unitChipTextActive,
+                  ]}
+                >
+                  {s.spotCashShort}
+                </Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                onPress={() => setSettlementTier('credit')}
+                style={[
+                  styles.unitChip,
+                  settlementTier === 'credit' && styles.unitChipBlueActive,
+                ]}
+                accessibilityRole="radio"
+                accessibilityState={{ selected: settlementTier === 'credit' }}
+              >
+                <Text
+                  style={[
+                    styles.unitChipText,
+                    settlementTier === 'credit' && styles.unitChipTextActive,
+                  ]}
+                >
+                  {s.creditRateShort}
+                </Text>
+              </TouchableOpacity>
+            </PortableHorizontalBar>
+
+            {settlementTier === 'spot_cash' && morningOrderTotals.instantPaySavings > 0 && (
+              <View style={styles.savingsBanner}>
+                <Ionicons name="sparkles-outline" size={15} color="#15803D" />
+                <Text style={styles.savingsBannerText}>
+                  {s.instantPaySavingsLine.replace(
+                    '{amount}',
+                    String(morningOrderTotals.instantPaySavings)
+                  )}
+                </Text>
+              </View>
+            )}
+
             <View style={styles.orderTotalsRow}>
               <Text style={styles.orderSelectedCount}>
                 {s.morningOrderSelectedLine.replace('{count}', String(selectedOrderItems.length))}
               </Text>
               <View style={{ alignItems: 'flex-end' }}>
                 <Text style={styles.orderTotalLabel}>{s.morningOrderTotalLabel}</Text>
-                <Text style={styles.orderTotalVal}>{formatINR(morningOrderTotal)}</Text>
+                <Text style={styles.orderTotalVal}>
+                  {formatINR(morningOrderTotals.activeTotal)}
+                </Text>
               </View>
             </View>
 
@@ -1639,7 +2738,9 @@ export function WholesaleRateBridgePanel({
                       {draft.wholesalerShopName} · {draft.items.length} items
                     </Text>
                     <Text style={styles.draftSub} numberOfLines={1}>
-                      {draft.items.map((it) => `${it.name} (${it.qty} ${s.unitLabels[it.unit]})`).join(', ')}
+                      {draft.items
+                        .map((it) => `${it.name} (${it.qty} ${s.unitLabels[it.unit]})`)
+                        .join(', ')}
                     </Text>
                   </View>
                   <Text style={styles.draftTotal}>{formatINR(draft.estimatedTotal)}</Text>
@@ -2014,6 +3115,62 @@ const styles = StyleSheet.create({
     padding: 13,
     gap: 9,
   },
+  flashClearanceCardActive: {
+    borderColor: FLASH_ORANGE_BORDER,
+    backgroundColor: '#FFFDF9',
+  },
+  accordionHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 7,
+  },
+  accordionTitle: {
+    flex: 1,
+    minWidth: 0,
+    fontSize: 13.5,
+    fontWeight: '800',
+    color: INK,
+  },
+  accordionBody: {
+    gap: 8,
+    paddingTop: 6,
+    borderTopWidth: 1,
+    borderTopColor: '#EDF3EE',
+  },
+  summaryBadgeBlue: {
+    backgroundColor: B2B_BLUE_BG,
+    borderWidth: 1,
+    borderColor: B2B_BLUE_BORDER,
+    borderRadius: 999,
+    paddingHorizontal: 8,
+    paddingVertical: 2,
+    maxWidth: 135,
+  },
+  summaryBadgeBlueText: {
+    fontSize: 10.5,
+    fontWeight: '800',
+    color: B2B_BLUE,
+  },
+  summaryBadgeNeutral: {
+    backgroundColor: '#F1F5F9',
+    borderWidth: 1,
+    borderColor: '#CBD5E1',
+    borderRadius: 999,
+    paddingHorizontal: 8,
+    paddingVertical: 2,
+  },
+  summaryBadgeNeutralText: {
+    fontSize: 10.5,
+    fontWeight: '800',
+    color: '#475569',
+  },
+  summaryBadgeFlash: {
+    backgroundColor: FLASH_ORANGE_BG,
+    borderColor: FLASH_ORANGE_BORDER,
+  },
+  summaryBadgeFlashText: {
+    color: FLASH_ORANGE,
+  },
   cardTitleRow: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -2143,6 +3300,23 @@ const styles = StyleSheet.create({
     fontWeight: '700',
     color: GREEN,
   },
+  dangerOutlineBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    backgroundColor: '#FEF2F2',
+    borderWidth: 1,
+    borderColor: '#FECACA',
+    borderRadius: 9,
+    paddingHorizontal: 10,
+    paddingVertical: 7,
+    flexShrink: 0,
+  },
+  dangerOutlineBtnText: {
+    fontSize: 11.5,
+    fontWeight: '800',
+    color: DANGER,
+  },
   inlinePhoneRow: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -2162,7 +3336,6 @@ const styles = StyleSheet.create({
     color: '#FFFFFF',
   },
   localeTag: {
-    marginLeft: 'auto',
     backgroundColor: LIGHT_GREEN,
     borderRadius: 8,
     paddingHorizontal: 7,
@@ -2218,6 +3391,12 @@ const styles = StyleSheet.create({
     color: MUTED,
     marginBottom: 4,
   },
+  miniHintLabel: {
+    fontSize: 11,
+    fontWeight: '700',
+    color: MUTED,
+    marginRight: 2,
+  },
   input: {
     backgroundColor: '#F8FBF9',
     borderWidth: 1,
@@ -2227,14 +3406,14 @@ const styles = StyleSheet.create({
     paddingVertical: 9,
     fontSize: 13.5,
     color: INK,
-    marginBottom: 6,
+    marginBottom: 4,
   },
   unitRowContent: {
     gap: 6,
     paddingVertical: 2,
   },
   unitChip: {
-    paddingHorizontal: 11,
+    paddingHorizontal: 10,
     paddingVertical: 6,
     borderRadius: 9,
     borderWidth: 1,
@@ -2245,6 +3424,22 @@ const styles = StyleSheet.create({
   unitChipActive: {
     backgroundColor: GREEN,
     borderColor: GREEN,
+  },
+  unitChipBlueActive: {
+    backgroundColor: B2B_BLUE,
+    borderColor: B2B_BLUE,
+  },
+  unitChipLow: {
+    backgroundColor: '#D97706',
+    borderColor: '#D97706',
+  },
+  unitChipSoldOut: {
+    backgroundColor: DANGER,
+    borderColor: DANGER,
+  },
+  unitChipFlashSelected: {
+    backgroundColor: FLASH_ORANGE,
+    borderColor: FLASH_ORANGE,
   },
   unitChipText: {
     fontSize: 12,
@@ -2266,6 +3461,16 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     gap: 7,
     backgroundColor: GREEN,
+    borderRadius: 11,
+    paddingVertical: 11,
+    paddingHorizontal: 14,
+  },
+  flashActivateBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 7,
+    backgroundColor: FLASH_ORANGE,
     borderRadius: 11,
     paddingVertical: 11,
     paddingHorizontal: 14,
@@ -2305,6 +3510,97 @@ const styles = StyleSheet.create({
     fontWeight: '700',
     color: MUTED,
   },
+  // --- Feature 3: Consolidation & Packing Tally ---
+  tallyKpiRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 7,
+  },
+  tallyKpiBox: {
+    flex: 1,
+    minWidth: 74,
+    backgroundColor: '#F8FBF9',
+    borderWidth: 1,
+    borderColor: '#DCE8DE',
+    borderRadius: 10,
+    paddingHorizontal: 8,
+    paddingVertical: 7,
+  },
+  tallyKpiLabel: {
+    fontSize: 10,
+    fontWeight: '700',
+    color: MUTED,
+    textTransform: 'uppercase',
+  },
+  tallyKpiVal: {
+    fontSize: 14,
+    fontWeight: '900',
+    color: INK,
+    marginTop: 2,
+  },
+  inlineLogBox: {
+    backgroundColor: '#F4FAF5',
+    borderWidth: 1,
+    borderColor: '#CBE0CF',
+    borderRadius: 11,
+    padding: 10,
+    gap: 5,
+  },
+  packingRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 9,
+    backgroundColor: '#F8FBF9',
+    borderWidth: 1,
+    borderColor: '#DCE8DE',
+    borderRadius: 11,
+    paddingHorizontal: 10,
+    paddingVertical: 9,
+  },
+  packingRowDone: {
+    backgroundColor: '#F0FDF4',
+    borderColor: '#BBF7D0',
+  },
+  packingItemTitle: {
+    fontSize: 13.5,
+    fontWeight: '800',
+    color: INK,
+  },
+  strikeText: {
+    textDecorationLine: 'line-through',
+    color: MUTED,
+  },
+  packingItemSub: {
+    fontSize: 11,
+    color: MUTED,
+    fontWeight: '600',
+    marginTop: 2,
+  },
+  packStatusPill: {
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    borderRadius: 999,
+    borderWidth: 1,
+  },
+  packStatusPillDone: {
+    backgroundColor: '#DCFCE7',
+    borderColor: '#86EFAC',
+  },
+  packStatusPillPending: {
+    backgroundColor: AMBER_BG,
+    borderColor: AMBER_BORDER,
+  },
+  packStatusText: {
+    fontSize: 10,
+    fontWeight: '800',
+  },
+  packStatusTextDone: {
+    color: '#15803D',
+  },
+  packStatusTextPending: {
+    color: AMBER_TEXT,
+  },
+  // --- Rate Cards & Stock / Spot / Clearance ---
   emptyBox: {
     alignItems: 'center',
     paddingVertical: 18,
@@ -2329,9 +3625,45 @@ const styles = StyleSheet.create({
     padding: 11,
     gap: 8,
   },
+  rateItemCardFlash: {
+    backgroundColor: FLASH_ORANGE_BG,
+    borderColor: FLASH_ORANGE_BORDER,
+    borderWidth: 1.5,
+  },
   rateItemCardSelected: {
     backgroundColor: '#F0FDF4',
     borderColor: '#86EFAC',
+  },
+  rateItemCardSoldOut: {
+    backgroundColor: '#FEF2F2',
+    borderColor: '#FECACA',
+    opacity: 0.9,
+  },
+  flashTagRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 6,
+  },
+  flashBadgePill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    backgroundColor: FLASH_ORANGE,
+    borderRadius: 999,
+    paddingHorizontal: 8,
+    paddingVertical: 2,
+  },
+  flashBadgePillText: {
+    fontSize: 10,
+    fontWeight: '900',
+    color: '#FFFFFF',
+    letterSpacing: 0.4,
+  },
+  flashTimeText: {
+    fontSize: 10.5,
+    fontWeight: '700',
+    color: FLASH_ORANGE,
   },
   rateTopRow: {
     flexDirection: 'row',
@@ -2355,10 +3687,162 @@ const styles = StyleSheet.create({
     color: MUTED,
     marginTop: 2,
   },
+  priceStackRow: {
+    flexDirection: 'row',
+    alignItems: 'baseline',
+    gap: 6,
+  },
+  struckPriceText: {
+    fontSize: 13,
+    fontWeight: '700',
+    color: MUTED,
+    textDecorationLine: 'line-through',
+  },
   rateBigPrice: {
     fontSize: 17,
     fontWeight: '900',
     color: GREEN,
+  },
+  tierPriceStrip: {
+    flexDirection: 'row',
+    gap: 8,
+  },
+  spotTierBox: {
+    flex: 1,
+    backgroundColor: '#F0FDF4',
+    borderWidth: 1,
+    borderColor: '#86EFAC',
+    borderRadius: 9,
+    paddingHorizontal: 9,
+    paddingVertical: 5,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+  },
+  creditTierBox: {
+    flex: 1,
+    backgroundColor: B2B_BLUE_BG,
+    borderWidth: 1,
+    borderColor: B2B_BLUE_BORDER,
+    borderRadius: 9,
+    paddingHorizontal: 9,
+    paddingVertical: 5,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+  },
+  tierLabelSpot: {
+    fontSize: 10.5,
+    fontWeight: '700',
+    color: '#15803D',
+  },
+  tierValSpot: {
+    fontSize: 12.5,
+    fontWeight: '900',
+    color: '#15803D',
+  },
+  tierLabelCredit: {
+    fontSize: 10.5,
+    fontWeight: '700',
+    color: B2B_BLUE,
+  },
+  tierValCredit: {
+    fontSize: 12.5,
+    fontWeight: '900',
+    color: B2B_BLUE,
+  },
+  stockControlRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 8,
+  },
+  stockBadge: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    borderRadius: 999,
+    borderWidth: 1,
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    alignSelf: 'flex-start',
+  },
+  stockBadgeIn: {
+    backgroundColor: '#F0FDF4',
+    borderColor: '#BBF7D0',
+  },
+  stockBadgeLow: {
+    backgroundColor: AMBER_BG,
+    borderColor: AMBER_BORDER,
+  },
+  stockBadgeSoldOut: {
+    backgroundColor: '#FEF2F2',
+    borderColor: '#FECACA',
+  },
+  stockBadgeText: {
+    fontSize: 11,
+    fontWeight: '800',
+  },
+  stockBadgeTextIn: {
+    color: '#15803D',
+  },
+  stockBadgeTextLow: {
+    color: AMBER_TEXT,
+  },
+  stockBadgeTextSoldOut: {
+    color: DANGER,
+  },
+  miniQtyStepper: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+  },
+  miniStepBtn: {
+    width: 24,
+    height: 24,
+    borderRadius: 7,
+    backgroundColor: '#FFFFFF',
+    borderWidth: 1,
+    borderColor: '#CBE0CF',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  miniQtyVal: {
+    fontSize: 11.5,
+    fontWeight: '800',
+    color: INK,
+    minWidth: 34,
+    textAlign: 'center',
+  },
+  soldOutStrip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    borderTopWidth: 1,
+    borderTopColor: '#FECACA',
+    paddingTop: 7,
+  },
+  soldOutStripText: {
+    fontSize: 11.5,
+    fontWeight: '700',
+    color: DANGER,
+  },
+  savingsBanner: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    backgroundColor: '#DCFCE7',
+    borderWidth: 1,
+    borderColor: '#86EFAC',
+    borderRadius: 10,
+    paddingHorizontal: 10,
+    paddingVertical: 7,
+  },
+  savingsBannerText: {
+    flex: 1,
+    fontSize: 12,
+    fontWeight: '800',
+    color: '#15803D',
   },
   deltaBadge: {
     borderRadius: 8,
@@ -2780,7 +4264,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,
-    marginBottom: 6,
+    marginBottom: 4,
   },
   autoPinBtn: {
     width: 38,

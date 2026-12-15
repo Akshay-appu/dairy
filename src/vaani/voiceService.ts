@@ -1203,6 +1203,7 @@ export function speakText(
   rate: number = VAANI_RATE_NORMAL,
   ownerId?: string
 ): void {
+  unlockWebAudio();
   claimVoiceOwner(ownerId);
   // Echo Guard: ALWAYS stop active STT before starting TTS so Vaani never transcribes herself
   const hadActiveRec = Boolean(activeWebRecognition || activeNativeSubscriptions.length > 0);
@@ -1210,7 +1211,8 @@ export function speakText(
   stopActiveVoiceSession();
   stopSpeakingInternal();
   const playbackId = ++speechGenId;
-  const chunks = splitIntoSpeechChunks(text, lang).filter((c) => c.trim().length > 0);
+  const formattedInput = formatTextForSpeech(text, lang);
+  const chunks = splitIntoSpeechChunks(formattedInput || text, lang).filter((c) => c.trim().length > 0);
 
   let finished = false;
   const finishOnce = () => {
@@ -1711,6 +1713,7 @@ export async function startVoiceListening(
   onError: (msg: string, errorCode?: string) => void,
   options?: StartVoiceListeningOptions
 ): Promise<void> {
+  unlockWebAudio();
   claimVoiceOwner(options?.ownerId);
   if (isSpeaking()) {
     stopSpeakingInternal();
@@ -2148,6 +2151,7 @@ export function useVaaniVoice({
       autoResumeAfter?: boolean
     ) => {
       // Echo Guard: stop any active STT & pending restarts before speaking
+      unlockWebAudio();
       clearAutoRestartTimer();
       clearStopGraceTimer();
       cleanupActiveRecognition(true);
@@ -2159,6 +2163,7 @@ export function useVaaniVoice({
       }
 
       const targetLang = overrideLang ?? langRef.current;
+      const formattedSpeech = formatTextForSpeech(text, targetLang) || text;
       const seq = ++speakSeqRef.current;
       isSpeakingRef.current = true;
       lastActivityAtRef.current = Date.now();
@@ -2167,7 +2172,7 @@ export function useVaaniVoice({
         setSpeakingMessageId(messageId);
       }
       speakText(
-        text,
+        formattedSpeech,
         targetLang,
         () => {
           if (mountedRef.current && speakSeqRef.current === seq) {
@@ -2307,6 +2312,7 @@ export function useVaaniVoice({
 
   const startListening = useCallback(
     async (overrideLang?: VaaniLang, respectEchoGuard: boolean = false) => {
+      unlockWebAudio();
       await startListeningInternal(overrideLang, respectEchoGuard);
     },
     [startListeningInternal]
@@ -2326,6 +2332,7 @@ export function useVaaniVoice({
 
   // Tap-to-Interrupt (Barge-In): if Vaani is speaking, immediately interrupt TTS & listen in 1 tap
   const toggleListening = useCallback(async () => {
+    unlockWebAudio();
     if (isSpeakingRef.current) {
       stopAudio();
       await startListening(langRef.current, false);

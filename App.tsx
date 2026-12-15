@@ -5,7 +5,7 @@ import {
   Platform, ScrollView, StatusBar, Text, TouchableOpacity, View,
 } from 'react-native';
 import { SafeAreaProvider, useSafeAreaInsets, SafeAreaView } from 'react-native-safe-area-context';
-import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
+import { Ionicons, MaterialCommunityIcons, MaterialIcons } from '@expo/vector-icons';
 import { useFonts } from 'expo-font';
 import * as Linking from 'expo-linking';
 import * as SplashScreen from 'expo-splash-screen';
@@ -61,10 +61,12 @@ import { HomeScreen } from './src/screens/HomeScreen';
 import { CustomerHubScreen } from './src/screens/CustomerHubScreen';
 import { DiaryScreen } from './src/screens/DiaryScreen';
 import { VaaniAssistantScreen } from './src/screens/VaaniAssistantScreen';
+import { VaaniHubScreen } from './src/screens/VaaniHubScreen';
 import { FarmScreen } from './src/screens/FarmScreen';
 import { RecordsScreen, RecordsSection } from './src/screens/RecordsScreen';
 import { MoreScreen } from './src/screens/MoreScreen';
 import { getCustomerTabLabel, type CustomerHubTab } from './src/vaani/customerHubI18n';
+import { getVaaniHubTabLabel } from './src/vaani/vaaniHubI18n';
 import { stopAllVoiceActivity } from './src/vaani/voiceService';
 import { shared } from './src/styles/shared';
 import { GREEN } from './src/theme';
@@ -80,7 +82,7 @@ import {
   setupNotificationHandler,
 } from './src/services/notifications';
 
-type Tab = 'Home' | 'Customer' | 'Diary' | 'Vaani' | 'Farm' | 'Records' | 'More';
+type Tab = 'Home' | 'Customer' | 'Diary' | 'Vaani' | 'VaaniHub' | 'Farm' | 'Records' | 'More';
 
 // Complete any pending web or native OAuth redirect popup immediately at app startup
 WebBrowser.maybeCompleteAuthSession();
@@ -106,6 +108,7 @@ function injectWebVectorIconFontFaces(): Promise<void> {
   const fontMap: Record<string, unknown> = {
     ...Ionicons.font,
     ...MaterialCommunityIcons.font,
+    ...MaterialIcons.font,
   };
 
   const rules: string[] = [];
@@ -249,6 +252,10 @@ function MainApp() {
   );
   const localizedCustomerTab = useMemo(
     () => getCustomerTabLabel(vaaniLang),
+    [vaaniLang]
+  );
+  const localizedVaaniHubTab = useMemo(
+    () => getVaaniHubTabLabel(vaaniLang),
     [vaaniLang]
   );
 
@@ -639,6 +646,23 @@ function MainApp() {
             }}
             onShowAlert={(alertTitle, alertMsg) => showAlert(alertTitle, alertMsg)}
           />
+        ) : tab === 'VaaniHub' ? (
+          <VaaniHubScreen
+            db={db}
+            ownerId={ownerId}
+            workspaceId={activeWsId}
+            workspaceName={workspaceName}
+            farmProfile={profile.profile}
+            isMobile={isMobile}
+            horizontalPadding={horizontalPadding}
+            contentMaxWidth={contentMaxWidth}
+            onOpenQuickBillWithPrefill={(prefill) => {
+              setQuickBillOrderPrefill(prefill);
+              setShowQuickBill(true);
+            }}
+            onDataSaved={() => void refreshAllEntities()}
+            onShowAlert={(alertTitle, alertMsg) => showAlert(alertTitle, alertMsg)}
+          />
         ) : tab === 'Customer' ? (
           <CustomerHubScreen
             db={db}
@@ -790,10 +814,11 @@ function MainApp() {
             ['Customer', tab === 'Customer' ? 'basket' : 'basket-outline', localizedCustomerTab, 'ionic'],
             ['Diary', tab === 'Diary' ? 'book' : 'book-outline', t.diary, 'ionic'],
             ['Vaani', tab === 'Vaani' ? 'mic' : 'mic-outline', localizedVaaniTab, 'ionic'],
+            ['VaaniHub', 'hub', localizedVaaniHubTab, 'mi'],
             ['Farm', tab === 'Farm' ? 'sprout' : 'sprout-outline', t.farm, 'mci'],
             ['Records', tab === 'Records' ? 'bar-chart' : 'bar-chart-outline', t.records, 'ionic'],
             ['More', tab === 'More' ? 'ellipsis-horizontal' : 'ellipsis-horizontal-outline', t.more, 'ionic'],
-          ] as [Tab, string, string, 'ionic' | 'mci'][]).map(([key, iconName, label, family]) => {
+          ] as [Tab, string, string, 'ionic' | 'mci' | 'mi'][]).map(([key, iconName, label, family]) => {
             const isActive = tab === key;
             const iconColor = isActive ? GREEN : '#87948A';
             return (
@@ -815,14 +840,16 @@ function MainApp() {
                 accessibilityLabel={label}
               >
                 {family === 'mci' ? (
-                  <MaterialCommunityIcons name={iconName as any} size={isMobile ? 19 : 22} color={iconColor} style={{ height: isMobile ? 22 : 24 }} />
+                  <MaterialCommunityIcons name={iconName as any} size={isMobile ? 18 : 22} color={iconColor} style={{ height: isMobile ? 21 : 24 }} />
+                ) : family === 'mi' ? (
+                  <MaterialIcons name={iconName as any} size={isMobile ? 18 : 22} color={iconColor} style={{ height: isMobile ? 21 : 24 }} />
                 ) : (
-                  <Ionicons name={iconName as any} size={isMobile ? 19 : 22} color={iconColor} style={{ height: isMobile ? 22 : 24 }} />
+                  <Ionicons name={iconName as any} size={isMobile ? 18 : 22} color={iconColor} style={{ height: isMobile ? 21 : 24 }} />
                 )}
                 <Text
                   style={[
                     shared.navLabel,
-                    isMobile && { fontSize: 9.5 },
+                    isMobile && { fontSize: 9 },
                     lg && shared.navLabelLg,
                     isActive && shared.navActive,
                   ]}
@@ -1070,6 +1097,7 @@ export default function App() {
   const [fontsLoaded, fontError] = useFonts({
     ...Ionicons.font,
     ...MaterialCommunityIcons.font,
+    ...MaterialIcons.font,
   });
   const [webFontsReady, setWebFontsReady] = useState(Platform.OS !== 'web');
   const [fontTimedOut, setFontTimedOut] = useState(false);

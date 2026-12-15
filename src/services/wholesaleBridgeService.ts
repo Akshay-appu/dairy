@@ -9,9 +9,15 @@ import { db as firestoreDb, isFirebaseConfigured, rtdb } from '../firebase/confi
 import { todayDateString } from '../utils/format';
 import { uuidv4 } from '../utils/uuid';
 import type { VaaniLang } from '../vaani/types';
-import { getWholesaleBridgeStrings, type WholesaleRateUnitKey } from '../vaani/wholesaleBridgeI18n';
+import {
+  getWholesaleBridgeStrings,
+  type WholesaleRateUnitKey,
+  type WholesaleStockStatusKey,
+} from '../vaani/wholesaleBridgeI18n';
 
 export type WholesaleRateUnit = WholesaleRateUnitKey;
+export type WholesaleStockStatus = WholesaleStockStatusKey;
+export type WholesaleSettlementTier = 'spot_cash' | 'credit';
 
 export const WHOLESALE_RATE_UNITS: readonly WholesaleRateUnit[] = [
   'kg',
@@ -22,16 +28,44 @@ export const WHOLESALE_RATE_UNITS: readonly WholesaleRateUnit[] = [
   'pcs',
 ] as const;
 
+export const WHOLESALE_STOCK_STATUSES: readonly WholesaleStockStatus[] = [
+  'in_stock',
+  'low_stock',
+  'sold_out',
+] as const;
+
 export interface WholesaleRateItem {
   id: string;
   name: string;
   unit: WholesaleRateUnit;
+  /** Standard / Credit (Khata) wholesale price (or active clearance price during flash drop) */
   todayWholesalePrice: number;
   previousWholesalePrice: number | null;
+  /** Optional discounted instant-pay Spot Cash / UPI rate (< todayWholesalePrice) */
+  spotCashPrice?: number | null;
+  /** Live stock availability ticker */
+  stockStatus: WholesaleStockStatus;
+  /** Optional remaining crates/bags/kg available */
+  availableQty?: number | null;
+  /** Afternoon Perishable Flash Clearance Drop state */
+  flashClearanceActive?: boolean;
+  flashClearancePrice?: number | null;
+  flashClearanceActivatedAtIso?: string | null;
+  preClearanceWholesalePrice?: number | null;
+  preClearanceSpotCashPrice?: number | null;
   updatedAtIso: string;
   wholesalerShopName: string;
   wholesalerCode: string;
   lastPriceDateYmd: string;
+}
+
+export interface EffectiveItemRates {
+  creditRate: number;
+  spotRate: number;
+  hasSpotDiscount: boolean;
+  savingsPerUnit: number;
+  isFlashClearance: boolean;
+  originalCreditRate: number;
 }
 
 export interface VerifiedRetailerEntry {
@@ -86,6 +120,7 @@ export interface WholesaleMorningOrderItem {
   unit: WholesaleRateUnit;
   qty: number;
   wholesalePrice: number;
+  spotCashPrice?: number | null;
 }
 
 export interface WholesaleMorningOrderDraft {
@@ -97,9 +132,35 @@ export interface WholesaleMorningOrderDraft {
   retailerShopName: string;
   retailerPhone: string;
   items: WholesaleMorningOrderItem[];
+  settlementTier?: WholesaleSettlementTier;
+  creditTotal?: number;
+  spotCashTotal?: number;
+  instantPaySavings?: number;
   estimatedTotal: number;
   createdAtIso: string;
 }
+
+export interface ConsolidatedPackingRow {
+  key: string;
+  name: string;
+  unit: WholesaleRateUnit;
+  totalQty: number;
+  orderCount: number;
+  spotValue: number;
+  creditValue: number;
+}
+
+export interface MorningOrderConsolidationSummary {
+  totalOrders: number;
+  totalUnits: number;
+  totalSpotValue: number;
+  totalCreditValue: number;
+  rows: ConsolidatedPackingRow[];
+}
+
+export type FlashClearanceMarkdownSpec =
+  | { kind: 'fixed'; amount: number }
+  | { kind: 'percent'; percent: number };
 
 export type RateDeltaDirection = 'up' | 'down' | 'same' | 'new';
 
@@ -159,6 +220,8 @@ const SHEET_STORAGE_PREFIX = '@bs_wholesale_bridge_bundle_v1:';
 const DIRECTORY_STORAGE_KEY = '@bs_wholesale_bridge_directory_v1';
 const SESSION_STORAGE_KEY = 'bs_wholesale_bridge_session_v1';
 const DRAFTS_STORAGE_PREFIX = '@bs_wholesale_bridge_drafts_v1:';
+const INCOMING_ORDERS_PREFIX = '@bs_wholesale_bridge_orders_v1:';
+const PACKED_TALLY_PREFIX = '@bs_wholesale_bridge_packed_v1:';
 const CLOUD_TIMEOUT_MS = 4000;
 const SESSION_TTL_MS = 12 * 60 * 60 * 1000; // 12 hours
 const PIN_HASH_PEPPER = 'BhoomiShakti::WholesaleBridge::v1';
@@ -175,23 +238,132 @@ function safePositivePrice(raw: unknown): number {
   return Number.isFinite(num) && num > 0 ? round2(num) : 0;
 }
 
+function safeOptionalNonNegQty(raw: unknown): number | null {
+  if (raw === null || raw === undefined || raw === '') return null;
+  const num = Number(raw);
+  return Number.isFinite(num) && num >= 0 ? round2(num) : null;
+}
+
+export function normalizeWholesaleStockStatus(raw: unknown): WholesaleStockStatus {
+  if (raw === 'low_stock' || raw === 'sold_out') return raw;
+  return 'in_stock';
+}
+
+export function cycleWholesaleStockStatus(current: WholesaleStockStatus): WholesaleStockStatus {
+  if (current === 'in_stock') return 'low_stock';
+  if (current === 'low_stock') return 'sold_out';
+  return 'in_stock';
+}
+
+export function computeEffectiveItemRates(item: WholesaleRateItem): EffectiveItemRates {
+  const isFlash = Boolean(item.flashClearanceActive && item.flashClearancePrice && item.flashClearancePrice > 0);
+  const creditRate = isFlash ? safePositivePrice(item.flashClearancePrice) : safePositivePrice(item.todayWholesalePrice);
+  const originalCreditRate =
+    isFlash && item.preClearanceWholesalePrice && item.preClearanceWholesalePrice > 0
+      ? safePositivePrice(item.preClearanceWholesalePrice)
+      : safePositivePrice(item.todayWholesalePrice);
+  const rawSpot = item.spotCashPrice != null ? safePositivePrice(item.spotCashPrice) : 0;
+  const hasSpotDiscount = rawSpot > 0 && rawSpot < creditRate;
+  const spotRate = hasSpotDiscount ? rawSpot : creditRate;
+  const savingsPerUnit = hasSpotDiscount ? round2(creditRate - spotRate) : 0;
+  return {
+    creditRate,
+    spotRate,
+    hasSpotDiscount,
+    savingsPerUnit,
+    isFlashClearance: isFlash,
+    originalCreditRate,
+  };
+}
+
+export function computeDiscountedPrice(
+  basePrice: number,
+  spec: FlashClearanceMarkdownSpec
+): number {
+  if (!Number.isFinite(basePrice) || basePrice <= 0) return 0;
+  if (spec.kind === 'percent') {
+    const pct = Math.max(0, Math.min(90, spec.percent));
+    return Math.max(1, round2(basePrice * (1 - pct / 100)));
+  }
+  const amt = Math.max(0, spec.amount);
+  return Math.max(1, round2(basePrice - amt));
+}
+
 export function normalizeWholesaleRateUnit(raw: unknown): WholesaleRateUnit {
   const s = String(raw ?? '')
     .trim()
     .toLowerCase();
-  if (s === 'crate' || s === 'crates' || s === 'crt' || s === 'ಕ್ರೇಟ್' || s === 'క్రేట్' || s === 'கிரேட்' || s === 'ക്രേറ്റ്' || s === 'क्रेट') {
+  if (
+    s === 'crate' ||
+    s === 'crates' ||
+    s === 'crt' ||
+    s === 'ಕ್ರೇಟ್' ||
+    s === 'ಕ್ರೇಟ್‌ಗಳು' ||
+    s === 'క్రేట్' ||
+    s === 'క్రేట్లు' ||
+    s === 'கிரேட்' ||
+    s === 'ക്രേറ്റ്' ||
+    s === 'क्रेट'
+  ) {
     return 'crate';
   }
-  if (s === 'bag' || s === 'bags' || s === 'sack' || s === 'sacks' || s === 'bori' || s === 'ಚೀಲ' || s === 'బస్తా' || s === 'மூட்டை' || s === 'ചാക്ക്' || s === 'बोरी') {
+  if (
+    s === 'bag' ||
+    s === 'bags' ||
+    s === 'sack' ||
+    s === 'sacks' ||
+    s === 'bori' ||
+    s === 'ಚೀಲ' ||
+    s === 'ಚೀಲಗಳು' ||
+    s === 'బస్తా' ||
+    s === 'బస్తాలు' ||
+    s === 'மூட்டை' ||
+    s === 'ചാക്ക്' ||
+    s === 'बोरी' ||
+    s === 'बोरियां'
+  ) {
     return 'bag';
   }
-  if (s === 'quintal' || s === 'quintals' || s === 'qtl' || s === 'q' || s === 'ಕ್ವಿಂಟಾಲ್' || s === 'క్వింటాల్' || s === 'குவிண்டால்' || s === 'ക്വിന്റൽ' || s === 'क्विंटल') {
+  if (
+    s === 'quintal' ||
+    s === 'quintals' ||
+    s === 'qtl' ||
+    s === 'q' ||
+    s === 'ಕ್ವಿಂಟಾಲ್' ||
+    s === 'క్వింటాల్' ||
+    s === 'குவிண்டால்' ||
+    s === 'ക്വിന്റൽ' ||
+    s === 'क्विंटल'
+  ) {
     return 'quintal';
   }
-  if (s === 'l' || s === 'ltr' || s === 'liter' || s === 'litre' || s === 'litres' || s === 'liters' || s === 'ಲೀಟರ್' || s === 'లీటర్' || s === 'லிட்டர்' || s === 'ലിറ്റർ' || s === 'लीटर') {
+  if (
+    s === 'l' ||
+    s === 'ltr' ||
+    s === 'liter' ||
+    s === 'litre' ||
+    s === 'litres' ||
+    s === 'liters' ||
+    s === 'ಲೀಟರ್' ||
+    s === 'లీటర్' ||
+    s === 'லிட்டர்' ||
+    s === 'ലിറ്റർ' ||
+    s === 'लीटर'
+  ) {
     return 'L';
   }
-  if (s === 'pcs' || s === 'pc' || s === 'piece' || s === 'pieces' || s === 'nos' || s === 'ನಗ' || s === 'నగ' || s === 'எண்' || s === 'എണ്ണം' || s === 'पीस') {
+  if (
+    s === 'pcs' ||
+    s === 'pc' ||
+    s === 'piece' ||
+    s === 'pieces' ||
+    s === 'nos' ||
+    s === 'ನಗ' ||
+    s === 'నగ' ||
+    s === 'எண்' ||
+    s === 'എണ്ണം' ||
+    s === 'पीस'
+  ) {
     return 'pcs';
   }
   return 'kg';
@@ -230,7 +402,7 @@ function deterministicHashHex(input: string): string {
     const ch = input.charCodeAt(i);
     h1 ^= ch;
     h1 = Math.imul(h1, 0x01000193) >>> 0;
-    h2 ^= ch + ((i + 1) * 31);
+    h2 ^= ch + (i + 1) * 31;
     h2 = Math.imul(h2, 0x85ebca6b) >>> 0;
   }
   for (let round = 0; round < 24; round += 1) {
@@ -389,7 +561,6 @@ async function pushBridgeToCloudBestEffort(
   if (!code) return false;
   const payload = toCloudPayload(sheet, allowlist);
 
-  // Try Firebase Realtime Database first
   if (rtdb) {
     try {
       await withTimeout(rtdbSet(rtdbRef(rtdb, `wholesaleBridge/${code}`), payload));
@@ -399,7 +570,6 @@ async function pushBridgeToCloudBestEffort(
     }
   }
 
-  // Optional Firestore fallback
   if (firestoreDb) {
     try {
       await withTimeout(fsSetDoc(fsDoc(firestoreDb, 'wholesaleBridge', code), payload, { merge: true }));
@@ -471,12 +641,37 @@ function sanitizeRateItem(
     prevRaw !== null && prevRaw !== undefined && Number.isFinite(Number(prevRaw)) && Number(prevRaw) > 0
       ? round2(Number(prevRaw))
       : null;
+  const rawSpot = raw.spotCashPrice != null ? safePositivePrice(raw.spotCashPrice) : 0;
+  const spotCashPrice = rawSpot > 0 && rawSpot < price ? rawSpot : null;
+  const stockStatus = normalizeWholesaleStockStatus(raw.stockStatus);
+  const availableQty = safeOptionalNonNegQty(raw.availableQty);
+
+  const flashClearanceActive = Boolean(raw.flashClearanceActive);
+  const rawFlashPrice = raw.flashClearancePrice != null ? safePositivePrice(raw.flashClearancePrice) : 0;
+  const rawPreClearance =
+    raw.preClearanceWholesalePrice != null ? safePositivePrice(raw.preClearanceWholesalePrice) : 0;
+  const rawPreSpot =
+    raw.preClearanceSpotCashPrice != null ? safePositivePrice(raw.preClearanceSpotCashPrice) : 0;
+
   return {
     id: String(raw.id ?? '').trim() || uuidv4(),
     name,
     unit: normalizeWholesaleRateUnit(raw.unit),
     todayWholesalePrice: price,
     previousWholesalePrice,
+    spotCashPrice,
+    stockStatus,
+    availableQty,
+    flashClearanceActive: flashClearanceActive && rawFlashPrice > 0,
+    flashClearancePrice: flashClearanceActive && rawFlashPrice > 0 ? rawFlashPrice : null,
+    flashClearanceActivatedAtIso:
+      flashClearanceActive && raw.flashClearanceActivatedAtIso
+        ? String(raw.flashClearanceActivatedAtIso)
+        : null,
+    preClearanceWholesalePrice:
+      flashClearanceActive && rawPreClearance > 0 ? rawPreClearance : null,
+    preClearanceSpotCashPrice:
+      flashClearanceActive && rawPreSpot > 0 ? rawPreSpot : null,
     updatedAtIso: String(raw.updatedAtIso ?? '').trim() || new Date().toISOString(),
     wholesalerShopName: String(raw.wholesalerShopName ?? '').trim() || fallbackShopName,
     wholesalerCode: normalizeWholesalerCode(raw.wholesalerCode) || fallbackCode,
@@ -602,7 +797,6 @@ export async function loadWholesalerBridgeBundle(params: {
     };
     await persistWholesalerBundle(bundle, false);
   } else {
-    // Ensure directory stays synced for same-device / offline verification
     await writeLocalDirectoryRecord(bundle.sheet, bundle.allowlist).catch(() => {});
   }
 
@@ -679,6 +873,9 @@ export async function upsertWholesalerRateItem(
     name: string;
     unit: WholesaleRateUnit;
     todayWholesalePrice: number;
+    spotCashPrice?: number | null;
+    stockStatus?: WholesaleStockStatus;
+    availableQty?: number | null;
   }
 ): Promise<WholesalerBridgeBundle> {
   const cleanName = input.name.trim();
@@ -691,6 +888,9 @@ export async function upsertWholesalerRateItem(
   const normalizedUnit = normalizeWholesaleRateUnit(input.unit);
   const nameKey = cleanName.toLowerCase();
 
+  const rawSpot = input.spotCashPrice != null ? safePositivePrice(input.spotCashPrice) : 0;
+  const cleanSpot = rawSpot > 0 && rawSpot < price ? rawSpot : null;
+
   const existingIdx = bundle.sheet.items.findIndex((it) =>
     input.id ? it.id === input.id : it.name.trim().toLowerCase() === nameKey
   );
@@ -700,30 +900,62 @@ export async function upsertWholesalerRateItem(
     const existing = nextItems[existingIdx];
     let nextPrev = existing.previousWholesalePrice;
     if (existing.lastPriceDateYmd !== todayYmd) {
-      // New calendar day: yesterday's published price automatically rolls over to previousWholesalePrice
       nextPrev = existing.todayWholesalePrice;
     } else if (existing.todayWholesalePrice !== price && existing.previousWholesalePrice == null) {
-      // Same day change on a newly created item: capture prior price so delta badge reflects change
       nextPrev = existing.todayWholesalePrice;
     }
+    const nextStockStatus =
+      input.stockStatus !== undefined
+        ? normalizeWholesaleStockStatus(input.stockStatus)
+        : existing.stockStatus;
+    const nextAvailableQty =
+      input.availableQty !== undefined
+        ? safeOptionalNonNegQty(input.availableQty)
+        : existing.availableQty ?? null;
+    const nextSpot =
+      input.spotCashPrice !== undefined
+        ? cleanSpot
+        : existing.spotCashPrice && existing.spotCashPrice < price
+          ? existing.spotCashPrice
+          : null;
+
     nextItems[existingIdx] = {
       ...existing,
       name: cleanName,
       unit: normalizedUnit,
       todayWholesalePrice: price,
       previousWholesalePrice: nextPrev,
+      spotCashPrice: nextSpot,
+      stockStatus: nextStockStatus,
+      availableQty: nextStockStatus === 'sold_out' ? 0 : nextAvailableQty,
+      // Manual price edit ends stale flash clearance override on that item cleanly
+      flashClearanceActive: false,
+      flashClearancePrice: null,
+      flashClearanceActivatedAtIso: null,
+      preClearanceWholesalePrice: null,
+      preClearanceSpotCashPrice: null,
       updatedAtIso: now,
       wholesalerShopName: bundle.sheet.wholesalerShopName,
       wholesalerCode: bundle.sheet.wholesalerCode,
       lastPriceDateYmd: todayYmd,
     };
   } else {
+    const nextStockStatus = normalizeWholesaleStockStatus(input.stockStatus);
+    const nextQty = safeOptionalNonNegQty(input.availableQty);
     nextItems.unshift({
       id: uuidv4(),
       name: cleanName,
       unit: normalizedUnit,
       todayWholesalePrice: price,
       previousWholesalePrice: null,
+      spotCashPrice: cleanSpot,
+      stockStatus: nextStockStatus,
+      availableQty: nextStockStatus === 'sold_out' ? 0 : nextQty,
+      flashClearanceActive: false,
+      flashClearancePrice: null,
+      flashClearanceActivatedAtIso: null,
+      preClearanceWholesalePrice: null,
+      preClearanceSpotCashPrice: null,
       updatedAtIso: now,
       wholesalerShopName: bundle.sheet.wholesalerShopName,
       wholesalerCode: bundle.sheet.wholesalerCode,
@@ -740,6 +972,43 @@ export async function upsertWholesalerRateItem(
     },
   };
   return persistWholesalerBundle(next, true);
+}
+
+export async function updateWholesalerItemStock(
+  bundle: WholesalerBridgeBundle,
+  itemId: string,
+  stockStatus: WholesaleStockStatus,
+  availableQty?: number | null
+): Promise<WholesalerBridgeBundle> {
+  const now = new Date().toISOString();
+  const normalizedStatus = normalizeWholesaleStockStatus(stockStatus);
+  const nextItems = bundle.sheet.items.map((item) => {
+    if (item.id !== itemId) return item;
+    const nextQty =
+      normalizedStatus === 'sold_out'
+        ? 0
+        : availableQty !== undefined
+          ? safeOptionalNonNegQty(availableQty)
+          : item.availableQty ?? null;
+    return {
+      ...item,
+      stockStatus: normalizedStatus,
+      availableQty: nextQty,
+      updatedAtIso: now,
+    };
+  });
+
+  return persistWholesalerBundle(
+    {
+      ...bundle,
+      sheet: {
+        ...bundle.sheet,
+        items: nextItems,
+        updatedAtIso: now,
+      },
+    },
+    true
+  );
 }
 
 export async function deleteWholesalerRateItem(
@@ -759,7 +1028,164 @@ export async function deleteWholesalerRateItem(
 }
 
 // ============================================================================
-// VOICE RATE UPDATE PARSER (7 LANGUAGES + UNITS)
+// FEATURE 4: AFTERNOON PERISHABLE FLASH CLEARANCE DROP (PIN-GATED)
+// ============================================================================
+
+export async function activateFlashClearanceDrop(
+  bundle: WholesalerBridgeBundle,
+  itemIds: string[],
+  markdown: FlashClearanceMarkdownSpec
+): Promise<{ bundle: WholesalerBridgeBundle; affectedCount: number }> {
+  const targetSet = new Set(itemIds);
+  if (targetSet.size === 0) {
+    return { bundle, affectedCount: 0 };
+  }
+
+  const now = new Date().toISOString();
+  let affectedCount = 0;
+
+  const nextItems = bundle.sheet.items.map((item) => {
+    if (!targetSet.has(item.id) || item.stockStatus === 'sold_out') return item;
+    // Preserve true regular wholesale price even if clearance markdown is adjusted twice
+    const baseRegular =
+      item.flashClearanceActive && item.preClearanceWholesalePrice && item.preClearanceWholesalePrice > 0
+        ? item.preClearanceWholesalePrice
+        : item.todayWholesalePrice;
+    const baseRegularSpot =
+      item.flashClearanceActive && item.preClearanceSpotCashPrice !== undefined
+        ? item.preClearanceSpotCashPrice
+        : item.spotCashPrice ?? null;
+
+    const clearancePrice = computeDiscountedPrice(baseRegular, markdown);
+    if (clearancePrice <= 0) return item;
+
+    // Keep optional spot cash discount proportionally below clearance rate if it existed
+    let nextSpot: number | null = null;
+    if (baseRegularSpot && baseRegularSpot > 0 && baseRegularSpot < baseRegular) {
+      const ratio = baseRegularSpot / baseRegular;
+      const scaledSpot = Math.max(1, round2(clearancePrice * ratio));
+      nextSpot = scaledSpot < clearancePrice ? scaledSpot : null;
+    }
+
+    affectedCount += 1;
+    return {
+      ...item,
+      todayWholesalePrice: clearancePrice,
+      spotCashPrice: nextSpot,
+      flashClearanceActive: true,
+      flashClearancePrice: clearancePrice,
+      flashClearanceActivatedAtIso: now,
+      preClearanceWholesalePrice: baseRegular,
+      preClearanceSpotCashPrice: baseRegularSpot,
+      updatedAtIso: now,
+    };
+  });
+
+  if (affectedCount === 0) {
+    return { bundle, affectedCount: 0 };
+  }
+
+  const saved = await persistWholesalerBundle(
+    {
+      ...bundle,
+      sheet: {
+        ...bundle.sheet,
+        items: nextItems,
+        updatedAtIso: now,
+      },
+    },
+    true
+  );
+
+  return { bundle: saved, affectedCount };
+}
+
+export async function endFlashClearanceDrop(
+  bundle: WholesalerBridgeBundle
+): Promise<{ bundle: WholesalerBridgeBundle; restoredCount: number }> {
+  const now = new Date().toISOString();
+  let restoredCount = 0;
+
+  const nextItems = bundle.sheet.items.map((item) => {
+    if (!item.flashClearanceActive) return item;
+    restoredCount += 1;
+    const restoredPrice =
+      item.preClearanceWholesalePrice && item.preClearanceWholesalePrice > 0
+        ? item.preClearanceWholesalePrice
+        : item.todayWholesalePrice;
+    const restoredSpot =
+      item.preClearanceSpotCashPrice &&
+      item.preClearanceSpotCashPrice > 0 &&
+      item.preClearanceSpotCashPrice < restoredPrice
+        ? item.preClearanceSpotCashPrice
+        : null;
+
+    return {
+      ...item,
+      todayWholesalePrice: restoredPrice,
+      spotCashPrice: restoredSpot,
+      flashClearanceActive: false,
+      flashClearancePrice: null,
+      flashClearanceActivatedAtIso: null,
+      preClearanceWholesalePrice: null,
+      preClearanceSpotCashPrice: null,
+      updatedAtIso: now,
+    };
+  });
+
+  if (restoredCount === 0) {
+    return { bundle, restoredCount: 0 };
+  }
+
+  const saved = await persistWholesalerBundle(
+    {
+      ...bundle,
+      sheet: {
+        ...bundle.sheet,
+        items: nextItems,
+        updatedAtIso: now,
+      },
+    },
+    true
+  );
+
+  return { bundle: saved, restoredCount };
+}
+
+/**
+ * PIN-Gated Afternoon Flash Clearance Broadcast.
+ * STRICT CUSTOMER ISOLATION: NEVER includes raw wholesale or clearance prices in WhatsApp text!
+ */
+export function buildFlashClearanceBroadcastText(params: {
+  wholesalerShopName: string;
+  wholesalerCode: string;
+  items: WholesaleRateItem[];
+  lang: VaaniLang;
+}): string {
+  const s = getWholesaleBridgeStrings(params.lang);
+  const itemSummary = params.items
+    .map((it) => {
+      const qtyPart =
+        it.availableQty != null && it.availableQty > 0
+          ? ` (${it.availableQty} ${s.unitLabels[it.unit]})`
+          : '';
+      return `${it.name}${qtyPart}`;
+    })
+    .join(', ');
+
+  return [
+    s.waClearanceHeading,
+    s.waClearanceBodyLine.replace('{shop}', params.wholesalerShopName),
+    '',
+    s.waClearanceItemsLine.replace('{items}', itemSummary || '-'),
+    '',
+    s.waClearanceUnlockSteps.replace('{code}', params.wholesalerCode),
+    s.waClearancePrivacyFooter,
+  ].join('\n');
+}
+
+// ============================================================================
+// VOICE RATE & STOCK UPDATE PARSER (7 LANGUAGES + STOCK PHRASES)
 // ============================================================================
 
 const INDIC_DIGIT_MAP: Record<string, string> = {
@@ -784,18 +1210,53 @@ function titleCaseItemName(raw: string): string {
 
 export interface ParsedWholesaleVoiceItem {
   name: string;
-  price: number;
+  price?: number;
   unit?: WholesaleRateUnit;
+  stockStatus?: WholesaleStockStatus;
+  availableQty?: number | null;
 }
 
 const UNIT_TOKEN_PATTERN =
-  '(?:kg|kgs|kilo|kilos|crate|crates|crt|bag|bags|sack|sacks|bori|quintal|quintals|qtl|ltr|litre|litres|liter|liters|l|pcs|pc|piece|pieces|nos|ಕೆಜಿ|ಕ್ರೇಟ್|ಚೀಲ|ಕ್ವಿಂಟಾಲ್|ಲೀಟರ್|ನಗ|కిలో|క్రేట్|బస్తా|క్వింటాల్|లీటర్|నగ|கிலோ|கிரேட்|மூட்டை|குவிண்டால்|லிட்டர்|எண்|കിലോ|ക്രേറ്റ്|ചാക്ക്|ക്വിന്റൽ|ലിറ്റർ|എണ്ണം|किलो|क्रेट|बोरी|क्विंटल|लीटर|पीस)';
+  '(?:kg|kgs|kilo|kilos|crate|crates|crt|bag|bags|sack|sacks|bori|quintal|quintals|qtl|ltr|litre|litres|liter|liters|l|pcs|pc|piece|pieces|nos|ಕೆಜಿ|ಕ್ರೇಟ್‌ಗಳು|ಕ್ರೇಟ್|ಚೀಲಗಳು|ಚೀಲ|ಕ್ವಿಂಟಾಲ್|ಲೀಟರ್|ನಗ|కిలో|క్రేట్లు|క్రేట్|బస్తాలు|బస్తా|క్వింటాల్|లీటర్|నగ|கிலோ|கிரேட்|மூட்டை|குவிண்டால்|லிட்டர்|எண்|കിലോ|ക്രേറ്റ്|ചാക്ക്|ക്വിന്റൽ|ലിറ്റർ|എണ്ണം|किलो|क्रेट|बोरियां|बोरी|क्विंटल|लीटर|पीस)';
+
+const SOLD_OUT_PATTERN =
+  /(?:sold\s*out|out\s+of\s+stock|no\s+stock|finished|over|khaali|khali|khatam|ಖಾಲಿಯಾಗಿದೆ|ಖಾಲಿ|ಮುಗಿದಿದೆ|అయిపోయింది|స్టాక్\s*లేదు|விற்றுத்?\s*தீர்ந்தது|தீர்ந்துவிட்டது|തീർന്നു|സ്റ്റോക്ക്\s*ഇല്ല|खत्म|स्टॉक\s*खत्म)/i;
+
+const LOW_STOCK_PATTERN =
+  /(?:low\s*stock|limited\s*stock|few\s*left|almost\s*over|kadime|kam\s*stock|ಕಡಿಮೆ\s*ಸ್ಟಾಕ್|తక్కువ\s*స్టాక్|குறைந்த\s*இருப்பு|കുറഞ്ഞ\s*സ്റ്റോക്ക്|कम\s*स्टॉक)/i;
+
+const REMAINING_QTY_PATTERN = new RegExp(
+  `(\\d+(?:\\.\\d+)?)\\s*(${UNIT_TOKEN_PATTERN})(?![a-zA-Z\\u0900-\\u0D7F])\\s*(?:left|remaining|available|in\\s*stock|stock|only|ulidide|baki|baaki|ಉಳಿದಿದೆ|ಬಾಕಿ|మిగిలింది|మిగిలాయి|மீதம்|ബാക്കി|बचा|बचे|बची|उपलब्ध)?`,
+  'i'
+);
+
+const TRAILING_QTY_ONLY_PATTERN = new RegExp(
+  `^(?:only\\s+)?(\\d+(?:\\.\\d+)?)\\s*(${UNIT_TOKEN_PATTERN})(?![a-zA-Z\\u0900-\\u0D7F])\\s*(?:left|remaining|available|in\\s*stock|stock|only|ulidide|baki|baaki|ಉಳಿದಿದೆ|ಬಾಕಿ|మిగిలింది|మిగిలాయి|மீதம்|ബാക്കി|बचा|बचे|बची|उपलब्ध)?$`,
+  'i'
+);
+
+function cleanParsedItemName(raw: string): string {
+  return raw
+    .replace(SOLD_OUT_PATTERN, ' ')
+    .replace(LOW_STOCK_PATTERN, ' ')
+    .replace(
+      /^(?:and|or|then|also|update|set|rate|rates|wholesale|today|todays|today's|only|stock|ಮತ್ತು|और|మరియు|மற்றும்|ഒപ്പം|[,.\s])+/i,
+      ''
+    )
+    .replace(
+      /\s+(?:per|for|at|rate|price|wholesale|stock|left|remaining|available|is|are|kg|crate|crates|bag|bags|quintal|ltr|pcs)$/i,
+      ''
+    )
+    .replace(/\s+/g, ' ')
+    .trim();
+}
 
 /**
- * Parses spoken/typed wholesale price updates such as:
- * "Tomato 28, Onion 32"
- * "Tomato 28 kg, Banana 450 crate, Potato 26 bag"
- * "ಟೊಮೆಟೊ 28, ಈರುಳ್ಳಿ 32"
+ * Parses spoken/typed wholesale rate & stock updates across all 7 languages:
+ * - "Tomato 28, Onion 32"
+ * - "Tomato 28, 10 crates left"
+ * - "Onion sold out" / "ಈರುಳ್ಳಿ ಖಾಲಿ" / "प्याज खत्म"
+ * - "Beans 45 low stock 3 crates"
  */
 export function parseSpokenWholesaleRates(rawInput: string): ParsedWholesaleVoiceItem[] {
   const normalized = normalizeIndicNumerals(rawInput)
@@ -805,27 +1266,118 @@ export function parseSpokenWholesaleRates(rawInput: string): ParsedWholesaleVoic
   if (!normalized) return [];
 
   const results: ParsedWholesaleVoiceItem[] = [];
-  const regex = new RegExp(
+  const segments = normalized
+    .split(',')
+    .map((seg) => seg.trim())
+    .filter(Boolean);
+
+  const pairRegex = new RegExp(
     `([a-zA-Z\\u0900-\\u0D7F][a-zA-Z\\u0900-\\u0D7F\\s-]{1,28}?)\\s*(?:@|:|-|is|=|rate|price|भाव|ದರ|ధర|விலை|വില)?\\s*(\\d+(?:\\.\\d+)?)\\s*(?:(?:per|for|प्रति|ಪ್ರತಿ|కు|ஒரு|ഒരു)\\s*)?(?:(${UNIT_TOKEN_PATTERN})(?![a-zA-Z\\u0900-\\u0D7F]))?`,
     'gi'
   );
 
-  let match: RegExpExecArray | null;
-  while ((match = regex.exec(normalized)) !== null) {
-    const cleanedName = match[1]
-      .replace(/^(?:and|or|then|also|update|set|rate|rates|wholesale|today|todays|today's|ಮತ್ತು|और|మరియు|மற்றும்|ഒപ്പം|[,.\s])+/i, '')
-      .replace(/\s+(?:per|for|at|rate|price|wholesale|kg|crate|bag|quintal|ltr|pcs)$/i, '')
-      .trim();
-    const price = safePositivePrice(match[2]);
-    const rawUnit = match[3]?.trim();
-    if (cleanedName.length >= 2 && price > 0) {
-      results.push({
-        name: titleCaseItemName(cleanedName),
-        price,
-        ...(rawUnit ? { unit: normalizeWholesaleRateUnit(rawUnit) } : {}),
-      });
+  for (const segment of segments) {
+    // Case 1: Continuation segment like ", 10 crates left" attached to previous item
+    const qtyOnlyMatch = TRAILING_QTY_ONLY_PATTERN.exec(segment);
+    if (qtyOnlyMatch && results.length > 0) {
+      const prev = results[results.length - 1];
+      const qty = safeOptionalNonNegQty(qtyOnlyMatch[1]);
+      const unit = normalizeWholesaleRateUnit(qtyOnlyMatch[2]);
+      if (qty !== null) {
+        prev.availableQty = qty;
+        prev.unit = unit;
+        prev.stockStatus = qty === 0 ? 'sold_out' : qty <= 5 ? 'low_stock' : 'in_stock';
+      }
+      continue;
+    }
+
+    // Case 2: Stock-only segment with no price, e.g. "Onion sold out" or "Beans low stock"
+    const hasSoldOut = SOLD_OUT_PATTERN.test(segment);
+    const hasLowStock = LOW_STOCK_PATTERN.test(segment);
+    const hasDigits = /\d/.test(segment);
+
+    if ((hasSoldOut || hasLowStock) && !hasDigits) {
+      const nameOnly = cleanParsedItemName(segment);
+      if (nameOnly.length >= 2) {
+        results.push({
+          name: titleCaseItemName(nameOnly),
+          stockStatus: hasSoldOut ? 'sold_out' : 'low_stock',
+          ...(hasSoldOut ? { availableQty: 0 } : {}),
+        });
+      }
+      continue;
+    }
+
+    // Case 3: Check for inline remaining stock suffix within the same segment (e.g. "Tomato 28 10 crates left")
+    let workingSegment = segment;
+    let extractedQty: number | null = null;
+    let extractedQtyUnit: WholesaleRateUnit | undefined;
+
+    if (
+      /(?:left|remaining|available|stock|ulidide|baki|baaki|ಉಳಿದಿದೆ|ಬಾಕಿ|మిగిలింది|మిగిలాయి|மீதம்|ബാക്കി|बचा|बचे|बची|उपलब्ध)/i.test(
+        workingSegment
+      )
+    ) {
+      const remMatch = REMAINING_QTY_PATTERN.exec(workingSegment);
+      if (remMatch) {
+        extractedQty = safeOptionalNonNegQty(remMatch[1]);
+        extractedQtyUnit = normalizeWholesaleRateUnit(remMatch[2]);
+        workingSegment = workingSegment.replace(remMatch[0], ' ').trim();
+      }
+    }
+
+    // If workingSegment no longer has a price number (e.g. "Tomato 10 crates left"), emit stock-only update
+    if (!/\d/.test(workingSegment) && extractedQty !== null) {
+      const nameOnly = cleanParsedItemName(workingSegment);
+      if (nameOnly.length >= 2) {
+        results.push({
+          name: titleCaseItemName(nameOnly),
+          unit: extractedQtyUnit,
+          availableQty: extractedQty,
+          stockStatus: hasSoldOut
+            ? 'sold_out'
+            : hasLowStock || extractedQty <= 5
+              ? 'low_stock'
+              : 'in_stock',
+        });
+      }
+      continue;
+    }
+
+    // Case 4: Standard item-price pairs (supports multiple pairs in a single segment, e.g. "Tomato 28 Onion 32")
+    pairRegex.lastIndex = 0;
+    let match: RegExpExecArray | null;
+    const segmentItems: ParsedWholesaleVoiceItem[] = [];
+    while ((match = pairRegex.exec(workingSegment)) !== null) {
+      const cleanedName = cleanParsedItemName(match[1]);
+      const price = safePositivePrice(match[2]);
+      const rawUnit = match[3]?.trim();
+      if (cleanedName.length >= 2 && price > 0) {
+        segmentItems.push({
+          name: titleCaseItemName(cleanedName),
+          price,
+          ...(rawUnit ? { unit: normalizeWholesaleRateUnit(rawUnit) } : {}),
+        });
+      }
+    }
+
+    if (segmentItems.length > 0) {
+      const lastInSeg = segmentItems[segmentItems.length - 1];
+      if (extractedQty !== null) {
+        lastInSeg.availableQty = extractedQty;
+        if (extractedQtyUnit) lastInSeg.unit = extractedQtyUnit;
+        lastInSeg.stockStatus =
+          extractedQty === 0 ? 'sold_out' : hasLowStock || extractedQty <= 5 ? 'low_stock' : 'in_stock';
+      } else if (hasSoldOut) {
+        lastInSeg.stockStatus = 'sold_out';
+        lastInSeg.availableQty = 0;
+      } else if (hasLowStock) {
+        lastInSeg.stockStatus = 'low_stock';
+      }
+      results.push(...segmentItems);
     }
   }
+
   return results;
 }
 
@@ -841,41 +1393,70 @@ export async function applyVoiceWholesaleRateUpdates(
   const now = new Date().toISOString();
   const todayYmd = todayDateString();
   const nextItems = [...bundle.sheet.items];
+  let appliedCount = 0;
 
   for (const entry of parsed) {
     const key = entry.name.toLowerCase();
     const idx = nextItems.findIndex((it) => it.name.trim().toLowerCase() === key);
     if (idx >= 0) {
       const existing = nextItems[idx];
+      const nextPrice = entry.price && entry.price > 0 ? entry.price : existing.todayWholesalePrice;
       let nextPrev = existing.previousWholesalePrice;
-      if (existing.lastPriceDateYmd !== todayYmd) {
-        nextPrev = existing.todayWholesalePrice;
-      } else if (existing.todayWholesalePrice !== entry.price && existing.previousWholesalePrice == null) {
-        nextPrev = existing.todayWholesalePrice;
+      if (entry.price && entry.price > 0) {
+        if (existing.lastPriceDateYmd !== todayYmd) {
+          nextPrev = existing.todayWholesalePrice;
+        } else if (existing.todayWholesalePrice !== nextPrice && existing.previousWholesalePrice == null) {
+          nextPrev = existing.todayWholesalePrice;
+        }
       }
+      const nextStockStatus = entry.stockStatus ?? existing.stockStatus;
+      const nextQty =
+        nextStockStatus === 'sold_out'
+          ? 0
+          : entry.availableQty !== undefined
+            ? entry.availableQty
+            : existing.availableQty ?? null;
+
       nextItems[idx] = {
         ...existing,
-        todayWholesalePrice: entry.price,
+        todayWholesalePrice: nextPrice,
         previousWholesalePrice: nextPrev,
         unit: entry.unit ?? existing.unit,
+        stockStatus: nextStockStatus,
+        availableQty: nextQty,
         updatedAtIso: now,
         wholesalerShopName: bundle.sheet.wholesalerShopName,
         wholesalerCode: bundle.sheet.wholesalerCode,
         lastPriceDateYmd: todayYmd,
       };
-    } else {
+      appliedCount += 1;
+    } else if (entry.price && entry.price > 0) {
+      const nextStockStatus = entry.stockStatus ?? 'in_stock';
       nextItems.unshift({
         id: uuidv4(),
         name: entry.name,
         unit: entry.unit ?? 'kg',
         todayWholesalePrice: entry.price,
         previousWholesalePrice: null,
+        spotCashPrice: null,
+        stockStatus: nextStockStatus,
+        availableQty: nextStockStatus === 'sold_out' ? 0 : entry.availableQty ?? null,
+        flashClearanceActive: false,
+        flashClearancePrice: null,
+        flashClearanceActivatedAtIso: null,
+        preClearanceWholesalePrice: null,
+        preClearanceSpotCashPrice: null,
         updatedAtIso: now,
         wholesalerShopName: bundle.sheet.wholesalerShopName,
         wholesalerCode: bundle.sheet.wholesalerCode,
         lastPriceDateYmd: todayYmd,
       });
+      appliedCount += 1;
     }
+  }
+
+  if (appliedCount === 0) {
+    return { bundle, updatedCount: 0, parsedItems: parsed };
   }
 
   const saved = await persistWholesalerBundle(
@@ -892,7 +1473,7 @@ export async function applyVoiceWholesaleRateUpdates(
 
   return {
     bundle: saved,
-    updatedCount: parsed.length,
+    updatedCount: appliedCount,
     parsedItems: parsed,
   };
 }
@@ -1011,7 +1592,6 @@ export async function setVerifiedRetailerActive(
     true
   );
 
-  // If this phone currently holds an active unlocked retailer session for the revoked retailer, lock immediately
   if (!active && memoryRetailerSession && memoryRetailerSession.retailerId === retailerId) {
     await lockRetailerSession();
   }
@@ -1149,7 +1729,6 @@ export async function verifyRetailerAndUnlockBridge(params: {
     expiresAtIso: new Date(nowMs + SESSION_TTL_MS).toISOString(),
   };
 
-  // Persist ONLY the authenticated session token locally (never raw PINs or prices)
   memoryRetailerSession = session;
   await writeSessionSecret(JSON.stringify(session));
 
@@ -1203,7 +1782,9 @@ export async function refreshUnlockedRetailerFeed(
     return { ok: false, errorCode: 'not_found' };
   }
   const allowEntry = resolved.allowlist.find(
-    (r) => r.id === session.retailerId || cleanIndianPhone(r.phone) === cleanIndianPhone(session.retailerPhone)
+    (r) =>
+      r.id === session.retailerId ||
+      cleanIndianPhone(r.phone) === cleanIndianPhone(session.retailerPhone)
   );
   if (!allowEntry || !allowEntry.active) {
     await lockRetailerSession();
@@ -1219,6 +1800,335 @@ export async function refreshUnlockedRetailerFeed(
 export async function lockRetailerSession(): Promise<void> {
   memoryRetailerSession = null;
   await deleteSessionSecret();
+}
+
+// ============================================================================
+// FEATURE 3: MORNING ORDER CONSOLIDATION & LOADER PACKING TALLY
+// ============================================================================
+
+async function pushIncomingOrdersToCloudBestEffort(
+  wholesalerCode: string,
+  orders: WholesaleMorningOrderDraft[]
+): Promise<void> {
+  if (!isFirebaseConfigured) return;
+  const code = normalizeWholesalerCode(wholesalerCode);
+  if (!code) return;
+  const payload = {
+    orders: orders.slice(0, 60),
+    updatedAtIso: new Date().toISOString(),
+  };
+
+  if (rtdb) {
+    try {
+      await withTimeout(rtdbSet(rtdbRef(rtdb, `wholesaleBridgeOrders/${code}`), payload));
+      return;
+    } catch {
+      // fall through
+    }
+  }
+  if (firestoreDb) {
+    try {
+      await withTimeout(fsSetDoc(fsDoc(firestoreDb, 'wholesaleBridgeOrders', code), payload, { merge: true }));
+    } catch {
+      // ignore offline
+    }
+  }
+}
+
+async function pullIncomingOrdersFromCloudBestEffort(
+  wholesalerCode: string
+): Promise<WholesaleMorningOrderDraft[]> {
+  if (!isFirebaseConfigured) return [];
+  const code = normalizeWholesalerCode(wholesalerCode);
+  if (!code) return [];
+
+  if (rtdb) {
+    try {
+      const snap = await withTimeout(rtdbGet(rtdbRef(rtdb, `wholesaleBridgeOrders/${code}`)));
+      if (snap.exists()) {
+        const val = snap.val() as { orders?: WholesaleMorningOrderDraft[] };
+        if (Array.isArray(val?.orders)) return val.orders;
+      }
+    } catch {
+      // fall through
+    }
+  }
+  if (firestoreDb) {
+    try {
+      const snap = await withTimeout(fsGetDoc(fsDoc(firestoreDb, 'wholesaleBridgeOrders', code)));
+      if (snap.exists()) {
+        const val = snap.data() as { orders?: WholesaleMorningOrderDraft[] };
+        if (Array.isArray(val?.orders)) return val.orders;
+      }
+    } catch {
+      // ignore offline
+    }
+  }
+  return [];
+}
+
+export async function recordIncomingWholesaleOrder(params: {
+  wholesalerCode: string;
+  order: WholesaleMorningOrderDraft;
+}): Promise<WholesaleMorningOrderDraft[]> {
+  const code = normalizeWholesalerCode(params.wholesalerCode);
+  if (!code) return [];
+  const storageKey = `${INCOMING_ORDERS_PREFIX}${code}`;
+  let existing: WholesaleMorningOrderDraft[] = [];
+  try {
+    const raw = await AsyncStorage.getItem(storageKey);
+    if (raw) {
+      const parsed = JSON.parse(raw) as WholesaleMorningOrderDraft[];
+      if (Array.isArray(parsed)) existing = parsed;
+    }
+  } catch {
+    existing = [];
+  }
+  const deduped = [params.order, ...existing.filter((o) => o.id !== params.order.id)].slice(0, 60);
+  await AsyncStorage.setItem(storageKey, JSON.stringify(deduped));
+  void pushIncomingOrdersToCloudBestEffort(code, deduped);
+  return deduped;
+}
+
+export async function listIncomingWholesaleOrders(
+  wholesalerCode: string,
+  workspaceId: string = 'default'
+): Promise<WholesaleMorningOrderDraft[]> {
+  const code = normalizeWholesalerCode(wholesalerCode);
+  if (!code) return [];
+
+  const [localIncomingRaw, cloudOrders, localDrafts] = await Promise.all([
+    AsyncStorage.getItem(`${INCOMING_ORDERS_PREFIX}${code}`).catch(() => null),
+    pullIncomingOrdersFromCloudBestEffort(code).catch(() => []),
+    listMorningOrderDrafts(workspaceId).catch(() => []),
+  ]);
+
+  let localIncoming: WholesaleMorningOrderDraft[] = [];
+  try {
+    if (localIncomingRaw) {
+      const parsed = JSON.parse(localIncomingRaw) as WholesaleMorningOrderDraft[];
+      if (Array.isArray(parsed)) localIncoming = parsed;
+    }
+  } catch {
+    localIncoming = [];
+  }
+
+  const byId = new Map<string, WholesaleMorningOrderDraft>();
+  const all = [
+    ...cloudOrders,
+    ...localIncoming,
+    ...localDrafts.filter((d) => normalizeWholesalerCode(d.wholesalerCode) === code),
+  ];
+  for (const ord of all) {
+    if (ord && ord.id && Array.isArray(ord.items) && ord.items.length > 0) {
+      if (!byId.has(ord.id)) {
+        byId.set(ord.id, ord);
+      }
+    }
+  }
+
+  return Array.from(byId.values()).sort(
+    (a, b) => Date.parse(b.createdAtIso || '') - Date.parse(a.createdAtIso || '')
+  );
+}
+
+/**
+ * Parses a quick manually-logged WhatsApp order string like:
+ * "Tomato 10 crate, Onion 8 bag, Potato 5 bag"
+ */
+export function parseQuickIncomingOrderLine(
+  rawText: string,
+  sheetItems: WholesaleRateItem[]
+): WholesaleMorningOrderItem[] {
+  const normalized = normalizeIndicNumerals(rawText).replace(/[;|\n]+/g, ',').trim();
+  if (!normalized) return [];
+
+  const sheetByLower = new Map<string, WholesaleRateItem>();
+  for (const it of sheetItems) {
+    sheetByLower.set(it.name.trim().toLowerCase(), it);
+  }
+
+  const out: WholesaleMorningOrderItem[] = [];
+  const itemFirstRegex = new RegExp(
+    `([a-zA-Z\\u0900-\\u0D7F][a-zA-Z\\u0900-\\u0D7F\\s-]{1,26}?)\\s*[:-]?\\s*(\\d+(?:\\.\\d+)?)\\s*(?:(${UNIT_TOKEN_PATTERN})(?![a-zA-Z\\u0900-\\u0D7F]))?`,
+    'gi'
+  );
+  const qtyFirstRegex = new RegExp(
+    `^(\\d+(?:\\.\\d+)?)\\s*(?:(${UNIT_TOKEN_PATTERN})(?![a-zA-Z\\u0900-\\u0D7F]))?\\s+([a-zA-Z\\u0900-\\u0D7F][a-zA-Z\\u0900-\\u0D7F\\s-]{1,26})$`,
+    'i'
+  );
+
+  const segments = normalized
+    .split(',')
+    .map((seg) => seg.trim())
+    .filter(Boolean);
+
+  for (const seg of segments) {
+    const qtyFirst = qtyFirstRegex.exec(seg);
+    if (qtyFirst) {
+      const qty = safePositivePrice(qtyFirst[1]);
+      const name = titleCaseItemName(cleanParsedItemName(qtyFirst[3]));
+      const matched = sheetByLower.get(name.toLowerCase());
+      const rates = matched ? computeEffectiveItemRates(matched) : null;
+      const unit = qtyFirst[2]
+        ? normalizeWholesaleRateUnit(qtyFirst[2])
+        : matched?.unit ?? 'crate';
+      if (qty > 0 && name.length >= 2) {
+        out.push({
+          itemId: matched?.id || uuidv4(),
+          name: matched?.name || name,
+          unit,
+          qty,
+          wholesalePrice: rates ? rates.creditRate : 0,
+          spotCashPrice: rates && rates.hasSpotDiscount ? rates.spotRate : null,
+        });
+      }
+      continue;
+    }
+
+    itemFirstRegex.lastIndex = 0;
+    let m: RegExpExecArray | null;
+    while ((m = itemFirstRegex.exec(seg)) !== null) {
+      const name = titleCaseItemName(cleanParsedItemName(m[1]));
+      const qty = safePositivePrice(m[2]);
+      const matched = sheetByLower.get(name.toLowerCase());
+      const rates = matched ? computeEffectiveItemRates(matched) : null;
+      const unit = m[3] ? normalizeWholesaleRateUnit(m[3]) : matched?.unit ?? 'crate';
+      if (qty > 0 && name.length >= 2) {
+        out.push({
+          itemId: matched?.id || uuidv4(),
+          name: matched?.name || name,
+          unit,
+          qty,
+          wholesalePrice: rates ? rates.creditRate : 0,
+          spotCashPrice: rates && rates.hasSpotDiscount ? rates.spotRate : null,
+        });
+      }
+    }
+  }
+
+  return out;
+}
+
+export function aggregateMorningOrders(
+  orders: WholesaleMorningOrderDraft[],
+  sheetItems: WholesaleRateItem[] = []
+): MorningOrderConsolidationSummary {
+  const sheetByLower = new Map<string, WholesaleRateItem>();
+  for (const it of sheetItems) {
+    sheetByLower.set(it.name.trim().toLowerCase(), it);
+  }
+
+  const rowMap = new Map<string, ConsolidatedPackingRow>();
+  let totalUnits = 0;
+  let totalSpotValue = 0;
+  let totalCreditValue = 0;
+
+  for (const order of orders) {
+    const seenKeysInOrder = new Set<string>();
+    for (const item of order.items) {
+      const qty = safePositivePrice(item.qty);
+      if (qty <= 0) continue;
+      const cleanName = item.name.trim();
+      const unit = normalizeWholesaleRateUnit(item.unit);
+      const key = `${cleanName.toLowerCase()}::${unit}`;
+
+      const matchedSheet = sheetByLower.get(cleanName.toLowerCase());
+      const sheetRates = matchedSheet ? computeEffectiveItemRates(matchedSheet) : null;
+      const creditRate =
+        item.wholesalePrice > 0 ? item.wholesalePrice : sheetRates?.creditRate ?? 0;
+      const spotRate =
+        item.spotCashPrice && item.spotCashPrice > 0 && item.spotCashPrice < creditRate
+          ? item.spotCashPrice
+          : sheetRates?.hasSpotDiscount
+            ? sheetRates.spotRate
+            : creditRate;
+
+      const lineCredit = round2(qty * creditRate);
+      const lineSpot = round2(qty * spotRate);
+
+      const existing = rowMap.get(key);
+      if (existing) {
+        existing.totalQty = round2(existing.totalQty + qty);
+        existing.creditValue = round2(existing.creditValue + lineCredit);
+        existing.spotValue = round2(existing.spotValue + lineSpot);
+        if (!seenKeysInOrder.has(key)) {
+          existing.orderCount += 1;
+          seenKeysInOrder.add(key);
+        }
+      } else {
+        rowMap.set(key, {
+          key,
+          name: cleanName,
+          unit,
+          totalQty: qty,
+          orderCount: 1,
+          spotValue: lineSpot,
+          creditValue: lineCredit,
+        });
+        seenKeysInOrder.add(key);
+      }
+
+      totalUnits = round2(totalUnits + qty);
+      totalCreditValue = round2(totalCreditValue + lineCredit);
+      totalSpotValue = round2(totalSpotValue + lineSpot);
+    }
+  }
+
+  const rows = Array.from(rowMap.values()).sort((a, b) => b.totalQty - a.totalQty);
+  return {
+    totalOrders: orders.length,
+    totalUnits,
+    totalSpotValue,
+    totalCreditValue,
+    rows,
+  };
+}
+
+export async function loadPackedTallyKeys(wholesalerCode: string): Promise<string[]> {
+  const code = normalizeWholesalerCode(wholesalerCode);
+  if (!code) return [];
+  const key = `${PACKED_TALLY_PREFIX}${code}:${todayDateString()}`;
+  try {
+    const raw = await AsyncStorage.getItem(key);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw) as string[];
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
+}
+
+export async function savePackedTallyKeys(
+  wholesalerCode: string,
+  keys: string[]
+): Promise<void> {
+  const code = normalizeWholesalerCode(wholesalerCode);
+  if (!code) return;
+  const storageKey = `${PACKED_TALLY_PREFIX}${code}:${todayDateString()}`;
+  await AsyncStorage.setItem(storageKey, JSON.stringify(keys));
+}
+
+export function buildPackingTallySpeechText(
+  summary: MorningOrderConsolidationSummary,
+  packedKeys: string[],
+  lang: VaaniLang
+): string {
+  const s = getWholesaleBridgeStrings(lang);
+  const packedSet = new Set(packedKeys);
+  const pendingRows = summary.rows.filter((r) => !packedSet.has(r.key));
+  const targetRows = pendingRows.length > 0 ? pendingRows : summary.rows;
+  if (targetRows.length === 0) {
+    return s.speechPackingEmpty;
+  }
+  const intro = s.speechPackingIntro.replace('{orders}', String(summary.totalOrders));
+  const parts = targetRows.slice(0, 20).map((row) =>
+    s.speechPackingItem
+      .replace('{qty}', String(row.totalQty))
+      .replace('{unit}', s.unitLabels[row.unit] || row.unit)
+      .replace('{name}', row.name)
+  );
+  return `${intro} ${parts.join(', ')}.`;
 }
 
 // ============================================================================
@@ -1242,7 +2152,10 @@ export function computeRateDelta(item: WholesaleRateItem): RateDeltaInfo {
 }
 
 export async function saveMorningOrderDraft(params: {
-  draft: Omit<WholesaleMorningOrderDraft, 'id' | 'createdAtIso' | 'estimatedTotal'>;
+  draft: Omit<
+    WholesaleMorningOrderDraft,
+    'id' | 'createdAtIso' | 'estimatedTotal' | 'creditTotal' | 'spotCashTotal' | 'instantPaySavings'
+  >;
   workspaceId: string;
   db?: SQLite.SQLiteDatabase | null;
   ownerId?: string | null;
@@ -1251,13 +2164,31 @@ export async function saveMorningOrderDraft(params: {
   if (cleanItems.length === 0) {
     throw new Error('Select at least one item for the morning order.');
   }
-  const estimatedTotal = round2(
+
+  const settlementTier: WholesaleSettlementTier = params.draft.settlementTier || 'spot_cash';
+  const creditTotal = round2(
     cleanItems.reduce((sum, it) => sum + it.qty * it.wholesalePrice, 0)
   );
+  const spotCashTotal = round2(
+    cleanItems.reduce((sum, it) => {
+      const rate =
+        it.spotCashPrice && it.spotCashPrice > 0 && it.spotCashPrice < it.wholesalePrice
+          ? it.spotCashPrice
+          : it.wholesalePrice;
+      return sum + it.qty * rate;
+    }, 0)
+  );
+  const instantPaySavings = Math.max(0, round2(creditTotal - spotCashTotal));
+  const estimatedTotal = settlementTier === 'spot_cash' ? spotCashTotal : creditTotal;
+
   const fullDraft: WholesaleMorningOrderDraft = {
     ...params.draft,
     id: uuidv4(),
     items: cleanItems,
+    settlementTier,
+    creditTotal,
+    spotCashTotal,
+    instantPaySavings,
     estimatedTotal,
     createdAtIso: new Date().toISOString(),
   };
@@ -1267,6 +2198,12 @@ export async function saveMorningOrderDraft(params: {
   const existing = await listMorningOrderDrafts(params.workspaceId);
   const nextList = [fullDraft, ...existing].slice(0, 20);
   await AsyncStorage.setItem(key, JSON.stringify(nextList));
+
+  // Feed into the wholesaler's Morning Order Consolidation & Packing Tally
+  await recordIncomingWholesaleOrder({
+    wholesalerCode: fullDraft.wholesalerCode,
+    order: fullDraft,
+  }).catch(() => {});
 
   // Also save cleanly into existing wholesale_purchase_orders table as a draft if db is mounted
   if (params.db) {
@@ -1281,10 +2218,16 @@ export async function saveMorningOrderDraft(params: {
             name: it.name,
             orderedQty: it.qty,
             unit: it.unit,
-            expectedRate: it.wholesalePrice,
+            expectedRate:
+              settlementTier === 'spot_cash' &&
+              it.spotCashPrice &&
+              it.spotCashPrice > 0 &&
+              it.spotCashPrice < it.wholesalePrice
+                ? it.spotCashPrice
+                : it.wholesalePrice,
           })),
           status: 'draft',
-          notes: `B2B Rate Bridge (${fullDraft.wholesalerCode})`,
+          notes: `B2B Rate Bridge (${fullDraft.wholesalerCode}) · ${settlementTier === 'spot_cash' ? 'Spot Cash/UPI' : 'Credit/Khata'}`,
         },
         params.ownerId ?? null,
         params.workspaceId || 'default'
@@ -1341,28 +2284,60 @@ export function buildMorningOrderWhatsAppText(params: {
   retailerShopName: string;
   retailerPhone: string;
   items: WholesaleMorningOrderItem[];
+  settlementTier?: WholesaleSettlementTier;
   lang: VaaniLang;
 }): string {
   const s = getWholesaleBridgeStrings(params.lang);
-  const total = round2(params.items.reduce((sum, it) => sum + it.qty * it.wholesalePrice, 0));
-  const lines = params.items.map(
-    (it, idx) =>
-      `${idx + 1}. ${it.name} - ${it.qty} ${s.unitLabels[it.unit]} x ₹${it.wholesalePrice} = ₹${round2(
-        it.qty * it.wholesalePrice
-      )}`
+  const tier: WholesaleSettlementTier = params.settlementTier || 'spot_cash';
+  const tierLabel = tier === 'spot_cash' ? s.spotCashShort : s.creditRateShort;
+
+  const creditTotal = round2(
+    params.items.reduce((sum, it) => sum + it.qty * it.wholesalePrice, 0)
   );
-  return [
+  const spotTotal = round2(
+    params.items.reduce((sum, it) => {
+      const rate =
+        it.spotCashPrice && it.spotCashPrice > 0 && it.spotCashPrice < it.wholesalePrice
+          ? it.spotCashPrice
+          : it.wholesalePrice;
+      return sum + it.qty * rate;
+    }, 0)
+  );
+  const activeTotal = tier === 'spot_cash' ? spotTotal : creditTotal;
+  const savings = tier === 'spot_cash' ? Math.max(0, round2(creditTotal - spotTotal)) : 0;
+
+  const lines = params.items.map((it, idx) => {
+    const unitRate =
+      tier === 'spot_cash' &&
+      it.spotCashPrice &&
+      it.spotCashPrice > 0 &&
+      it.spotCashPrice < it.wholesalePrice
+        ? it.spotCashPrice
+        : it.wholesalePrice;
+    return `${idx + 1}. ${it.name} - ${it.qty} ${s.unitLabels[it.unit]} x ₹${unitRate} = ₹${round2(
+      it.qty * unitRate
+    )}`;
+  });
+
+  const out = [
     `${s.waOrderHeading} (${params.wholesalerShopName})`,
     s.waOrderFromLine
       .replace('{retailer}', params.retailerName)
       .replace('{shop}', params.retailerShopName)
       .replace('{phone}', params.retailerPhone),
     s.waOrderCodeLine.replace('{code}', params.wholesalerCode),
+    s.waOrderTierLine.replace('{tier}', tierLabel),
     '',
     ...lines,
     '',
-    s.waOrderTotalLine.replace('{total}', String(total)),
-  ].join('\n');
+    s.waOrderTotalLine.replace('{total}', String(activeTotal)),
+  ];
+
+  if (savings > 0) {
+    out.push(s.instantPaySavingsLine.replace('{amount}', String(savings)));
+  }
+
+  return out.join('\n');
 }
 
 export function buildWholesaleRatesSpeechText(
@@ -1376,21 +2351,40 @@ export function buildWholesaleRatesSpeechText(
   const intro = s.speechIntroPrefix.replace('{shop}', sheet.wholesalerShopName);
   const itemSentences = sheet.items.slice(0, 18).map((item) => {
     const unitWord = s.unitLabels[item.unit] || item.unit;
-    const base = s.speechItemPhrase
-      .replace('{name}', item.name)
-      .replace('{price}', String(item.todayWholesalePrice))
-      .replace('{unit}', unitWord);
+    const rates = computeEffectiveItemRates(item);
+    const parts: string[] = [
+      s.speechItemPhrase
+        .replace('{name}', item.name)
+        .replace('{price}', String(rates.creditRate))
+        .replace('{unit}', unitWord),
+    ];
+
+    if (rates.isFlashClearance) {
+      parts.push(s.speechClearancePhrase);
+    }
+    if (rates.hasSpotDiscount) {
+      parts.push(s.speechSpotCashPhrase.replace('{price}', String(rates.spotRate)));
+    }
+    if (item.stockStatus === 'sold_out') {
+      parts.push(s.speechSoldOutPhrase);
+    } else if (item.stockStatus === 'low_stock' && item.availableQty != null && item.availableQty > 0) {
+      parts.push(
+        s.speechLowStockPhrase
+          .replace('{qty}', String(item.availableQty))
+          .replace('{unit}', unitWord)
+      );
+    }
+
     const delta = computeRateDelta(item);
     if (delta.direction === 'up') {
-      return `${base}, ${s.speechUpPhrase.replace('{diff}', String(delta.diff))}.`;
+      parts.push(s.speechUpPhrase.replace('{diff}', String(delta.diff)));
+    } else if (delta.direction === 'down') {
+      parts.push(s.speechDownPhrase.replace('{diff}', String(delta.diff)));
+    } else if (delta.direction === 'same') {
+      parts.push(s.speechSamePhrase);
     }
-    if (delta.direction === 'down') {
-      return `${base}, ${s.speechDownPhrase.replace('{diff}', String(delta.diff))}.`;
-    }
-    if (delta.direction === 'same') {
-      return `${base}, ${s.speechSamePhrase}.`;
-    }
-    return `${base}.`;
+
+    return `${parts.join(', ')}.`;
   });
   return `${intro} ${itemSentences.join(' ')}`;
 }
