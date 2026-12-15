@@ -19,12 +19,21 @@ import {
   type DailyGallaSummary,
 } from '../db/customerBillsRepo';
 import type { FarmProfile } from '../db/schema';
+import { auth } from '../firebase/config';
+import { useActiveLanguage } from '../i18n/LanguageContext';
 import type { Copy, Language } from '../i18n/copy';
 import { shareDailyGallaPdf } from '../services/billPdf';
 import { shared } from '../styles/shared';
 import { DANGER, GREEN, INK, LIGHT_GREEN, MUTED } from '../theme';
 import { resolveShopIdentity } from '../utils/billing';
 import { formatINR, formatLongDate, todayDateString } from '../utils/format';
+import { stopAllVoiceActivity } from '../vaani/voiceService';
+import { getWholesaleBridgeStrings } from '../vaani/wholesaleBridgeI18n';
+import { PortableHorizontalBar } from './PortableHorizontalBar';
+import {
+  WholesaleRateBridgePanel,
+  type WholesaleBridgeMode,
+} from './WholesaleRateBridgePanel';
 
 function emptySummary(dateYmd: string): DailyGallaSummary {
   return {
@@ -58,30 +67,44 @@ function emptySummary(dateYmd: string): DailyGallaSummary {
   };
 }
 
+export type GallaSectionTab = 'galla' | 'wholesale_bridge';
+
 export function GallaSummaryModal({
   visible,
   isMobile,
   db,
+  ownerId = null,
   workspaceId,
   workspaceName,
   farmProfile,
   t,
   language,
+  initialSection = 'galla',
+  initialBridgeRole = 'wholesaler',
+  authenticatedAccountEmail = null,
+  authenticatedAccountUid = null,
   onClose,
   onError,
 }: {
   visible: boolean;
   isMobile: boolean;
   db: SQLite.SQLiteDatabase | null;
+  ownerId?: string | null;
   workspaceId: string;
   workspaceName: string;
   farmProfile?: FarmProfile | null;
   t: Copy;
   language: Language;
+  initialSection?: GallaSectionTab;
+  initialBridgeRole?: WholesaleBridgeMode;
+  authenticatedAccountEmail?: string | null;
+  authenticatedAccountUid?: string | null;
   onClose: () => void;
   onError: (message: string) => void;
 }) {
   const insets = useSafeAreaInsets();
+  const { vaaniLang } = useActiveLanguage();
+  const bridgeStrings = getWholesaleBridgeStrings(vaaniLang);
   const topInset = Math.max(
     insets.top,
     Platform.OS === 'android' ? (StatusBar.currentHeight ?? 0) : 0
@@ -89,6 +112,19 @@ export function GallaSummaryModal({
   const locale = language === 'kn' ? 'kn-IN' : language === 'hi' ? 'hi-IN' : 'en-IN';
   const todayYmd = todayDateString();
   const yesterdayYmd = useMemo(() => shiftDateYmd(todayYmd, -1), [todayYmd]);
+
+  const [activeSection, setActiveSection] = useState<GallaSectionTab>(initialSection);
+  const [prevOpenSig, setPrevOpenSig] = useState<string | null>(null);
+  const openSig = visible ? `open::${initialSection}::${initialBridgeRole}` : null;
+  if (openSig !== prevOpenSig) {
+    setPrevOpenSig(openSig);
+    if (visible) {
+      setActiveSection(initialSection);
+    }
+  }
+
+  const effectiveAccountEmail = authenticatedAccountEmail ?? auth?.currentUser?.email ?? null;
+  const effectiveAccountUid = authenticatedAccountUid ?? auth?.currentUser?.uid ?? null;
 
   const [selectedDate, setSelectedDate] = useState(todayYmd);
   const [summary, setSummary] = useState<DailyGallaSummary>(() => emptySummary(todayYmd));
@@ -124,10 +160,19 @@ export function GallaSummaryModal({
   }, [visible, db, workspaceId, selectedDate, onError]);
 
   const handleClose = () => {
+    stopAllVoiceActivity('wholesale_rate_bridge');
     setToastMsg('');
     setLoading(false);
     setSelectedDate(todayDateString());
+    setActiveSection('galla');
     onClose();
+  };
+
+  const handleSelectSection = (nextSection: GallaSectionTab) => {
+    if (nextSection !== 'wholesale_bridge') {
+      stopAllVoiceActivity('wholesale_rate_bridge');
+    }
+    setActiveSection(nextSection);
   };
 
   const handleSelectDate = (nextYmd: string) => {
@@ -215,11 +260,83 @@ export function GallaSummaryModal({
             </TouchableOpacity>
           </View>
 
+          {/* Segmented Section Tabs: Today's Galla | B2B Wholesale Rates */}
+          <View style={styles.sectionTabBar}>
+            <PortableHorizontalBar wrapOnDesktop contentContainerStyle={styles.sectionTabRow}>
+              <TouchableOpacity
+                onPress={() => handleSelectSection('galla')}
+                style={[
+                  styles.sectionTabPill,
+                  activeSection === 'galla' && styles.sectionTabPillActive,
+                ]}
+                accessibilityRole="tab"
+                accessibilityState={{ selected: activeSection === 'galla' }}
+              >
+                <Ionicons
+                  name="cash-outline"
+                  size={14}
+                  color={activeSection === 'galla' ? '#FFFFFF' : GREEN}
+                />
+                <Text
+                  style={[
+                    styles.sectionTabText,
+                    activeSection === 'galla' && styles.sectionTabTextActive,
+                  ]}
+                  numberOfLines={1}
+                >
+                  {bridgeStrings.gallaTabSummary}
+                </Text>
+              </TouchableOpacity>
+
+              <TouchableOpacity
+                onPress={() => handleSelectSection('wholesale_bridge')}
+                style={[
+                  styles.sectionTabPill,
+                  activeSection === 'wholesale_bridge' && styles.sectionTabPillB2bActive,
+                ]}
+                accessibilityRole="tab"
+                accessibilityState={{ selected: activeSection === 'wholesale_bridge' }}
+              >
+                <Ionicons
+                  name="swap-horizontal-outline"
+                  size={14}
+                  color={activeSection === 'wholesale_bridge' ? '#FFFFFF' : '#1D4ED8'}
+                />
+                <Text
+                  style={[
+                    styles.sectionTabText,
+                    { color: '#1D4ED8' },
+                    activeSection === 'wholesale_bridge' && styles.sectionTabTextActive,
+                  ]}
+                  numberOfLines={1}
+                >
+                  {bridgeStrings.gallaTabB2bRates}
+                </Text>
+              </TouchableOpacity>
+            </PortableHorizontalBar>
+          </View>
+
           <ScrollView
             style={styles.scroll}
             contentContainerStyle={styles.scrollContent}
             showsVerticalScrollIndicator={false}
           >
+            {activeSection === 'wholesale_bridge' ? (
+              <WholesaleRateBridgePanel
+                visible={visible && activeSection === 'wholesale_bridge'}
+                isMobile={isMobile}
+                db={db}
+                ownerId={ownerId}
+                workspaceId={workspaceId}
+                workspaceName={workspaceName}
+                farmProfile={farmProfile}
+                initialMode={initialBridgeRole}
+                authenticatedAccountEmail={effectiveAccountEmail}
+                authenticatedAccountUid={effectiveAccountUid}
+                onError={onError}
+              />
+            ) : (
+              <>
             {/* Shop Identity Strip */}
             <View style={styles.shopStrip}>
               <Ionicons name="storefront-outline" size={16} color={GREEN} />
@@ -553,9 +670,12 @@ export function GallaSummaryModal({
                 </View>
               </>
             )}
+              </>
+            )}
           </ScrollView>
 
-          {/* Sticky Footer: Export / Share Closing PDF */}
+          {/* Sticky Footer: Export / Share Closing PDF (Galla Tab only) */}
+          {activeSection === 'galla' && (
           <View
             style={[
               styles.footer,
@@ -580,6 +700,7 @@ export function GallaSummaryModal({
               )}
             </TouchableOpacity>
           </View>
+          )}
         </View>
       </View>
     </Modal>
@@ -631,6 +752,45 @@ const styles = StyleSheet.create({
   },
   closeBtn: {
     padding: 4,
+  },
+  sectionTabBar: {
+    backgroundColor: '#FFFFFF',
+    borderBottomWidth: 1,
+    borderBottomColor: '#DCE8DE',
+    paddingHorizontal: 14,
+    paddingVertical: 8,
+  },
+  sectionTabRow: {
+    gap: 8,
+    paddingVertical: 1,
+  },
+  sectionTabPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    paddingHorizontal: 12,
+    paddingVertical: 7,
+    borderRadius: 11,
+    backgroundColor: '#F4FAF5',
+    borderWidth: 1,
+    borderColor: '#CBE0CF',
+    flexShrink: 0,
+  },
+  sectionTabPillActive: {
+    backgroundColor: GREEN,
+    borderColor: GREEN,
+  },
+  sectionTabPillB2bActive: {
+    backgroundColor: '#1D4ED8',
+    borderColor: '#1D4ED8',
+  },
+  sectionTabText: {
+    fontSize: 12.5,
+    fontWeight: '800',
+    color: GREEN,
+  },
+  sectionTabTextActive: {
+    color: '#FFFFFF',
   },
   scroll: {
     flex: 1,

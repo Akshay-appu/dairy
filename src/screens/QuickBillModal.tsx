@@ -3702,11 +3702,13 @@ export function QuickBillModal({
         visible={showGallaModal}
         isMobile={isMobile}
         db={db}
+        ownerId={ownerId}
         workspaceId={workspaceId}
         workspaceName={workspaceName}
         farmProfile={farmProfile}
         t={t}
         language={language}
+        initialBridgeRole={pricingTier === 'wholesale' ? 'wholesaler' : 'retailer'}
         onClose={() => setShowGallaModal(false)}
         onError={onError}
       />

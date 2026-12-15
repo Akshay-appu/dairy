@@ -21,6 +21,7 @@ import * as SQLite from 'expo-sqlite';
 import QRCode from 'react-native-qrcode-svg';
 import { BrandLogo } from '../components/BrandLogo';
 import { DairyShieldModal } from '../components/DairyShieldModal';
+import { GallaSummaryModal } from '../components/GallaSummaryModal';
 import { NegotiationBridgeModal } from '../components/NegotiationBridgeModal';
 import { PortableHorizontalBar } from '../components/PortableHorizontalBar';
 import { SafeHarvestPassportModal } from '../components/SafeHarvestPassportModal';
@@ -31,6 +32,7 @@ import {
   type QuickBillOrderPrefill,
 } from '../components/WholesaleProcurementModal';
 import { getTradeRelayUiStrings, type WholesaleHubTab } from '../vaani/tradeRelayI18n';
+import { getWholesaleBridgeStrings } from '../vaani/wholesaleBridgeI18n';
 import { subscribeDataChanged } from '../db/dataChangeBus';
 import { addFinanceEntry } from '../db/financeRepo';
 import type { Crop, FarmProfile } from '../db/schema';
@@ -1737,6 +1739,7 @@ export function VaaniAssistantScreen({
   const [wholesaleInitialTab, setWholesaleInitialTab] = useState<WholesaleHubTab | undefined>(undefined);
   const [wholesaleInitialPoText, setWholesaleInitialPoText] = useState<string | undefined>(undefined);
   const [wholesaleInitialFarmerOffer, setWholesaleInitialFarmerOffer] = useState(false);
+  const [showB2bRateBridge, setShowB2bRateBridge] = useState(false);
   const [showSmartAlarms, setShowSmartAlarms] = useState(false);
   const [showLangStrip, setShowLangStrip] = useState(true);
   const [showMoreControls, setShowMoreControls] = useState(false);
@@ -1812,6 +1815,7 @@ export function VaaniAssistantScreen({
   const upiUi = getUpiUiStrings(selectedLang);
   const dairyUi = getDairyUiStrings(selectedLang);
   const tradeRelayUi = getTradeRelayUiStrings(selectedLang);
+  const wholesaleBridgeUi = getWholesaleBridgeStrings(selectedLang);
   const dairyCareUi = getDairyCareStrings(selectedLang);
   const customerHubUi = getCustomerHubUiStrings(selectedLang);
   const vetUi = getVetFinderUiStrings(selectedLang);
@@ -3918,6 +3922,26 @@ export function VaaniAssistantScreen({
                 {tradeRelayUi.headerPillBtn}
               </Text>
             </TouchableOpacity>
+
+            {(selectedRole === 'retail' || selectedRole === 'wholesaler') && (
+              <TouchableOpacity
+                style={[styles.controlPill, styles.b2bRatesPill]}
+                onPress={() => {
+                  unlockWebAudio();
+                  liveTalkRef.current = false;
+                  setLiveTalk(false);
+                  stopAllVoiceActivity('vaani_assistant');
+                  setShowB2bRateBridge(true);
+                }}
+                accessibilityRole="button"
+                accessibilityLabel={wholesaleBridgeUi.roleEntryPillBtn}
+              >
+                <Ionicons name="lock-closed-outline" size={13} color="#FFFFFF" />
+                <Text style={[styles.controlPillText, styles.controlPillTextActive]} numberOfLines={1}>
+                  {wholesaleBridgeUi.roleEntryPillBtn}
+                </Text>
+              </TouchableOpacity>
+            )}
 
             <TouchableOpacity
               style={styles.pulseAlarmBtn}
@@ -6622,6 +6646,25 @@ export function VaaniAssistantScreen({
         activeVaaniRole={selectedRole}
         onClose={() => setShowSmartAlarms(false)}
       />
+
+      {/* Authenticated B2B Wholesale-to-Retailer Rate Bridge (strictly isolated from Customer role) */}
+      {(selectedRole === 'retail' || selectedRole === 'wholesaler') && (
+        <GallaSummaryModal
+          visible={showB2bRateBridge}
+          isMobile={isMobile}
+          db={db}
+          ownerId={ownerId}
+          workspaceId={workspaceId}
+          workspaceName={workspaceName || farmProfile?.shopName || farmProfile?.farmName || 'Shop'}
+          farmProfile={farmProfile}
+          t={copy[appLanguage] || langCtx.t}
+          language={appLanguage}
+          initialSection="wholesale_bridge"
+          initialBridgeRole={selectedRole === 'wholesaler' ? 'wholesaler' : 'retailer'}
+          onClose={() => setShowB2bRateBridge(false)}
+          onError={(msg) => onShowAlert?.(wholesaleBridgeUi.gallaTabB2bRates, msg)}
+        />
+      )}
     </KeyboardAvoidingView>
   );
 }
@@ -6751,6 +6794,10 @@ const styles = StyleSheet.create({
   tradeBridgePill: {
     backgroundColor: '#0D47A1',
     borderColor: '#0D47A1',
+  },
+  b2bRatesPill: {
+    backgroundColor: '#1D4ED8',
+    borderColor: '#1D4ED8',
   },
   dairyShieldPill: {
     backgroundColor: '#0E7490',
